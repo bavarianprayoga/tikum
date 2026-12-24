@@ -14,6 +14,7 @@ import {
 } from '../sessions/domain/session.js';
 import { SessionsService } from '../sessions/sessions.service.js';
 import { InvitationRepository } from '../sessions/data/invitation.repository.js';
+import { JoinRequestRepository } from './data/join-request.repository.js';
 import {
   ParticipantQuery,
   type InvitedView,
@@ -26,6 +27,7 @@ import {
   NotFriends,
   type InvitationStatus,
 } from '../sessions/domain/invitation.js';
+import { JoinRequest, RequestNotPending } from './domain/join-request.js';
 import {
   Participation,
   ParticipationNotFound,
@@ -48,6 +50,7 @@ export class ParticipantsService {
     private readonly sessionsService: SessionsService,
     private readonly sessions: SessionRepository,
     private readonly participations: ParticipationRepository,
+    private readonly joinRequests: JoinRequestRepository,
     private readonly invitations: InvitationRepository,
     private readonly friendships: FriendshipRepository,
     private readonly query: ParticipantQuery,
@@ -57,16 +60,13 @@ export class ParticipantsService {
   /**
    * `POST /sessions/{id}/join`: checks 1–7 in order. A valid pending
    * invitation joins directly and is accepted, without checks 5 and 6;
-   * otherwise the privacy decides between `joined` and `pending`.
+   * otherwise the privacy decides between joining and a join request.
    */
   join(userId: string, id: string): Promise<SessionView> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockVisible(trx, userId, id);
-      const participation = await this.participations.find(trx, id, userId);
-      if (
-        participation?.status === 'joined' ||
-        participation?.status === 'pending'
-      )
+      const participation = await this.participations.status(trx, id, userId);
+      if (participation === 'joined' || participation === 'pending')
         return this.sessionsService.find(trx, viewer(userId), id);
 
       const now = new Date();
@@ -75,23 +75,19 @@ export class ParticipantsService {
       // (participation.md § POST /sessions/{id}/join). A failed check rolls
       // the acceptance back.
       const invited = await this.invitations.acceptPending(trx, id, userId);
-      const status = session.checkJoin(
+      const outcome = session.checkJoin(
         {
           invited,
           isFriendOfHost:
             invited ||
             (await this.friendships.areFriends(trx, session.hostId, userId)),
-          participation: participation?.status ?? null,
+          participation,
         },
         now,
       );
-      const row =
-        participation ?? Participation.create(id, userId, status, now);
-      if (participation) participation.rejoin(status, now);
-      await this.participations.save(trx, row);
-
-      if (status === 'joined') await this.admit(trx, session, userId);
-      else
+      if (outcome === 'joined') await this.admit(trx, session, userId, now);
+      else {
+        await this.joinRequests.save(trx, JoinRequest.create(id, userId, now));
         await this.notifications.notify(
           trx,
           {
@@ -101,11 +97,12 @@ export class ParticipantsService {
           },
           [session.hostId],
         );
+      }
       return this.sessionsService.find(trx, viewer(userId), id);
     });
   }
 
-  /** `POST /sessions/{id}/leave` (Fungsi 4). */
+  /** `POST /sessions/{id}/leave` (Fungsi 4): a joined participant leaves, a pending request is withdrawn. */
   leave(
     userId: string,
     id: string,
@@ -114,20 +111,16 @@ export class ParticipantsService {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockVisible(trx, userId, id);
       session.checkLeave(userId);
-      const participation = await this.participations.find(trx, id, userId);
-      const outcome = participation?.leave(session, new Date(), reason);
-      if (outcome?.change === 'withdrawn')
-        await this.participations.delete(trx, participation!);
-      if (outcome?.change === 'left') {
-        await this.participations.save(trx, participation!);
-        await this.recordLeave(
-          trx,
-          session,
-          userId,
-          outcome.priceRose,
-          reason!,
-        );
-      }
+      const participation = await this.participations.findJoined(
+        trx,
+        id,
+        userId,
+      );
+      if (participation) {
+        const priceRose = participation.leave(session, new Date(), reason);
+        await this.participations.update(trx, participation);
+        await this.recordLeave(trx, session, userId, priceRose, reason!);
+      } else await this.joinRequests.withdraw(trx, id, userId);
       // A block with the host hid the session from all but its joined
       // participants (sessions.md § Visibility), and the caller may have
       // just stopped being one.
@@ -142,7 +135,7 @@ export class ParticipantsService {
    * locked in id order, so concurrent deletions can't deadlock. One they
    * host is cancelled with `account_deleted`, or removed when `hosted` is
    * `removed`; in the others a `joined` participation leaves with a leave's
-   * effects, without a reason, and a `pending` one becomes `left` silently.
+   * effects, without a reason, and a pending request is withdrawn.
    * Then their pending invitations expire.
    */
   async withdrawAccount(
@@ -168,12 +161,16 @@ export class ParticipantsService {
           );
         continue;
       }
-      const participation = await this.participations.find(trx, id, userId);
-      const outcome = participation?.leaveDeletedAccount(session);
-      if (!outcome || outcome.change === null) continue;
-      await this.participations.save(trx, participation!);
-      if (outcome.change === 'left')
-        await this.recordLeave(trx, session, userId, outcome.priceRose, null);
+      const participation = await this.participations.findJoined(
+        trx,
+        id,
+        userId,
+      );
+      if (participation) {
+        const priceRose = participation.leaveDeletedAccount(session);
+        await this.participations.update(trx, participation);
+        await this.recordLeave(trx, session, userId, priceRose, null);
+      } else await this.joinRequests.withdraw(trx, id, userId);
     }
     await this.invitations.expirePendingOf(trx, userId);
   }
@@ -207,7 +204,7 @@ export class ParticipantsService {
           type: 'price_changed',
           fee: session.feePerPerson!.current,
         },
-        await this.sessions.participantIds(trx, session.id, 'joined'),
+        await this.sessions.participantIds(trx, session.id),
       );
   }
 
@@ -219,12 +216,12 @@ export class ParticipantsService {
   async list(userId: string, id: string) {
     const [session, joined] = await Promise.all([
       this.sessionsService.find(this.db, viewer(userId), id),
-      this.query.participants(this.db, id, userId, { status: 'joined' }),
+      this.query.participants(this.db, id, userId),
     ]);
     if (!session.is_host)
       return { session, joined, requests: [], invited: [] as InvitedView[] };
     const [requests, invited] = await Promise.all([
-      this.query.participants(this.db, id, userId, { status: 'pending' }),
+      this.query.requests(this.db, id, userId),
       this.query.invited(this.db, id, userId),
     ]);
     return { session, joined, requests, invited };
@@ -239,33 +236,33 @@ export class ParticipantsService {
   ): Promise<ParticipantView> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
-      const participation = await this.participations.find(trx, id, userId);
-      if (!participation) throw new ParticipationNotFound();
+      const request = await this.joinRequests.find(trx, id, userId);
+      if (!request)
+        throw (await this.participations.status(trx, id, userId))
+          ? new RequestNotPending()
+          : new ParticipationNotFound();
       const notice = { session: session.toNotice(), actorId: hostId };
       if (status === 'joined') {
-        participation.approve(session, new Date());
-        await this.participations.save(trx, participation);
+        const participation = request.approve(session, new Date());
+        await this.participations.join(trx, participation);
         await this.participations.addToChat(trx, id, userId);
         await this.notifications.notify(
           trx,
           { ...notice, type: 'request_approved' },
           [userId],
         );
-      } else {
-        participation.reject();
-        await this.participations.save(trx, participation);
-        // Only an invitation sent after the rejection overrides it.
-        await this.invitations.expireAcceptable(trx, id, userId);
-        await this.notifications.notify(
-          trx,
-          { ...notice, type: 'request_rejected' },
-          [userId],
-        );
+        return (await this.query.participants(trx, id, hostId, [userId]))[0];
       }
-      const [view] = await this.query.participants(trx, id, hostId, {
-        userIds: [userId],
-      });
-      return view;
+      request.reject();
+      await this.joinRequests.save(trx, request);
+      // Only an invitation sent after the rejection overrides it.
+      await this.invitations.expireAcceptable(trx, id, userId);
+      await this.notifications.notify(
+        trx,
+        { ...notice, type: 'request_rejected' },
+        [userId],
+      );
+      return this.query.rejected(trx, id, hostId, userId);
     });
   }
 
@@ -284,11 +281,9 @@ export class ParticipantsService {
       if (!session.attendanceWindowOpen(new Date()))
         throw new AttendanceWindowClosed();
       const userIds = marks.map((m) => m.user_id);
-      const found = await this.participations.findMany(trx, id, userIds);
+      const found = await this.participations.findManyJoined(trx, id, userIds);
       const joined = new Map(
-        found
-          .filter((p) => p.status === 'joined' && p.userId !== hostId)
-          .map((p) => [p.userId, p]),
+        found.filter((p) => p.userId !== hostId).map((p) => [p.userId, p]),
       );
       const issues = marks.flatMap((mark, index) =>
         joined.has(mark.user_id)
@@ -306,9 +301,9 @@ export class ParticipantsService {
       for (const mark of marks) {
         const participation = joined.get(mark.user_id)!;
         participation.markAttended(mark.attended);
-        await this.participations.save(trx, participation);
+        await this.participations.update(trx, participation);
       }
-      return this.query.participants(trx, id, hostId, { userIds });
+      return this.query.participants(trx, id, hostId, userIds);
     });
   }
 
@@ -392,16 +387,9 @@ export class ParticipantsService {
       if (outcome === 'accepted') {
         // A newer pending invitation is answered by this acceptance too.
         await this.invitations.acceptPending(trx, id, userId);
-        const participation = await this.participations.find(trx, id, userId);
-        const row =
-          participation ?? Participation.create(id, userId, 'joined', now);
-        const changed = participation
-          ? participation.acceptInvitation(now)
-          : true;
-        if (changed) {
-          await this.participations.save(trx, row);
-          await this.admit(trx, session, userId);
-        }
+        // The host chose the person, so a rejected request joins too.
+        if (!(await this.participations.findJoined(trx, id, userId)))
+          await this.admit(trx, session, userId, now);
       }
       return this.sessionsService.find(trx, viewer(userId), id);
     });
@@ -410,7 +398,7 @@ export class ParticipantsService {
   }
 
   /**
-   * A participation just became `joined`: the spot is taken, the user joins
+   * The user joins without the host's approval: they take the spot, enter
    * the session chat with a `joined_session` message, and the host gets
    * `participant_joined`.
    */
@@ -418,8 +406,12 @@ export class ParticipantsService {
     trx: Executor,
     session: Session,
     userId: string,
+    now: Date,
   ): Promise<void> {
-    session.admit();
+    await this.participations.join(
+      trx,
+      Participation.join(session, userId, now),
+    );
     await this.participations.addToChat(trx, session.id, userId);
     await this.notifications.notify(
       trx,

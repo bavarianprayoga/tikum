@@ -152,7 +152,7 @@ describe('Reschedule (e2e)', () => {
   const participate = (
     sessionId: string,
     user: TestUser,
-    status: 'joined' | 'pending' | 'left',
+    status: 'joined' | 'left',
   ) =>
     db
       .insertInto('participations')
@@ -160,8 +160,18 @@ describe('Reschedule (e2e)', () => {
         session_id: sessionId,
         user_id: user.id,
         status,
-        joined_at: status === 'pending' ? null : new Date(),
-        requested_at: status === 'pending' ? new Date() : null,
+        joined_at: new Date(),
+      })
+      .execute();
+
+  const askToJoin = (sessionId: string, user: TestUser) =>
+    db
+      .insertInto('join_requests')
+      .values({
+        session_id: sessionId,
+        user_id: user.id,
+        status: 'pending',
+        requested_at: new Date(),
       })
       .execute();
 
@@ -328,6 +338,10 @@ describe('Reschedule (e2e)', () => {
         .where('session_id', 'in', sessions)
         .execute();
       await db
+        .deleteFrom('join_requests')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
         .deleteFrom('invitations')
         .where('session_id', 'in', sessions)
         .execute();
@@ -354,6 +368,7 @@ describe('Reschedule (e2e)', () => {
       )
       .execute();
     await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
+    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
     await db
       .deleteFrom('notification_settings')
       .where('user_id', 'in', ids)
@@ -554,7 +569,7 @@ describe('Reschedule (e2e)', () => {
     const left = await onboarded();
     const old = await create(host);
     await participate(old.id, joined, 'joined');
-    await participate(old.id, requester, 'pending');
+    await askToJoin(old.id, requester);
     await participate(old.id, left, 'left');
     await db
       .insertInto('invitations')
@@ -596,11 +611,17 @@ describe('Reschedule (e2e)', () => {
 
     await expect(participationsOf(old.id)).resolves.toEqual(
       expect.arrayContaining([
-        { user_id: requester.id, status: 'expired' },
         { user_id: joined.id, status: 'joined' },
         { user_id: left.id, status: 'left' },
       ]),
     );
+    await expect(
+      db
+        .selectFrom('join_requests')
+        .select(['user_id', 'status'])
+        .where('session_id', '=', old.id)
+        .execute(),
+    ).resolves.toEqual([{ user_id: requester.id, status: 'expired' }]);
     const byUser = (a: { user_id: string }, b: { user_id: string }) =>
       a.user_id.localeCompare(b.user_id);
     await expect(invitationsOf(old.id)).resolves.toEqual(

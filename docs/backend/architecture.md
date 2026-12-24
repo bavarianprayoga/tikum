@@ -67,7 +67,8 @@ http  ──▶  application service  ──▶  domain
 | Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests, home district. `acceptsMessagesFrom(permission, sender)` for `message_permission`, a plain function in `users/domain/profile.ts` (a block either way always refuses) that `ChatRoom.openDirect` applies. `canSeeFriends(visibility, viewer)` applies the same table to `friends_visibility`, plus the owner, for `GET /users/{id}/friends` and Profile's `can_see_friends`. |
 | Kategori | `Category` | `categories` | Slug and label. `isOthers` (drives the activity field). |
 | Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkRetry` (a reused client id is a retry or `SESSION_ID_CONFLICT`). `checkJoin`, `checkInvite`, `checkApprove`, `acceptsParticipants` (invitation validity), `admit` and `release` (a spot taken or freed, `release` reporting a rising share), `checkLeave`, `classifyChanges`, `applyRegularChanges`, `cancel`, `rescheduleAs`, `resolveDeadline`, `isEditable`, `attendanceWindowOpen`. The job transitions `resolveStart` and `finish`, and `reminderAt` and `isReminderDue` for reminders ([jobs.md § Idempotency](jobs.md#idempotency)). Draft completeness. |
-| Keikutsertaan | `Participation` | `participations` | Status transitions (`approve`, `reject`, `leave`, `rejoin`, `acceptInvitation`) and attendance marking (`markAttended`). Expiry at the deadline and on cancellation is a bulk update in `SessionRepository.expirePending`. |
+| Keikutsertaan | `Participation` | `participations` | Membership: `join` (takes a spot of the session, the first time or again), `leave`, `leaveDeletedAccount`, and attendance marking (`markAttended`). |
+| PermintaanBergabung | `JoinRequest` | `join_requests` | `approve` (returns the `Participation` it becomes) and `reject`, pending only. Joining deletes the request in the same statement (`ParticipationRepository.join`). Expiry at the deadline and on cancellation is a bulk update in `SessionRepository.expirePending`. |
 | Undangan | `Invitation` | `invitations` | `isValidFor(session, now)`, and `respond(to, session, now, hasOtherPending)`, which applies the transition table of [participation.md](api/participation.md#patch-invitationsid): accept, decline, undo a decline, or expire when no longer valid. |
 | RuangObrolan | `ChatRoom` | `chat_rooms` | Type rules, archiving, message request state. `openDirect` (the request status of a new direct room, or `MESSAGE_NOT_ALLOWED`), `otherThan` (the other person of a direct room), `checkSend(context)` (archived, block, declined request), `checkWritable`, `acceptOnReply`, `decide` (accept or decline, recipient only, pending only), `rename`, `checkAddMembers` (groups, ≤ 50). `isIncomingRequest` is also a plain function for presenters. |
 | AnggotaObrolan | `ChatMember` | `chat_members` | Mute, `markReadAt`. |
@@ -106,7 +107,7 @@ export class Session {
     if (!this.isJoinable(now)) throw new SessionNotJoinable();
     if (now >= this.state.confirmationDeadline) throw new DeadlinePassed();
     if (this.state.privacy === 'friend_only' && !caller.isFriendOfHost) throw new NotFriendOfHost();
-    if (caller.participation?.status === 'rejected') throw new RequestRejected();
+    if (caller.participation === 'rejected') throw new RequestRejected();
     if (this.availableSlots === 0) throw new SessionFull();
     return this.state.privacy === 'request' ? 'pending' : 'joined';
   }

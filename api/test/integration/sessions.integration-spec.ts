@@ -93,17 +93,27 @@ async function join(
   trx: Transaction<Database>,
   session_id: string,
   user_id: string,
-  status: 'joined' | 'pending' | 'left' = 'joined',
+  status: 'joined' | 'left' = 'joined',
   joined_at = '2026-11-10T00:00:00Z',
 ): Promise<void> {
   await trx
     .insertInto('participations')
+    .values({ session_id, user_id, status, joined_at })
+    .execute();
+}
+
+async function askToJoin(
+  trx: Transaction<Database>,
+  session_id: string,
+  user_id: string,
+): Promise<void> {
+  await trx
+    .insertInto('join_requests')
     .values({
       session_id,
       user_id,
-      status,
-      joined_at: status === 'joined' ? joined_at : null,
-      requested_at: status === 'pending' ? joined_at : null,
+      status: 'pending',
+      requested_at: '2026-11-10T00:00:00Z',
     })
     .execute();
 }
@@ -150,7 +160,7 @@ describe('SessionQuery', () => {
       await join(trx, id, f4, 'joined', '2026-11-10T04:00:00Z');
       await join(trx, id, f3, 'joined', '2026-11-10T05:00:00Z');
       await join(trx, id, me, 'joined', '2026-11-10T06:00:00Z');
-      await join(trx, id, requester, 'pending');
+      await askToJoin(trx, id, requester);
       for (const friend of [f1, f2, f3, f4]) await befriend(trx, me, friend);
       // A pending friendship isn't a friend.
       await trx
@@ -457,7 +467,7 @@ describe('SessionQuery', () => {
           area,
           at('2026-11-19T09:00:00Z'),
         );
-        await join(trx, pending, me, 'pending');
+        await askToJoin(trx, pending, me);
         const left = await insertSession(
           trx,
           other,
@@ -557,7 +567,7 @@ describe('ParticipantQuery', () => {
       const id = await insertSession(trx, host, area);
       await join(trx, id, late, 'joined', '2026-11-10T03:00:00Z');
       await join(trx, id, early, 'joined', '2026-11-10T02:00:00Z');
-      await join(trx, id, requester, 'pending');
+      await askToJoin(trx, id, requester);
       await befriend(trx, me, early);
 
       // early: attended 1 of 2 recorded elsewhere; marks on sessions early
@@ -591,9 +601,7 @@ describe('ParticipantQuery', () => {
       await record(past[2], early, null);
       await record(past[3], early, true);
 
-      const joined = await participants.participants(trx, id, me, {
-        status: 'joined',
-      });
+      const joined = await participants.participants(trx, id, me);
       expect(joined.map((p) => p.user.id)).toEqual([host, early, late]);
       expect(joined[0]).toMatchObject({ is_host: true, status: 'joined' });
       expect(joined[1]).toMatchObject({
@@ -610,9 +618,7 @@ describe('ParticipantQuery', () => {
         recorded_count: 0,
       });
 
-      await expect(
-        participants.participants(trx, id, host, { status: 'pending' }),
-      ).resolves.toEqual([
+      await expect(participants.requests(trx, id, host)).resolves.toEqual([
         expect.objectContaining({
           user: expect.objectContaining({ id: requester }),
           status: 'pending',
@@ -620,7 +626,7 @@ describe('ParticipantQuery', () => {
         }),
       ]);
       await expect(
-        participants.participants(trx, id, host, { userIds: [late, host] }),
+        participants.participants(trx, id, host, [late, host]),
       ).resolves.toMatchObject([
         { user: { id: host } },
         { user: { id: late } },
@@ -642,7 +648,7 @@ describe('ParticipantQuery', () => {
           ].map((u) => createUser(trx, u)),
         );
       const id = await insertSession(trx, host, area);
-      await join(trx, id, requester, 'pending');
+      await askToJoin(trx, id, requester);
       for (const friend of [shared1, shared2, hostOnly])
         await befriend(trx, host, friend);
       await befriend(trx, requester, shared1);
@@ -660,18 +666,16 @@ describe('ParticipantQuery', () => {
         })
         .execute();
 
+      await expect(participants.requests(trx, id, host)).resolves.toMatchObject(
+        [{ user: { id: requester }, mutual_friends_count: 2 }],
+      );
       await expect(
-        participants.participants(trx, id, host, { status: 'pending' }),
-      ).resolves.toMatchObject([
-        { user: { id: requester }, mutual_friends_count: 2 },
-      ]);
-      await expect(
-        participants.participants(trx, id, host, { status: 'joined' }),
+        participants.participants(trx, id, host),
       ).resolves.toMatchObject([
         { user: { id: host }, mutual_friends_count: 0 },
       ]);
       await expect(
-        participants.participants(trx, id, requester, { status: 'joined' }),
+        participants.participants(trx, id, requester),
       ).resolves.toMatchObject([
         { user: { id: host }, mutual_friends_count: 2 },
       ]);

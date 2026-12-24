@@ -124,7 +124,7 @@ Delivery jobs check the notification or message row, and skip it when it's gone 
 
 Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the same transaction, so the minimum check counts the final participants: the deadline is when the count becomes final. At `confirmation_deadline`, for a session in `open`:
 
-1. Pending participations become `expired`. Each requester gets `request_expired`.
+1. Pending join requests become `expired`. Each requester gets `request_expired`.
 2. Pending invitations become `expired`. Their invitees are told only if the session is auto-cancelled below (`session_cancelled`): an invitee hears of a cancellation or a reschedule, not of the other changes.
 3. Then, with `filled = joined_count + reserved_slots + left since the deadline`:
 
@@ -142,8 +142,8 @@ After the deadline nobody can join ([participation.md](api/participation.md)), s
 
 At `start_time`, for a session still in `open`, one of two things holds:
 
-- The deadline job left it under the minimum (`deadline_outcome = 'under_minimum'`), and the host neither rescheduled nor cancelled. `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message, pending participations and invitations expired, `session_cancelled` to joined participants and the host.
-- The deadline job never decided it: the API was down from the deadline until the start (at least 1 h), or the job used up its retries. The start then decides as the deadline would have, on `filled` as of the deadline ([§ session-confirmation-deadline](#session-confirmation-deadline)). At the minimum it's confirmed with the deadline's effects: pending participations and invitations expire, requesters get `request_expired`, and the joined participants and the host get the confirmation `session_updated`. [`session-end`](#session-end) then finishes it. Below the minimum it's cancelled as above, whatever `auto_cancel` says: it has reached its start under the minimum.
+- The deadline job left it under the minimum (`deadline_outcome = 'under_minimum'`), and the host neither rescheduled nor cancelled. `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message, pending requests and invitations expired, `session_cancelled` to joined participants and the host.
+- The deadline job never decided it: the API was down from the deadline until the start (at least 1 h), or the job used up its retries. The start then decides as the deadline would have, on `filled` as of the deadline ([§ session-confirmation-deadline](#session-confirmation-deadline)). At the minimum it's confirmed with the deadline's effects: pending requests and invitations expire, requesters get `request_expired`, and the joined participants and the host get the confirmation `session_updated`. [`session-end`](#session-end) then finishes it. Below the minimum it's cancelled as above, whatever `auto_cancel` says: it has reached its start under the minimum.
 
 A `confirmed` session is untouched. "Ongoing" is derived from the clock ([objects.md § Lifecycle](api/objects.md#lifecycle)).
 

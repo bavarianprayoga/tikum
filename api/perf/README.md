@@ -96,7 +96,7 @@ The load runs under `session_replication_role = replica`, with no FK or trigger 
 | friendships | 146,588 (heavy tail: most users have 10–50 friends, hubs have 500–900; about 6% pending) |
 | blocks | 1,346 |
 | sessions | 3,083 (every status and privacy, drafts, about 3% rescheduled with replacements) |
-| participations | 22,402 |
+| participations / join_requests | 21,356 / 1,046 |
 | invitations | 2,754 |
 | reports | 411 |
 | chat_rooms | 14,354 (session, direct, request in every state, group) |

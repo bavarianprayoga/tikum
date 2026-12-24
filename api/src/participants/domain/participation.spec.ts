@@ -1,9 +1,6 @@
 import { Session, type SessionState } from '../../sessions/domain/session.js';
-import {
-  Participation,
-  type ParticipationState,
-  type ParticipationStatus,
-} from './participation.js';
+import { JoinRequest, type JoinRequestStatus } from './join-request.js';
+import { Participation } from './participation.js';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = new Date('2026-11-14T12:00:00.000Z');
@@ -47,21 +44,23 @@ function session(overrides: Partial<SessionState> = {}): Session {
   });
 }
 
-function stored(
-  status: ParticipationStatus,
-  overrides: Partial<ParticipationState> = {},
-): Participation {
-  return Participation.fromPersistence({
+const joined = (): Participation =>
+  Participation.fromPersistence({
+    sessionId: SESSION,
+    userId: USER,
+    status: 'joined',
+    joinedAt: at(-24),
+    leftAt: null,
+    attended: null,
+  });
+
+const request = (status: JoinRequestStatus): JoinRequest =>
+  JoinRequest.fromPersistence({
     sessionId: SESSION,
     userId: USER,
     status,
-    joinedAt: status === 'joined' ? at(-24) : null,
-    requestedAt: status === 'pending' ? at(-24) : null,
-    leftAt: null,
-    attended: null,
-    ...overrides,
+    requestedAt: at(-24),
   });
-}
 
 const codeOf = (run: () => unknown) => {
   try {
@@ -72,61 +71,25 @@ const codeOf = (run: () => unknown) => {
   return null;
 };
 
-describe('Participation', () => {
-  it('stamps a request, and a request made again moves to the back of the list', () => {
-    expect(
-      Participation.create(SESSION, USER, 'pending', NOW).toState(),
-    ).toMatchObject({ status: 'pending', joinedAt: null, requestedAt: NOW });
-    expect(
-      Participation.create(SESSION, USER, 'joined', NOW).toState(),
-    ).toMatchObject({ status: 'joined', joinedAt: NOW, requestedAt: null });
-
-    const left = stored('left', { joinedAt: at(-48), requestedAt: at(-72) });
-    left.rejoin('pending', NOW);
-    expect(left.toState()).toMatchObject({
-      status: 'pending',
-      joinedAt: null,
-      requestedAt: NOW,
-    });
-
-    const rejected = stored('rejected', { requestedAt: at(-72) });
-    rejected.rejoin('joined', NOW);
-    expect(rejected.toState()).toMatchObject({
-      status: 'joined',
-      joinedAt: NOW,
-    });
-  });
-
-  it('joins on an accepted invitation from any status but joined', () => {
-    for (const status of ['pending', 'left', 'rejected', 'expired'] as const) {
-      const participation = stored(status);
-      expect(participation.acceptInvitation(NOW)).toBe(true);
-      expect(participation.toState()).toMatchObject({
-        status: 'joined',
-        joinedAt: NOW,
-      });
-    }
-    const joined = stored('joined');
-    expect(joined.acceptInvitation(NOW)).toBe(false);
-    expect(joined.toState().joinedAt).toEqual(at(-24));
-  });
-
+describe('JoinRequest', () => {
   it('approves and rejects pending requests only, approving under the session checks', () => {
-    for (const status of ['joined', 'left', 'rejected', 'expired'] as const) {
-      expect(codeOf(() => stored(status).approve(session(), NOW))).toBe(
+    for (const status of ['rejected', 'expired'] as const) {
+      expect(codeOf(() => request(status).approve(session(), NOW))).toBe(
         'REQUEST_NOT_PENDING',
       );
-      expect(codeOf(() => stored(status).reject())).toBe('REQUEST_NOT_PENDING');
+      expect(codeOf(() => request(status).reject())).toBe(
+        'REQUEST_NOT_PENDING',
+      );
     }
 
-    const full = stored('pending');
-    expect(codeOf(() => full.approve(session({ joinedCount: 10 }), NOW))).toBe(
+    const full = session({ joinedCount: 10 });
+    expect(codeOf(() => request('pending').approve(full, NOW))).toBe(
       'SESSION_FULL',
     );
-    expect(full.status).toBe('pending');
+    expect(full.toState().joinedCount).toBe(10);
     expect(
       codeOf(() =>
-        stored('pending').approve(
+        request('pending').approve(
           session({ confirmationDeadline: at(-1) }),
           NOW,
         ),
@@ -134,35 +97,33 @@ describe('Participation', () => {
     ).toBe('DEADLINE_PASSED');
 
     const open = session({ joinedCount: 9 });
-    const approved = stored('pending');
-    approved.approve(open, NOW);
-    expect(approved.toState()).toMatchObject({
+    expect(request('pending').approve(open, NOW).toState()).toEqual({
+      sessionId: SESSION,
+      userId: USER,
       status: 'joined',
       joinedAt: NOW,
+      leftAt: null,
+      attended: null,
     });
     expect(open.toState().joinedCount).toBe(10);
 
-    const rejected = stored('pending');
+    const rejected = request('pending');
     rejected.reject();
     expect(rejected.status).toBe('rejected');
   });
+});
 
-  it('leaves when joined with a reason, withdraws when pending and changes nothing otherwise', () => {
+describe('Participation', () => {
+  it('leaves with a reason, before the start', () => {
     const open = session({ joinedCount: 6 });
-    const joined = stored('joined');
-    expect(joined.leave(open, NOW, 'Misclick')).toEqual({
-      change: 'left',
-      priceRose: true,
-    });
-    expect(joined.toState()).toMatchObject({ status: 'left', leftAt: NOW });
+    const early = joined();
+    expect(early.leave(open, NOW, 'Misclick')).toBe(true);
+    expect(early.toState()).toMatchObject({ status: 'left', leftAt: NOW });
     expect(open.toState().joinedCount).toBe(5);
     // After the deadline too, until the start. The attendance is the host's to mark.
-    const late = stored('joined');
+    const late = joined();
     const decided = session({ joinedCount: 5, confirmationDeadline: at(-1) });
-    expect(late.leave(decided, NOW, 'Got sick')).toEqual({
-      change: 'left',
-      priceRose: false,
-    });
+    expect(late.leave(decided, NOW, 'Got sick')).toBe(false);
     expect(late.toState()).toMatchObject({
       status: 'left',
       leftAt: NOW,
@@ -170,7 +131,7 @@ describe('Participation', () => {
     });
     expect(decided.toState().leftSinceDeadline).toBe(1);
 
-    const staying = stored('joined');
+    const staying = joined();
     expect(codeOf(() => staying.leave(session(), NOW, undefined))).toBe(
       'VALIDATION_FAILED',
     );
@@ -183,39 +144,18 @@ describe('Participation', () => {
         ),
       ),
     ).toBe('SESSION_NOT_JOINABLE');
-    expect(staying.status).toBe('joined');
-
-    expect(stored('pending').leave(session(), NOW, undefined)).toEqual({
-      change: 'withdrawn',
-    });
-    for (const status of ['left', 'rejected', 'expired'] as const)
-      expect(stored(status).leave(session(), NOW, undefined)).toEqual({
-        change: null,
-      });
+    expect(staying.toState().status).toBe('joined');
   });
 
-  it('leaves for a deleted account after the deadline too, a pending request included', () => {
+  it('leaves for a deleted account after the deadline too, without an absence', () => {
     const late = session({ joinedCount: 6, confirmationDeadline: at(-1) });
-    const joined = stored('joined');
-    expect(joined.leaveDeletedAccount(late)).toEqual({
-      change: 'left',
-      priceRose: true,
-    });
+    const deleted = joined();
+    expect(deleted.leaveDeletedAccount(late)).toBe(true);
     // Not an absence, nor counted at the deadline: a suspension ends.
-    expect(joined.toState()).toMatchObject({ status: 'left', leftAt: null });
+    expect(deleted.toState()).toMatchObject({ status: 'left', leftAt: null });
     expect(late.toState()).toMatchObject({
       joinedCount: 5,
       leftSinceDeadline: 0,
     });
-
-    const pending = stored('pending');
-    expect(pending.leaveDeletedAccount(late)).toEqual({ change: 'withdrawn' });
-    expect(pending.status).toBe('left');
-    expect(late.toState().joinedCount).toBe(5);
-
-    for (const status of ['left', 'rejected', 'expired'] as const)
-      expect(stored(status).leaveDeletedAccount(late)).toEqual({
-        change: null,
-      });
   });
 });

@@ -19,20 +19,23 @@ The count runs in a statement after the locking one. Under Read Committed, a sta
 
 ## Participation status
 
+A user's part in a session, `my_participation_status` of the [Session](objects.md#session) object, comes from two tables. [`participations`](../database.md#participations) holds memberships, `joined` or `left`. [`join_requests`](../database.md#join_requests) holds requests to join, `pending`, `rejected` or `expired`. Each has at most one row per session and user.
+
 ```mermaid
 stateDiagram-v2
     [*] --> joined: join (open, friend_only) / invitation accepted
     [*] --> pending: join (request)
-    pending --> joined: host approves
+    pending --> joined: host approves / invitation accepted
     pending --> rejected: host rejects
     pending --> expired: confirmation deadline / session cancelled or rescheduled
-    pending --> [*]: requester withdraws (row deleted)
+    pending --> [*]: requester withdraws
+    rejected --> joined: invitation accepted
     joined --> left: participant leaves before the start, with a reason
     left --> joined: joins again
     left --> pending: requests again
 ```
 
-One row per `(session_id, user_id)` (unique). "Joins again" updates the existing row. `expired` is final: it only happens at or after the deadline, or on a cancelled or rescheduled session, none of which can be joined.
+Joining deletes the request, whatever its status, and so does withdrawing it. The status is therefore the request's while there is one, otherwise the participation's, otherwise `null`. Someone who left, asks again and withdraws is `left` again. `expired` is final: it only happens at or after the deadline, or on a cancelled or rescheduled session, none of which can be joined.
 
 ## `POST /sessions/{id}/join`
 
@@ -47,7 +50,7 @@ UC-02. No body.
 | 3 | `status` is `open` or `confirmed` and `now < start_time` | `409 SESSION_NOT_JOINABLE` |
 | 4 | `now < confirmation_deadline` | `409 DEADLINE_PASSED` |
 | 5 | `friend_only` ⇒ the caller is the host's friend; skipped with a `pending` invitation | `403 NOT_FRIEND_OF_HOST` |
-| 6 | Caller's participation isn't `rejected`; skipped with a `pending` invitation | `409 REQUEST_REJECTED` |
+| 6 | Caller has no `rejected` request; skipped with a `pending` invitation | `409 REQUEST_REJECTED` |
 | 7 | `available_slots > 0` | `409 SESSION_FULL` |
 
 The Session object gives the same answer beforehand in [`join_error`](objects.md#session), from the same function.
@@ -58,7 +61,7 @@ The Session object gives the same answer beforehand in [`join_error`](objects.md
 | --- | --- | --- |
 | The caller has a valid `pending` invitation | `joined`, and the invitation becomes `accepted` (as in [`PATCH /invitations/{id}`](#patch-invitationsid)) | Chat membership and a `joined_session` system message ([chats.md](chats.md#system-messages)); host gets `participant_joined` |
 | `privacy` is `open` or `friend_only` | `joined`, `joined_at = now()` (S-1) | Chat membership (S-1 step 2) and a `joined_session` system message ([chats.md](chats.md#system-messages)); host gets `participant_joined` (S-1 step 3) |
-| `privacy` is `request` | `pending` (S-2) | Host gets `join_request` (S-2 step 2) |
+| `privacy` is `request` | `pending`: a join request (S-2) | Host gets `join_request` (S-2 step 2) |
 
 A `pending` request doesn't hold a spot. Capacity is checked again on approval. An invite link for a `request` session ends here too, and the host approves, so a link shared outside Tikum never bypasses the privacy ([architecture.md § Invite links](../../frontend/architecture.md#invite-links-and-deep-links)).
 
@@ -79,7 +82,7 @@ Fungsi 4.
 | Caller's status | Result |
 | --- | --- |
 | `joined`, not host | Without `reason`: `400 VALIDATION_FAILED`. Allowed on an `open` or `confirmed` session before `start_time`, the deadline included, otherwise `409 SESSION_NOT_JOINABLE`: a cancelled or rescheduled session keeps its participants and its archived chat, and a started one its attendance. Status becomes `left`. From `confirmation_deadline` on, the leave is an absence, which counts once the session goes ahead ([objects.md § Me](objects.md#me)). It is told by when they left (`left_at`); `attended` stays the host's mark. The `chat_members` row is deleted and a `left_session` system message is inserted ([chats.md](chats.md#system-messages)). The host gets `participant_left` with the reason. For `split_total`, if `fee_per_person.current` rose, the remaining joined participants get `price_changed`. |
-| `pending` | The request is withdrawn: the participation row is deleted. No notification. |
+| `pending` | The request is withdrawn: its row is deleted. No notification. |
 | host | `409 HOST_CANNOT_LEAVE` |
 | none, `left`, `rejected`, `expired` | `200`, nothing changes |
 
@@ -105,12 +108,12 @@ Manage participants for the host, and the participant list for everyone else. UC
 | Group | Contents | Visible to |
 | --- | --- | --- |
 | `joined` | [Participant](objects.md#participant)[] with status `joined`: host first, then by `joined_at` | Anyone who can see the session |
-| `requests` | Participant[] with status `pending`, oldest first by `requested_at`, each with the requester's `attendance` record | Host only (`[]` for others) |
+| `requests` | The `pending` join requests as Participant[], oldest first by `requested_at`, each with the requester's `attendance` record | Host only (`[]` for others) |
 | `invited` | `{ invitation: Invitation, user: ProfileSummary }[]` for `pending` invitations, by `sent_at` | Host only (`[]` for others) |
 
 `reserved_slots`, `max_participants` and `joined_count` read as on [Session](objects.md#session), so `max_participants` is `null` on a draft without one.
 
-`participations.requested_at` is set each time the status becomes `pending`, so a request made again after leaving goes to the end ([database.md § participations](../database.md#participations)).
+`join_requests.requested_at` is set each time the user asks, so a request made again goes to the end ([database.md § join_requests](../database.md#join_requests)).
 
 `attendance` counts as `attended_count` / `attendance_recorded_count` of [Me](objects.md#me): the user's participations in `confirmed` or `finished` sessions they don't host, `attended = true` / `attended is not null` or left after the deadline. `mutual_friends_count` counts as on [Profile](objects.md#profile): users with an accepted friendship with both the caller and the participant, `0` on the caller's own entry.
 
@@ -126,12 +129,12 @@ UC-05: approve or reject a join request. Host only.
 
 | `status` | Checks | Effects |
 | --- | --- | --- |
-| `joined` (approve) | Participation is `pending` (`409 REQUEST_NOT_PENDING`); `now < confirmation_deadline` (`409 DEADLINE_PASSED`: the participant count becomes final at the deadline); `available_slots > 0` under the session lock (`409 SESSION_FULL`, UC-05 alternate flow 4a) | `joined_at = now()`, chat membership (step 6) and a `joined_session` system message, sender the requester ([chats.md](chats.md#system-messages)); the requester gets `request_approved` (step 7) |
-| `rejected` | Participation is `pending` | The requester's `pending` and `declined` invitations to the session become `expired`, so only an invitation the host sends afterwards lets them join. The requester gets `request_rejected` (S-1, then step 7) |
+| `joined` (approve) | The request is `pending` (`409 REQUEST_NOT_PENDING`); `now < confirmation_deadline` (`409 DEADLINE_PASSED`: the participant count becomes final at the deadline); `available_slots > 0` under the session lock (`409 SESSION_FULL`, UC-05 alternate flow 4a) | The requester's participation becomes `joined` with `joined_at = now()`, and the request is deleted; chat membership (step 6) and a `joined_session` system message, sender the requester ([chats.md](chats.md#system-messages)); the requester gets `request_approved` (step 7) |
+| `rejected` | The request is `pending` | It becomes `rejected`. The requester's `pending` and `declined` invitations to the session become `expired`, so only an invitation the host sends afterwards lets them join. The requester gets `request_rejected` (S-1, then step 7) |
 
 The checks run in the order of the table row: `REQUEST_NOT_PENDING`, then `DEADLINE_PASSED`, then `SESSION_FULL`. Repeating an approval or a rejection therefore answers `409 REQUEST_NOT_PENDING`.
 
-**Responses:** `200` [Participant](objects.md#participant). `403 NOT_HOST`, `404 NOT_FOUND` (no participation for that user).
+**Responses:** `200` [Participant](objects.md#participant). `403 NOT_HOST`, `404 NOT_FOUND` (no request or participation for that user).
 
 Requests still pending at the deadline expire through the deadline job ([jobs.md](../jobs.md#session-confirmation-deadline)).
 

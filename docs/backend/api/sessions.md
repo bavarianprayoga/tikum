@@ -45,7 +45,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 | `friends` | Feed candidates that a friend hosts or joined, by `start_time`, up to 10. |
 | `hosts_joined` | Feed candidates hosted by people whose finished sessions the caller joined (participation `joined`), not among the items of `friends`, by `start_time`, up to 10. |
 
-**Feed candidates:** status `open` or `confirmed`, `start_time > now`, not hosted by the caller, caller's participation not `joined`/`pending`, visible to the caller, not hidden by the caller's reports, and for `friend_only` sessions the caller is the host's friend. Sessions can appear in more than one section, except that `popular_nearby` leaves out the items of `recommended`, and `hosts_joined` those of `friends`.
+**Feed candidates:** status `open` or `confirmed`, `start_time > now`, not hosted by the caller, not joined or requested by the caller, visible to the caller, not hidden by the caller's reports, and for `friend_only` sessions the caller is the host's friend. Sessions can appear in more than one section, except that `popular_nearby` leaves out the items of `recommended`, and `hosts_joined` those of `friends`.
 
 Every order ends with `id`, so ties are stable. "Hidden by the caller's reports" means a report by the caller on the session with `hide_session = true`, whatever the report's `status`: no report is reviewed in v1. "A friend joined" includes a friend hosting, since the host's participation is `joined`. Items are full [Session](objects.md#session) objects, the read model of `GET /sessions/{id}`, and each part is one query (five per call, six when the caller has interests).
 
@@ -257,7 +257,7 @@ UC-06 S-2. Host only.
 
 1. `status = cancelled`, `cancel_reason = reason`.
 2. With its session cancelled, the session chat is archived: read-only ([chats.md § Room types and membership](chats.md#room-types-and-membership)). Its room row is locked, so a message being sent commits first.
-3. Pending participations become `expired`, and pending invitations become `expired`.
+3. Pending join requests and pending invitations become `expired`.
 4. Notify joined participants (not the host), the former pending requesters and the former pending invitees with `session_cancelled`.
 5. Insert a `cancelled` system message in the session chat, sender the host ([chats.md § System messages](chats.md#system-messages)).
 
@@ -304,7 +304,7 @@ A draft fails check 2. So does a session that was already rescheduled: the statu
 1. Lock the old session row and run checks 1–4.
 2. Insert the new session: the merged fields, `status = open`, `rescheduled_from_id = old.id`.
 3. Publish it as `POST /sessions` does: the host's participation (`joined`), the new session chat (`created_by` the host) and the host's membership, then the confirmation deadline, start and end jobs and the reminders still ahead ([jobs.md](../jobs.md)), then `session_recommended` to the users it suits ([notifications.md § Recommendations](../notifications.md#recommendations)).
-4. Old session: `status = rescheduled`. Old pending participations and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: archived, still readable, with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
+4. Old session: `status = rescheduled`. Old pending join requests and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: archived, still readable, with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
 5. For each participant who was `joined` in the old session and each user whose invitation to it was `pending` (read before step 4 expires it), except the host and anyone blocked either way with the host: insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation` (actor the host, `session_id` the new session, [notifications.md § Content templates](../notifications.md#content-templates)). Blocked participants are skipped because the new session is hidden from them ([§ Visibility](#visibility)), and the feed would hide the notification anyway ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
 
 The old session's jobs find it `rescheduled` and do nothing ([jobs.md § Idempotency](../jobs.md#idempotency)), and its `under_minimum` notification no longer needs action. The new session is open to new participants as well, which improves its chance of reaching the minimum. Invitees must accept to join, even when they agreed in chat; accepting joins directly, as for friend invitations ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)).

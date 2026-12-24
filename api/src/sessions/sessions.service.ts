@@ -188,11 +188,7 @@ export class SessionsService {
       event: 'cancelled',
       senderId: session.hostId,
     });
-    const joined = await this.sessions.participantIds(
-      trx,
-      session.id,
-      'joined',
-    );
+    const joined = await this.sessions.participantIds(trx, session.id);
     await this.notifications.notify(
       trx,
       {
@@ -221,11 +217,7 @@ export class SessionsService {
       session,
       null,
     );
-    const joined = await this.sessions.participantIds(
-      trx,
-      session.id,
-      'joined',
-    );
+    const joined = await this.sessions.participantIds(trx, session.id);
     await this.notifications.notify(
       trx,
       {
@@ -446,16 +438,8 @@ export class SessionsService {
     }
     if (!edit.changed && !edit.confirmed) return;
     const notice = { session: session.toNotice(), actorId: session.hostId };
-    const joined = await this.sessions.participantIds(
-      trx,
-      session.id,
-      'joined',
-    );
-    const pending = await this.sessions.participantIds(
-      trx,
-      session.id,
-      'pending',
-    );
+    const joined = await this.sessions.participantIds(trx, session.id);
+    const pending = await this.sessions.requesterIds(trx, session.id);
     if (edit.confirmed)
       await this.notifications.notify(
         trx,

@@ -32,7 +32,7 @@ The Notifications screen makes two calls per tab: `needs_action=true` (small, un
 
 | `type` | `needs_action` is `true` while |
 | --- | --- |
-| `join_request` | The actor's participation in the session is `pending`, and `now() < confirmation_deadline` |
+| `join_request` | The actor's request to join the session is `pending`, and `now() < confirmation_deadline` |
 | `invitation` | The recipient has a `pending` invitation to the session, and the session accepts participants as `Session.acceptsParticipants` defines it: `open` or `confirmed`, before `start_time` and `confirmation_deadline`, and `joined_count + reserved_slots < max_participants` ([participation.md § Capacity](participation.md#capacity)) |
 | `under_minimum` | The session is still `open` and hasn't started. Rescheduling or cancelling changes the status, and the start job cancels it |
 | `friend_request` | A `pending` friendship with the actor as requester and the recipient as addressee exists |

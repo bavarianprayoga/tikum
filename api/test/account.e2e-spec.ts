@@ -232,7 +232,11 @@ describe('Account (e2e)', () => {
         .deleteFrom('chat_rooms')
         .where('session_id', 'in', sessions)
         .execute();
-      for (const table of ['participations', 'invitations'] as const)
+      for (const table of [
+        'participations',
+        'join_requests',
+        'invitations',
+      ] as const)
         await db
           .deleteFrom(table)
           .where('session_id', 'in', sessions)
@@ -744,20 +748,20 @@ describe('Account (e2e)', () => {
         },
       ]);
 
-      // Joined and pending participations are left, the invitation expired.
+      // The joined session is left, the request withdrawn, the invitation expired.
       const participations = await db
         .selectFrom('participations')
         .select(['session_id', 'status'])
         .where('user_id', '=', caller.id)
         .where('session_id', '<>', hosted)
         .execute();
-      expect(participations).toEqual(
-        expect.arrayContaining([
-          { session_id: joined, status: 'left' },
-          { session_id: requested, status: 'left' },
-        ]),
-      );
-      expect(participations).toHaveLength(2);
+      expect(participations).toEqual([{ session_id: joined, status: 'left' }]);
+      const requests = await db
+        .selectFrom('join_requests')
+        .select('session_id')
+        .where('user_id', '=', caller.id)
+        .execute();
+      expect(requests).toEqual([]);
       const invitation = await db
         .selectFrom('invitations')
         .select('status')

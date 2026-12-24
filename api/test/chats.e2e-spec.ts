@@ -372,6 +372,10 @@ describe('Chats (e2e)', () => {
         .deleteFrom('participations')
         .where('session_id', 'in', sessions)
         .execute();
+      await db
+        .deleteFrom('join_requests')
+        .where('session_id', 'in', sessions)
+        .execute();
       await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
     }
     await db
@@ -387,6 +391,7 @@ describe('Chats (e2e)', () => {
       )
       .execute();
     await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
+    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
     await db
       .deleteFrom('notification_settings')
       .where('user_id', 'in', ids)

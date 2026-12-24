@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { Executor } from '../../database/executor.js';
 import {
-  Participation,
+  involvedSessionIds,
+  participationStatus,
   type ParticipationStatus,
-} from '../domain/participation.js';
+} from '../../read-models/participation.js';
+import { Participation } from '../domain/participation.js';
 
 /**
  * Data Mapper for `Participation` (`participations`), plus the rows a
@@ -14,42 +16,49 @@ import {
  */
 @Injectable()
 export class ParticipationRepository {
-  async find(
+  /** The user's part in the session: their join request's status, or else their participation's. */
+  async status(
+    db: Executor,
+    sessionId: string,
+    userId: string,
+  ): Promise<ParticipationStatus | null> {
+    const { status } = await db
+      .selectFrom('sessions as s')
+      .select(participationStatus('s.id', userId).as('status'))
+      .where('s.id', '=', sessionId)
+      .executeTakeFirstOrThrow();
+    return status;
+  }
+
+  /** The `joined` participation of the user in the session, if any. */
+  async findJoined(
     db: Executor,
     sessionId: string,
     userId: string,
   ): Promise<Participation | null> {
-    const rows = await this.findMany(db, sessionId, [userId]);
+    const rows = await this.findManyJoined(db, sessionId, [userId]);
     return rows[0] ?? null;
   }
 
-  /** The participations of `userIds` in the session; users without one are left out. */
-  async findMany(
+  /** The `joined` participations of `userIds` in the session; users without one are left out. */
+  async findManyJoined(
     db: Executor,
     sessionId: string,
     userIds: readonly string[],
   ): Promise<Participation[]> {
     const rows = await db
       .selectFrom('participations')
-      .select([
-        'session_id',
-        'user_id',
-        'status',
-        'joined_at',
-        'requested_at',
-        'left_at',
-        'attended',
-      ])
+      .select(['session_id', 'user_id', 'joined_at', 'left_at', 'attended'])
       .where('session_id', '=', sessionId)
       .where('user_id', 'in', userIds)
+      .where('status', '=', 'joined')
       .execute();
     return rows.map((row) =>
       Participation.fromPersistence({
         sessionId: row.session_id,
         userId: row.user_id,
-        status: row.status as ParticipationStatus,
-        joinedAt: row.joined_at,
-        requestedAt: row.requested_at,
+        status: 'joined',
+        joinedAt: row.joined_at!,
         leftAt: row.left_at,
         attended: row.attended,
       }),
@@ -57,9 +66,9 @@ export class ParticipationRepository {
   }
 
   /**
-   * The `open` or `confirmed` sessions not yet started where the user is
-   * `joined` (as host too) or `pending`, by id: the order `DELETE /me` locks
-   * them in (me.md).
+   * The `open` or `confirmed` sessions not yet started that the user has
+   * joined (as host too) or asked to join, by id: the order `DELETE /me`
+   * locks them in (me.md).
    */
   async upcomingSessionIds(
     db: Executor,
@@ -67,11 +76,9 @@ export class ParticipationRepository {
     now: Date,
   ): Promise<string[]> {
     const rows = await db
-      .selectFrom('participations as p')
-      .innerJoin('sessions as s', 's.id', 'p.session_id')
+      .selectFrom('sessions as s')
       .select('s.id')
-      .where('p.user_id', '=', userId)
-      .where('p.status', 'in', ['joined', 'pending'])
+      .where('s.id', 'in', involvedSessionIds(userId))
       .where('s.status', 'in', ['open', 'confirmed'])
       .where('s.start_time', '>', now)
       .orderBy('s.id')
@@ -79,25 +86,27 @@ export class ParticipationRepository {
     return rows.map((r) => r.id);
   }
 
-  /** Inserts the row, or updates the one row per session and user (rejoining). */
-  async save(db: Executor, participation: Participation): Promise<void> {
-    const {
-      sessionId,
-      userId,
-      status,
-      joinedAt,
-      requestedAt,
-      leftAt,
-      attended,
-    } = participation.toState();
+  /**
+   * Inserts a new participation, or updates the one row per session and user
+   * (joining again). Joining ends the user's join request, whatever its
+   * status, so the same statement deletes it.
+   */
+  async join(db: Executor, participation: Participation): Promise<void> {
+    const { sessionId, userId, status, joinedAt, leftAt, attended } =
+      participation.toState();
     await db
+      .with('ended_request', (qb) =>
+        qb
+          .deleteFrom('join_requests')
+          .where('session_id', '=', sessionId)
+          .where('user_id', '=', userId),
+      )
       .insertInto('participations')
       .values({
         session_id: sessionId,
         user_id: userId,
         status,
         joined_at: joinedAt,
-        requested_at: requestedAt,
         left_at: leftAt,
         attended,
       })
@@ -105,7 +114,6 @@ export class ParticipationRepository {
         oc.columns(['session_id', 'user_id']).doUpdateSet({
           status,
           joined_at: joinedAt,
-          requested_at: requestedAt,
           left_at: leftAt,
           attended,
         }),
@@ -113,11 +121,13 @@ export class ParticipationRepository {
       .execute();
   }
 
-  /** A withdrawn request leaves no row (participation.md § Participation status). */
-  async delete(db: Executor, participation: Participation): Promise<void> {
-    const { sessionId, userId } = participation.toState();
+  /** Writes a leave or an attendance mark. */
+  async update(db: Executor, participation: Participation): Promise<void> {
+    const { sessionId, userId, status, leftAt, attended } =
+      participation.toState();
     await db
-      .deleteFrom('participations')
+      .updateTable('participations')
+      .set({ status, left_at: leftAt, attended })
       .where('session_id', '=', sessionId)
       .where('user_id', '=', userId)
       .execute();

@@ -164,7 +164,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
         },
         data.kind === 'deadline_3h' || data.kind === 'attendance'
           ? [session.hostId]
-          : await this.sessions.participantIds(trx, session.id, 'joined'),
+          : await this.sessions.participantIds(trx, session.id),
       );
     });
   }
@@ -200,7 +200,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
         session: session.toNotice(),
         actorId: null,
       },
-      await this.sessions.participantIds(trx, session.id, 'joined'),
+      await this.sessions.participantIds(trx, session.id),
     );
   }
 
@@ -221,11 +221,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
       session,
       null,
     );
-    const joined = await this.sessions.participantIds(
-      trx,
-      session.id,
-      'joined',
-    );
+    const joined = await this.sessions.participantIds(trx, session.id);
     await this.notifications.notify(
       trx,
       {

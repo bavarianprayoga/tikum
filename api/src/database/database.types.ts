@@ -108,6 +108,13 @@ export interface Invitations {
   user_id: string;
 }
 
+export interface JoinRequests {
+  requested_at: Timestamp;
+  session_id: string;
+  status: string;
+  user_id: string;
+}
+
 export interface MessageAttachments {
   duration_seconds: number | null;
   file_path: string;
@@ -284,6 +291,7 @@ export interface DB {
   districts: Districts;
   friendships: Friendships;
   invitations: Invitations;
+  join_requests: JoinRequests;
   message_attachments: MessageAttachments;
   message_hides: MessageHides;
   message_mentions: MessageMentions;

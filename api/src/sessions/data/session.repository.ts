@@ -292,17 +292,24 @@ export class SessionRepository {
     return row !== undefined;
   }
 
-  /** User ids of the session's participations in `status` (`joined` includes the host). */
-  async participantIds(
-    db: Executor,
-    sessionId: string,
-    status: 'joined' | 'pending',
-  ): Promise<string[]> {
+  /** User ids of the session's joined participants, the host included. */
+  async participantIds(db: Executor, sessionId: string): Promise<string[]> {
     const rows = await db
       .selectFrom('participations')
       .select('user_id')
       .where('session_id', '=', sessionId)
-      .where('status', '=', status)
+      .where('status', '=', 'joined')
+      .execute();
+    return rows.map((r) => r.user_id);
+  }
+
+  /** User ids of those whose request to join the session is pending. */
+  async requesterIds(db: Executor, sessionId: string): Promise<string[]> {
+    const rows = await db
+      .selectFrom('join_requests')
+      .select('user_id')
+      .where('session_id', '=', sessionId)
+      .where('status', '=', 'pending')
       .execute();
     return rows.map((r) => r.user_id);
   }
@@ -356,13 +363,13 @@ export class SessionRepository {
   }
 
   /**
-   * Pending participations and pending invitations become `expired`, in lock
-   * order (participations before the chat room). Returns the requesters
-   * whose participation expired and the invitees whose invitation expired.
+   * Pending join requests and pending invitations become `expired`. Returns
+   * the requesters whose request expired and the invitees whose invitation
+   * expired.
    */
   async expirePending(db: Executor, sessionId: string): Promise<Expired> {
     const requesters = await db
-      .updateTable('participations')
+      .updateTable('join_requests')
       .set({ status: 'expired' })
       .where('session_id', '=', sessionId)
       .where('status', '=', 'pending')

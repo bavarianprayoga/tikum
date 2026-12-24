@@ -226,6 +226,10 @@ describe('Notifications (e2e)', () => {
         .where('session_id', 'in', sessions)
         .execute();
       await db
+        .deleteFrom('join_requests')
+        .where('session_id', 'in', sessions)
+        .execute();
+      await db
         .deleteFrom('invitations')
         .where('session_id', 'in', sessions)
         .execute();
@@ -238,6 +242,7 @@ describe('Notifications (e2e)', () => {
       )
       .execute();
     await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
+    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
     await db
       .deleteFrom('notification_settings')
       .where('user_id', 'in', ids)
