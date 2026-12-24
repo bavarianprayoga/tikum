@@ -112,7 +112,14 @@ async function showReport(app: App, id: string): Promise<number> {
       console.log(
         fields([
           ['Text when reported', report.message_content ?? '-'],
-          ['Text now', target.unsent_at ? 'unsent' : (target.content ?? '-')],
+          [
+            'Text now',
+            target.is_removed
+              ? 'removed'
+              : target.unsent_at
+                ? 'unsent'
+                : (target.content ?? '-'),
+          ],
           ['Attachments', target.attachment_count ?? 0],
           ['Sender', `@${target.sender_username}`],
           [

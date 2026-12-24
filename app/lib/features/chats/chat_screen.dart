@@ -2527,15 +2527,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ?status,
   ].join(', ');
 
-  /// "Photo, caption", "Location, GOR Bintaro, caption", "Hi", or the
-  /// unsent line.
+  /// "Photo, caption", "Location, GOR Bintaro, caption", "Hi", or [ended].
   static String _bodyOf(
     List<String> mediaTypes,
     String text, {
-    bool unsent = false,
+    String? ended,
     ChatLocation? location,
   }) {
-    if (unsent) return 'This message was unsent';
+    if (ended != null) return ended;
     return [
       mediaSummary(mediaTypes),
       if (location != null) ...['Location', ?location.name, ?location.address],
@@ -2586,17 +2585,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       senderName: m.isMine || !group || !first ? null : m.sender.firstName,
       senderColor: avatarColorFor(m.sender.id),
       text: m.hasText ? m.text : null,
-      unsent: m.isUnsent,
-      edited: m.isEdited && !m.isUnsent,
-      forwarded: m.isForwarded && !m.isUnsent,
+      endedLine: m.endedLine,
+      edited: m.isEdited,
+      forwarded: m.isForwarded,
       mentions: [
-        if (!m.isUnsent)
-          for (final r in m.mentionRanges)
-            TikumMention(
-              start: r.start,
-              end: r.end,
-              onTap: live ? () => context.push('/user/${r.userId}') : null,
-            ),
+        for (final r in m.mentionRanges)
+          TikumMention(
+            start: r.start,
+            end: r.end,
+            onTap: live ? () => context.push('/user/${r.userId}') : null,
+          ),
       ],
       time: timeLabel(m.sentAt),
       status: status,
@@ -2616,16 +2614,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onReply: live && canWrite ? () => _startReply(m) : null,
       onLinkTap: _openLink,
       linkPreview: switch (m.location) {
-        final l? when !m.isUnsent => _locationCard(
-          l,
-          mine: m.isMine,
-          live: live,
-        ),
+        final l? => _locationCard(l, mine: m.isMine, live: live),
         _ => m.hasText ? _linkPreview(m.text, mine: m.isMine) : null,
       },
-      quote: quote == null || m.isUnsent
-          ? null
-          : _quote(quote, meId, jump: live),
+      quote: quote == null ? null : _quote(quote, meId, jump: live),
       reactions: counts,
       onReactionsTap: !live || counts.isEmpty
           ? null
@@ -2644,11 +2636,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               body: _bodyOf(
                 [for (final a in m.attachments) a.mediaType],
                 m.text,
-                unsent: m.isUnsent,
+                ended: m.endedLine,
                 location: m.location,
               ),
-              forwarded: m.isForwarded && !m.isUnsent,
-              edited: m.isEdited && !m.isUnsent,
+              forwarded: m.isForwarded,
+              edited: m.isEdited,
               reactions: counts,
               status: status == null ? null : m.statusLabel ?? status.label,
             ),

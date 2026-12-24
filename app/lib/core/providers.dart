@@ -1254,7 +1254,7 @@ List<ChatMessage> _withStatuses(List<Json> items, ChatRoom room, String meId) {
     );
   }
 
-  // Unsent messages stay, shown as "Message unsent" (as WhatsApp).
+  // Ended messages stay, as "Message unsent" or "Message removed by Tikum".
   return [
     for (final m in messages) m.isMine && !m.isUnsent ? withStatus(m) : m,
   ];

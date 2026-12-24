@@ -552,6 +552,7 @@ describe('Chats (e2e)', () => {
             media_types: [],
             sent_at: expect.any(String),
             unsent_at: null,
+            is_removed: false,
           },
         }),
       ]);
@@ -1438,6 +1439,7 @@ describe('Chats (e2e)', () => {
         sent_at: sent[4].sent_at,
         edited_at: null,
         unsent_at: null,
+        is_removed: false,
         attachments: [],
       });
       const { body: older } = await as(friend)
@@ -1903,6 +1905,7 @@ describe('Chats (e2e)', () => {
       ).toMatchObject({
         content: null,
         unsent_at: row.unsent_at!.toISOString(),
+        is_removed: false,
       });
 
       const system = await db
@@ -1922,6 +1925,41 @@ describe('Chats (e2e)', () => {
       const outsider = await onboarded();
       await as(outsider).delete(url(theirs.id)).expect(404);
       await as(caller).delete(url('nope')).expect(400);
+    });
+
+    it('leaves nothing of what was sent', async () => {
+      const caller = await onboarded();
+      const friend = await onboarded();
+      await befriend(caller, friend);
+      const crew = await group(caller, [friend]);
+      const quoted = await send(friend, crew.id);
+      const { body: message } = await as(caller)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id: randomUUID(),
+          content: '@Test bring water',
+          reply_to_id: quoted.id,
+          is_forwarded: true,
+          mentions: [friend.id],
+          mention_ranges: [{ user_id: friend.id, start: 0, length: 5 }],
+        })
+        .expect(201);
+      const url = `/v1/chats/${crew.id}/messages/${message.id}`;
+      await as(caller).patch(url, { content: 'Bring water' }).expect(200);
+      await as(caller).delete(url).expect(204);
+
+      const { body } = await as(friend)
+        .get(`/v1/chats/${crew.id}/messages`)
+        .expect(200);
+      expect(
+        body.items.find((m: { id: string }) => m.id === message.id),
+      ).toMatchObject({
+        content: null,
+        is_forwarded: false,
+        mentions: [],
+        mention_ranges: [],
+        reply_to: null,
+        edited_at: null,
+      });
     });
   });
 
@@ -2358,6 +2396,7 @@ describe('Chats (e2e)', () => {
           content: 'Bring the rackets?',
           media_types: [],
           unsent_at: null,
+          is_removed: false,
         },
         reactions: [],
       });

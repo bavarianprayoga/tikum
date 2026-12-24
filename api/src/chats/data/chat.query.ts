@@ -346,6 +346,7 @@ export class ChatQuery {
               locationOf('t').as('location'),
               't.sent_at',
               't.unsent_at',
+              't.is_removed',
               // For the Inbox line of a system message: "Bima joined the
               // session". Null once the profile is gone.
               sql<
@@ -394,6 +395,7 @@ export class ChatQuery {
         'lm.location as last_message_location',
         'lm.sent_at as last_message_sent_at',
         'lm.unsent_at as last_message_unsent_at',
+        'lm.is_removed as last_message_is_removed',
         'lm.media_types as last_message_media_types',
         'lm.sender_name as last_message_sender_name',
         'lm.subject_name as last_message_subject_name',
@@ -453,6 +455,7 @@ export class ChatQuery {
       'msg.sent_at',
       'msg.edited_at',
       'msg.unsent_at',
+      'msg.is_removed',
       jsonObjectFrom(
         eb
           .selectFrom('profiles as u')
@@ -496,6 +499,7 @@ export class ChatQuery {
               order by a.position
             )`.as('media_types'),
             'q.unsent_at',
+            'q.is_removed',
           ])
           .whereRef('q.id', '=', 'msg.reply_to_id')
           .where(

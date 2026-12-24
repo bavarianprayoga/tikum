@@ -1,4 +1,5 @@
-import 'chat_message.dart' show ChatLocation, MessageQuote, mediaSummary;
+import 'chat_message.dart'
+    show ChatLocation, MessageQuote, endedMessageLine, mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
 import 'session_summary.dart';
@@ -15,6 +16,7 @@ class MessagePreview {
     this.content,
     this.mediaTypes = const [],
     this.unsentAt,
+    this.isRemoved = false,
     this.location,
   });
 
@@ -31,6 +33,7 @@ class MessagePreview {
     ],
     sentAt: parseTime(json['sent_at']),
     unsentAt: parseTimeOrNull(json['unsent_at']),
+    isRemoved: json['is_removed'] as bool? ?? false,
     location: ChatLocation.fromJsonOrNull(json['location']),
   );
 
@@ -52,13 +55,16 @@ class MessagePreview {
   final DateTime sentAt;
   final DateTime? unsentAt;
 
+  /// Tikum removed it after a report; the sender didn't unsend it.
+  final bool isRemoved;
+
   /// A shared location: "📍 GOR Bintaro" without a caption.
   final ChatLocation? location;
 
   /// "See you at 7!", "Photo", "3 photos", "📍 GOR Bintaro", "Bima joined the session",
   /// "Session rescheduled". "Someone" stands in for a missing name.
   String get text {
-    if (unsentAt != null) return 'Message unsent';
+    if (unsentAt != null) return endedMessageLine(isRemoved: isRemoved);
     final who = _firstName(senderName) ?? 'Someone';
     switch (event) {
       case 'group_created':
@@ -110,6 +116,7 @@ class MessagePreview {
     'media_types': mediaTypes,
     'sent_at': timeToJson(sentAt),
     'unsent_at': timeToJson(unsentAt),
+    'is_removed': isRemoved,
     'location': location?.toJson(),
   };
 }

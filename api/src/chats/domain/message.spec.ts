@@ -84,6 +84,7 @@ const stored = (
     sentAt: SENT_AT,
     editedAt: null,
     unsentAt: null,
+    isRemoved: false,
     ...state,
     attachments: (state.attachments ?? []).map((a) =>
       MessageAttachment.fromPersistence(a),

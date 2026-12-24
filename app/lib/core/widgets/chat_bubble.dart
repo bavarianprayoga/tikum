@@ -193,7 +193,7 @@ class TikumChatBubble extends StatelessWidget {
     this.onReactionsTap,
     this.onAvatarTap,
     this.avatarLabel,
-    this.unsent = false,
+    this.endedLine,
     this.highlighted = false,
     this.lift = 0,
     this.reactionHidden = false,
@@ -263,8 +263,8 @@ class TikumChatBubble extends StatelessWidget {
   /// What the avatar announces, e.g. "Bima's profile".
   final String? avatarLabel;
 
-  /// "Message unsent" in place of the text.
-  final bool unsent;
+  /// "Message unsent" or "Message removed by Tikum", in place of the text.
+  final String? endedLine;
 
   /// Pulses an accent ring around the bubble twice when it turns true.
   final bool highlighted;
@@ -322,7 +322,7 @@ class TikumChatBubble extends StatelessWidget {
       ExcludeSemantics(excluding: _ownSemantics && !keep, child: child);
 
   bool get _jumbo =>
-      !unsent &&
+      endedLine == null &&
       !forwarded &&
       media.isEmpty &&
       quote == null &&
@@ -418,7 +418,7 @@ class TikumChatBubble extends StatelessWidget {
     isMe: isMe,
     status: isMe ? status : null,
     statusLabel: statusLabel,
-    edited: edited && !unsent,
+    edited: edited,
     look: look,
   );
 
@@ -474,11 +474,11 @@ class TikumChatBubble extends StatelessWidget {
     );
   }
 
-  /// The text (or the unsent line) with the time and status after it.
+  /// The text (or [endedLine]) with the time and status after it.
   Widget _flowText(BuildContext context, Color ink) {
     final style = TikumText.body14.copyWith(color: ink);
     final Widget body;
-    if (unsent) {
+    if (endedLine case final line?) {
       final muted = isMe
           ? _mutedOnAccent(context.colors)
           : context.colors.inkMuted;
@@ -489,7 +489,7 @@ class TikumChatBubble extends StatelessWidget {
           const SizedBox(width: 5),
           Flexible(
             child: Text(
-              'Message unsent',
+              line,
               style: style.copyWith(fontStyle: FontStyle.italic, color: muted),
             ),
           ),
@@ -506,7 +506,7 @@ class TikumChatBubble extends StatelessWidget {
       );
     }
     return _MetaFlow(
-      text: _quiet(body, keep: !unsent && _textHasLinks),
+      text: _quiet(body, keep: endedLine == null && _textHasLinks),
       meta: _quiet(_meta(_MetaLook.bubble)),
     );
   }
@@ -585,7 +585,7 @@ class TikumChatBubble extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 4),
                   child: _QuoteBox(quote: quoted, onAccent: isMe),
                 ),
-              if (_hasText || unsent)
+              if (_hasText || endedLine != null)
                 grid
               else
                 // No caption: the time sits on the photo.
@@ -599,7 +599,7 @@ class TikumChatBubble extends StatelessWidget {
                     ),
                   ],
                 ),
-              if (_hasText || unsent)
+              if (_hasText || endedLine != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 6, 5, 3),
                   child: _flowText(context, ink),
@@ -1265,7 +1265,7 @@ class _RenderMetaFlow extends RenderBox
 // ---------------------------------------------------------------------------
 
 /// The quoted message of a reply: who wrote it and its text ("Photo",
-/// "Message unsent"). [onTap] jumps to it.
+/// "Message unsent", "Message removed by Tikum"). [onTap] jumps to it.
 class TikumQuote {
   const TikumQuote({
     required this.name,

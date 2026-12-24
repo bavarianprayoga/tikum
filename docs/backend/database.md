@@ -161,7 +161,7 @@ Index: (`user_id`) for the chat list. The PK serves the RLS policy's lookup.
 
 ### `messages`
 
-`id` uuid PK, **client-generated** for text messages (no default is relied upon). `chat_room_id`, `sender_id` not null FKs. `content` text, `check (char_length(content) <= 4000)`. `sent_at` not null default clock_timestamp(): the time of the insert, which the API makes under the room's row lock, so within a room `sent_at` follows commit order ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)). `unsent_at` null, `check (unsent_at is null or content is null)`.
+`id` uuid PK, **client-generated** for text messages (no default is relied upon). `chat_room_id`, `sender_id` not null FKs. `content` text, `check (char_length(content) <= 4000)`. `sent_at` not null default clock_timestamp(): the time of the insert, which the API makes under the room's row lock, so within a room `sent_at` follows commit order ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)). `unsent_at` null, `check (unsent_at is null or content is null)`. `is_removed` boolean not null default false, `check (not is_removed or unsent_at is not null)`: Tikum removed the message after a report, where otherwise its sender unsent it ([social.md § Reviewing reports](api/social.md#reviewing-reports)).
 
 System messages are the centred event lines in a chat ("Bima joined the session", [chats.md § System messages](api/chats.md#system-messages)):
 
