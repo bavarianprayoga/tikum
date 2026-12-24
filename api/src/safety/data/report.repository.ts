@@ -16,12 +16,19 @@ const TARGET_COLUMN = {
 function withOffender(db: Executor) {
   return db
     .selectFrom('reports as r')
-    .leftJoin('messages as m', 'm.id', 'r.message_id')
-    .leftJoin('sessions as s', 's.id', 'r.session_id')
-    .innerJoin('profiles as o', (join) =>
-      join.on(sql<boolean>`o.id = coalesce(r.user_id, m.sender_id, s.host_id)`),
-    );
+    .innerJoin('profiles as o', 'o.id', 'r.offender_id');
 }
+
+/** The strikes and the current suspension of the offender `o`. */
+const offenderRecord = [
+  sql<number>`(
+    select count(*)::int from moderation_decisions od
+    where od.offender_id = o.id and od.is_strike
+  )`.as('strike_count'),
+  sql<Date | null>`case when o.suspended_until > now() then o.suspended_until end`.as(
+    'suspended_until',
+  ),
+];
 
 /** The report's target from its three target columns, of which one is set. */
 export function targetOf(row: {
@@ -70,13 +77,14 @@ export class ReportRepository {
 
   /** A message's report keeps the message's text as it is now (`message_content`). */
   insert(db: Executor, report: Report) {
-    const { reporterId, target, reason, details, hideSession } =
+    const { reporterId, target, offenderId, reason, details, hideSession } =
       report.toState();
     return db
       .insertInto('reports')
       .values({
         reporter_id: reporterId,
         [TARGET_COLUMN[target.type]]: target.id,
+        offender_id: offenderId,
         reason,
         details,
         hide_session: hideSession,
@@ -101,21 +109,22 @@ export class ReportRepository {
   }
 
   /**
-   * The report `review-report` decides on: its status, reason and target,
-   * and the offender with whether their account is deleted. Without a
-   * lock: only `status` changes, and the review checks it again under one.
+   * The report `review-report` decides on: its status, reason, target and
+   * offender. Without a lock: only `status` changes, and the review checks
+   * it again under one.
    */
   findForReview(db: Executor, id: string) {
-    return withOffender(db)
+    return db
+      .selectFrom('reports as r')
+      .leftJoin('sessions as s', 's.id', 'r.session_id')
       .select([
         'r.status',
         'r.reason',
         'r.message_id',
         'r.session_id',
         'r.user_id',
+        'r.offender_id',
         's.name as session_name',
-        'o.id as offender_id',
-        (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
       ])
       .where('r.id', '=', id)
       .executeTakeFirst();
@@ -138,19 +147,35 @@ export class ReportRepository {
   }
 
   /**
-   * Closes the reports `lockPending` locked with the decision. Returns the
-   * reporters whose profile isn't deleted.
+   * Records the decision on the offender and closes the reports
+   * `lockPending` locked with it. `isStrike`: it counts against the
+   * offender. Returns the reporters whose profile isn't deleted.
    */
   async close(
     db: Executor,
     ids: readonly string[],
-    decision: ReviewDecision['type'],
+    offenderId: string,
+    decision: ReviewDecision,
+    isStrike: boolean,
   ): Promise<string[]> {
+    const { id } = await db
+      .insertInto('moderation_decisions')
+      .values({
+        offender_id: offenderId,
+        decision: decision.type,
+        is_strike: isStrike,
+        suspended_until:
+          decision.type === 'suspend' && isStrike
+            ? sql`now() + make_interval(days => ${decision.days})`
+            : null,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
     const rows = await db
       .with('closed', (qb) =>
         qb
           .updateTable('reports')
-          .set({ status: 'reviewed', decision, reviewed_at: sql`now()` })
+          .set({ status: 'reviewed', decision_id: id })
           .where('id', 'in', ids)
           .returning('reporter_id'),
       )
@@ -181,10 +206,7 @@ export class ReportRepository {
         ),
         'o.username as offender_username',
         (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
-        'o.strike_count',
-        sql<Date | null>`case when o.suspended_until > now() then o.suspended_until end`.as(
-          'suspended_until',
-        ),
+        ...offenderRecord,
       ])
       .where('r.status', '=', 'pending')
       .orderBy('r.created_at')
@@ -196,14 +218,16 @@ export class ReportRepository {
   findForShow(db: Executor, id: string) {
     return withOffender(db)
       .innerJoin('profiles as rp', 'rp.id', 'r.reporter_id')
+      .leftJoin('moderation_decisions as d', 'd.id', 'r.decision_id')
       .select([
         'r.id',
         'r.reason',
         'r.details',
         'r.created_at',
         'r.status',
-        'r.decision',
-        'r.reviewed_at',
+        'd.decision',
+        'd.is_strike',
+        'd.decided_at',
         'r.hide_session',
         'r.message_content',
         'r.message_id',
@@ -212,8 +236,7 @@ export class ReportRepository {
         'rp.username as reporter_username',
         'o.id as offender_id',
         'o.username as offender_username',
-        'o.strike_count',
-        'o.suspended_until',
+        ...offenderRecord,
         (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
       ])
       .where('r.id', '=', id)
@@ -272,7 +295,9 @@ export class ReportRepository {
 
   /** The reports against the offender created before `before`, newest first. */
   earlierAgainst(db: Executor, offenderId: string, before: Date) {
-    return withOffender(db)
+    return db
+      .selectFrom('reports as r')
+      .leftJoin('moderation_decisions as d', 'd.id', 'r.decision_id')
       .select([
         'r.id',
         'r.created_at',
@@ -280,11 +305,11 @@ export class ReportRepository {
         'r.message_id',
         'r.session_id',
         'r.user_id',
-        'r.status',
-        'r.decision',
-        'r.reviewed_at',
+        'd.decision',
+        'd.is_strike',
+        'd.decided_at',
       ])
-      .where('o.id', '=', offenderId)
+      .where('r.offender_id', '=', offenderId)
       .where('r.created_at', '<', before)
       .orderBy('r.created_at', 'desc')
       .execute();

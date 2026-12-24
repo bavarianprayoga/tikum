@@ -120,16 +120,14 @@ export class SafetyService {
     return this.db.transaction().execute(async (trx) => {
       if (request.blockUser) await lockPair(trx, callerId, target.id);
       await this.reports.lockTarget(trx, callerId, target);
-      const report = Report.file(
-        {
-          reporterId: callerId,
-          target,
-          reason: request.reason,
-          details: request.details,
-          hideSession: request.hideSession,
-        },
-        await this.visibleAuthor(trx, callerId, target),
-      );
+      const report = Report.file({
+        reporterId: callerId,
+        target,
+        offenderId: await this.visibleOffender(trx, callerId, target),
+        reason: request.reason,
+        details: request.details,
+        hideSession: request.hideSession,
+      });
       const existing = await this.reports.findPending(trx, callerId, target);
       const saved = existing ?? (await this.reports.insert(trx, report));
       if (existing && request.hideSession)
@@ -145,10 +143,11 @@ export class SafetyService {
    * `pending` report on the report's target with the decision, sends each
    * reporter whose account isn't deleted `report_reviewed`, and unless the
    * decision is `none` removes the content and gives the offender a strike
-   * and the decision's effect. A ban bans the Auth user first, before the
-   * transaction, so a failure changes nothing and a rerun repeats it. The
-   * offender's profile is locked before the content, as `DELETE /me` locks
-   * it before the sessions. Removed attachments and a banned user's avatar
+   * and the decision's effect. A ban bans the Auth user inside the
+   * transaction, under its locks: a review that finds the report closed by
+   * another one bans nobody, and a failure changes nothing here, so a rerun
+   * repeats both. The offender's profile is locked before the content, as
+   * `DELETE /me` locks it before the sessions. Removed attachments and a banned user's avatar
    * are deleted after the commit.
    */
   async reviewReport(
@@ -158,16 +157,22 @@ export class SafetyService {
     const report = await this.reports.findForReview(this.db, id);
     if (!report) return { outcome: 'not_found' };
     if (report.status !== 'pending') return { outcome: 'already_reviewed' };
-    const offenderId = report.offender_id;
-    if (decision.type === 'ban' && !report.offender_deleted)
-      await this.users.banAuthUser(offenderId);
-
+    const offenderId = report.offender_id!;
     const target = targetOf(report);
     const reviewed = await this.db.transaction().execute(async (trx) => {
       const ids = await this.reports.lockPending(trx, target);
       if (!ids.includes(id)) return null;
       const offenderDeleted = await this.users.lockOffender(trx, offenderId);
-      const reporters = await this.reports.close(trx, ids, decision.type);
+      const isStrike = decision.type !== 'none' && !offenderDeleted;
+      if (decision.type === 'ban' && isStrike)
+        await this.users.banAuthUser(offenderId);
+      const reporters = await this.reports.close(
+        trx,
+        ids,
+        offenderId,
+        decision,
+        isStrike,
+      );
       await this.notifications.notify(
         trx,
         { type: 'report_reviewed', actorId: null },
@@ -189,9 +194,8 @@ export class SafetyService {
         if (session.isBeforeStart(now))
           await this.sessions.removeLocked(trx, session, now);
       }
-      if (offenderDeleted) return { outcome, media, photo };
+      if (!isStrike) return { outcome, media, photo };
 
-      await this.users.addStrike(trx, offenderId);
       switch (decision.type) {
         case 'warn':
           await this.notifications.notify(
@@ -289,7 +293,7 @@ export class SafetyService {
    * user: the user, the message's sender, or the session's host. Sessions
    * follow sessions.md § Visibility.
    */
-  private async visibleAuthor(
+  private async visibleOffender(
     trx: Executor,
     callerId: string,
     target: ReportTarget,

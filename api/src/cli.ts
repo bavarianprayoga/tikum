@@ -52,6 +52,16 @@ function at(instant: Date | null): string {
   return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
+/** A review's decision, saying so when it didn't reach the offender; `null` while the report is pending. */
+function decisionText(row: {
+  decision: string | null;
+  is_strike: boolean | null;
+}): string | null {
+  return row.decision !== null && row.decision !== 'none' && !row.is_strike
+    ? `${row.decision} (the account was already deleted)`
+    : row.decision;
+}
+
 type App = Awaited<ReturnType<typeof NestFactory.create>>;
 
 async function listReports(app: App): Promise<number> {
@@ -91,8 +101,8 @@ async function showReport(app: App, id: string): Promise<number> {
       ['Details', report.details ?? '-'],
       ['Created', at(report.created_at)],
       ['Status', report.status],
-      ['Decision', report.decision ?? '-'],
-      ['Reviewed at', at(report.reviewed_at)],
+      ['Decision', decisionText(report) ?? '-'],
+      ['Reviewed at', at(report.decided_at)],
       ['Hide session', report.hide_session],
     ]),
   );
@@ -147,12 +157,12 @@ async function showReport(app: App, id: string): Promise<number> {
   if (earlier.length === 0) console.log('  none');
   for (const row of earlier) {
     const target = targetOf(row);
-    const decision =
-      row.status === 'pending'
-        ? 'pending'
-        : `${row.decision}, reviewed ${at(row.reviewed_at)}`;
+    const decision = decisionText(row);
+    const outcome = decision
+      ? `${decision}, reviewed ${at(row.decided_at)}`
+      : 'pending';
     console.log(
-      `  ${at(row.created_at)}  ${target.type} ${target.id}  ${row.reason}  ${decision}`,
+      `  ${at(row.created_at)}  ${target.type} ${target.id}  ${row.reason}  ${outcome}`,
     );
   }
   return 0;

@@ -203,7 +203,7 @@ describe('Discovery (e2e)', () => {
   const report = (
     reporter: TestUser,
     sessionId: string,
-    values: { hide_session: boolean; status?: string; decision?: string },
+    values: { hide_session: boolean; status?: string },
   ) =>
     db
       .insertInto('reports')
@@ -541,7 +541,6 @@ describe('Discovery (e2e)', () => {
       await report(caller, hiddenReviewed.id, {
         hide_session: true,
         status: 'reviewed',
-        decision: 'none',
       });
       await session(host, { privacy: 'friend_only' });
       await session(host, { status: 'draft' });
