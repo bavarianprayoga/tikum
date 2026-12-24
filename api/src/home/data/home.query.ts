@@ -56,18 +56,12 @@ export class HomeQuery {
       query
         .where('s.status', '=', 'confirmed')
         .where(sql<boolean>`s.start_time <= now() and now() < s.end_time`)
-        .where((eb) =>
-          eb.or([
-            eb('s.host_id', '=', viewer.userId),
-            eb.exists(
-              eb
-                .selectFrom('participations as mp')
-                .select(sql`1`.as('one'))
-                .whereRef('mp.session_id', '=', 's.id')
-                .where('mp.user_id', '=', viewer.userId)
-                .where('mp.status', '=', 'joined'),
-            ),
-          ]),
+        .where('s.id', 'in', (eb) =>
+          eb
+            .selectFrom('participations as mp')
+            .select('mp.session_id')
+            .where('mp.user_id', '=', viewer.userId)
+            .where('mp.status', '=', 'joined'),
         )
         .orderBy('s.start_time')
         .orderBy('s.id')

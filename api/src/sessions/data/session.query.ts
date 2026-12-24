@@ -199,18 +199,12 @@ export class SessionQuery {
       const upcoming = scope === 'upcoming';
       query = query
         .where('s.status', '<>', 'draft')
-        .where((eb) =>
-          eb.or([
-            eb('s.host_id', '=', userId),
-            eb.exists(
-              eb
-                .selectFrom('participations as mp')
-                .select(sql`1`.as('one'))
-                .whereRef('mp.session_id', '=', 's.id')
-                .where('mp.user_id', '=', userId)
-                .where('mp.status', 'in', ['joined', 'pending']),
-            ),
-          ]),
+        .where('s.id', 'in', (eb) =>
+          eb
+            .selectFrom('participations as mp')
+            .select('mp.session_id')
+            .where('mp.user_id', '=', userId)
+            .where('mp.status', 'in', ['joined', 'pending']),
         )
         .where('s.start_time', upcoming ? '>=' : '<', todayStart)
         .orderBy('s.start_time', upcoming ? 'asc' : 'desc')
@@ -371,10 +365,12 @@ export class SessionQuery {
           when s.status in ('finished', 'cancelled', 'rescheduled') then null
           else round((extensions.st_distance(s.location, ${origin}) / 1000)::numeric, 1)::float8
         end`.as('distance_km'),
-          sql<string | null>`case
-          when s.host_id = ${userId}::uuid and s.status <> 'draft' then 'joined'
-          else (select mp.status from participations mp where mp.session_id = s.id and mp.user_id = ${userId}::uuid)
-        end`.as('my_participation_status'),
+          eb
+            .selectFrom('participations as mp')
+            .select('mp.status')
+            .whereRef('mp.session_id', '=', 's.id')
+            .where('mp.user_id', '=', userId)
+            .as('my_participation_status'),
           // The latest invitation, while it's pending, declined or expired
           // and the session can still be joined.
           jsonObjectFrom(

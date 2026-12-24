@@ -53,7 +53,7 @@ async function fixtureArea(trx: Transaction<Database>): Promise<number> {
   return id;
 }
 
-/** A complete published session at (0, 90.01); returns its id. */
+/** A complete published session at (0, 90.01), with its host as the last to join; returns its id. */
 async function insertSession(
   trx: Transaction<Database>,
   host_id: string,
@@ -84,6 +84,8 @@ async function insertSession(
     })
     .returning('id')
     .executeTakeFirstOrThrow();
+  if (overrides.status !== 'draft')
+    await join(trx, id, host_id, 'joined', '2026-11-10T07:00:00Z');
   return id;
 }
 
@@ -148,7 +150,6 @@ describe('SessionQuery', () => {
       await join(trx, id, f4, 'joined', '2026-11-10T04:00:00Z');
       await join(trx, id, f3, 'joined', '2026-11-10T05:00:00Z');
       await join(trx, id, me, 'joined', '2026-11-10T06:00:00Z');
-      await join(trx, id, host, 'joined', '2026-11-10T07:00:00Z');
       await join(trx, id, requester, 'pending');
       for (const friend of [f1, f2, f3, f4]) await befriend(trx, me, friend);
       // A pending friendship isn't a friend.
@@ -544,7 +545,6 @@ describe('ParticipantQuery', () => {
       const id = await insertSession(trx, host, area);
       await join(trx, id, late, 'joined', '2026-11-10T03:00:00Z');
       await join(trx, id, early, 'joined', '2026-11-10T02:00:00Z');
-      await join(trx, id, host, 'joined', '2026-11-10T04:00:00Z');
       await join(trx, id, requester, 'pending');
       await befriend(trx, me, early);
 
@@ -569,6 +569,10 @@ describe('ParticipantQuery', () => {
             joined_at: '2026-11-01T00:00:00Z',
             attended,
           })
+          // The host of `past[3]` has a row already.
+          .onConflict((oc) =>
+            oc.columns(['session_id', 'user_id']).doUpdateSet({ attended }),
+          )
           .execute();
       await record(past[0], early, true);
       await record(past[1], early, false);
@@ -626,7 +630,6 @@ describe('ParticipantQuery', () => {
           ].map((u) => createUser(trx, u)),
         );
       const id = await insertSession(trx, host, area);
-      await join(trx, id, host, 'joined');
       await join(trx, id, requester, 'pending');
       for (const friend of [shared1, shared2, hostOnly])
         await befriend(trx, host, friend);
