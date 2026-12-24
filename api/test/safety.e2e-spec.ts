@@ -1402,6 +1402,54 @@ describe('Blocks and reports (e2e)', () => {
       await as(offender).get('/v1/me').expect(401);
     });
 
+    it('leaves a message its sender unsends meanwhile unsent', async () => {
+      const host = await onboarded();
+      const sender = await onboarded();
+      const session = await create(host);
+      await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
+      const room = await roomOf(session.id);
+      const messageId = randomUUID();
+      await as(sender)
+        .post(`/v1/chats/${room.id}/messages`, {
+          id: messageId,
+          content: 'Transfer me first',
+        })
+        .expect(201);
+      const id = await fileReport(host, { message_id: messageId });
+      const unsend = await db.startTransaction().execute();
+      try {
+        await sql`select 1 from chat_rooms where id = ${room.id} for update`.execute(
+          unsend,
+        );
+        const review = safety.reviewReport(id, { type: 'warn' });
+        await expect
+          .poll(async () => {
+            const { rows } = await sql`
+              select 1 from pg_stat_activity
+              where wait_event_type = 'Lock' and query like '%from "chat_rooms"%for update%'
+            `.execute(db);
+            return rows.length;
+          })
+          .toBeGreaterThan(0);
+        await unsend
+          .updateTable('messages')
+          .set({ content: null, unsent_at: new Date() })
+          .where('id', '=', messageId)
+          .execute();
+        await unsend.commit().execute();
+        await expect(review).resolves.toMatchObject({ outcome: 'reviewed' });
+      } finally {
+        if (!unsend.isCommitted) await unsend.rollback().execute();
+      }
+      await expect(
+        db
+          .selectFrom('messages')
+          .select('is_removed')
+          .where('id', '=', messageId)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({ is_removed: false });
+    });
+
     it('lets others join and report the offender’s session while Auth bans', async () => {
       const offender = await onboarded();
       const session = await create(offender);

@@ -48,13 +48,18 @@ export class ChatRoomRepository {
     roomId: string,
     userId: string,
   ): Promise<Membership | null> {
+    await this.lock(db, roomId);
+    return this.load(db, roomId, userId);
+  }
+
+  /** The room's row lock alone, for a change by no member (a report decision). */
+  async lock(db: Executor, roomId: string): Promise<void> {
     await db
       .selectFrom('chat_rooms')
       .select('id')
       .where('id', '=', roomId)
       .forUpdate()
       .execute();
-    return this.load(db, roomId, userId);
   }
 
   /** Whether the user has a `chat_members` row in the room. */

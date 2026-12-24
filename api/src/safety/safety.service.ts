@@ -147,8 +147,8 @@ export class SafetyService {
    * transaction, under its locks: a review that finds the report closed by
    * another one bans nobody, and a failure changes nothing here, so a rerun
    * repeats both. The offender's profile is locked before the content, as
-   * `DELETE /me` locks it before the sessions. Removed attachments and a banned user's avatar
-   * are deleted after the commit.
+   * `DELETE /me` locks it before the sessions. Removed attachments and a
+   * banned user's avatar are deleted after the commit.
    */
   async reviewReport(
     id: string,
@@ -184,8 +184,6 @@ export class SafetyService {
       if (decision.type === 'none') return { outcome, media, photo };
 
       const now = new Date();
-      if (target.type === 'message')
-        media = await this.chats.removeMessage(trx, target.id, now);
       if (target.type === 'session') {
         const session = (await this.sessionRepository.findForUpdate(
           trx,
@@ -194,31 +192,39 @@ export class SafetyService {
         if (session.isBeforeStart(now))
           await this.sessions.removeLocked(trx, session, now);
       }
-      if (!isStrike) return { outcome, media, photo };
-
-      switch (decision.type) {
-        case 'warn':
-          await this.notifications.notify(
-            trx,
-            {
-              type: 'account_warning',
-              target:
-                target.type === 'session'
-                  ? { type: 'session', name: report.session_name! }
-                  : { type: target.type },
-              reason: REASON_PHRASES[report.reason],
-              actorId: null,
-            },
-            [offenderId],
-          );
-          break;
-        case 'suspend':
-          await this.users.suspend(trx, offenderId, decision.days, now);
-          break;
-        case 'ban':
-          photo = await this.users.deleteProfile(trx, offenderId, REMOVED, now);
-          break;
-      }
+      if (isStrike)
+        switch (decision.type) {
+          case 'warn':
+            await this.notifications.notify(
+              trx,
+              {
+                type: 'account_warning',
+                target:
+                  target.type === 'session'
+                    ? { type: 'session', name: report.session_name! }
+                    : { type: target.type },
+                reason: REASON_PHRASES[report.reason],
+                actorId: null,
+              },
+              [offenderId],
+            );
+            break;
+          case 'suspend':
+            await this.users.suspend(trx, offenderId, decision.days, now);
+            break;
+          case 'ban':
+            photo = await this.users.deleteProfile(
+              trx,
+              offenderId,
+              REMOVED,
+              now,
+            );
+            break;
+        }
+      // After the offender's sessions: this locks the message's room, and a
+      // cancellation locks a session before its room.
+      if (target.type === 'message')
+        media = await this.chats.removeMessage(trx, target.id, now);
       return { outcome, media, photo };
     });
     if (!reviewed) return { outcome: 'already_reviewed' };
