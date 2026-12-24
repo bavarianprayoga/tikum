@@ -657,7 +657,7 @@ final friendsProvider = FutureProvider.autoDispose
       };
       final invited = {
         for (final p in people.invited)
-          if (p.status == 'pending' && p.source == 'friend') p.id,
+          if (p.invitation.isPending && p.invitation.isFromFriend) p.user.id,
       };
       return [
         for (final f in friends)
@@ -995,14 +995,32 @@ final chatProvider =
       ),
     );
 
-/// GET /chats/{id}'s other_last_seen_at, refetched every minute by an open
-/// direct chat for its header (me.md § Last seen). Separate from
-/// [chatProvider], whose reload sets every message's status again.
-final chatLastSeenProvider = FutureProvider.autoDispose
-    .family<DateTime?, String>((ref, id) async {
-      final json = await ref.watch(apiProvider).get('/chats/$id');
-      return parseTimeOrNull(asJson(json)['other_last_seen_at']);
-    });
+/// When the other person of an open direct chat was last in the app, for its
+/// header (me.md § Last seen): what [chatProvider] last loaded, or a newer
+/// [LastSeenNotifier.refresh]. Null when they hide it.
+final chatLastSeenProvider = NotifierProvider.autoDispose
+    .family<LastSeenNotifier, DateTime?, String>(LastSeenNotifier.new);
+
+class LastSeenNotifier extends Notifier<DateTime?> {
+  LastSeenNotifier(this.chatId);
+
+  final String chatId;
+
+  @override
+  DateTime? build() => ref
+      .watch(chatProvider(chatId).select((room) => room.value))
+      ?.otherLastSeenAt;
+
+  /// GET /chats/{id} for this alone: reloading [chatProvider] sets every
+  /// message's status again. Without an answer it keeps what it has.
+  Future<void> refresh() async {
+    try {
+      final json = await ref.read(apiProvider).get('/chats/$chatId');
+      if (!ref.mounted) return;
+      state = parseTimeOrNull(asJson(json)['other_last_seen_at']);
+    } on TikumApiException catch (_) {}
+  }
+}
 
 /// GET /chats/{id}/messages, oldest first, with statuses from [chatProvider]
 /// ([_withStatuses]): the latest page and the older ones asked for since
@@ -2727,8 +2745,6 @@ class SocialActions {
     _ref.invalidate(chatsProvider);
     _ref.invalidate(chatRequestsProvider);
     _ref.invalidate(chatProvider);
-    // A block hides last seen both ways (me.md § Last seen).
-    _ref.invalidate(chatLastSeenProvider);
   }
 }
 
@@ -2911,7 +2927,8 @@ class SettingsActions {
     final me = await _ref.read(meProvider.notifier).patch(body);
     _ref.invalidate(userProfileProvider);
     if (body.containsKey('last_seen_visibility')) {
-      _ref.invalidate(chatLastSeenProvider);
+      // Hiding mine hides everyone else's from me (me.md § Last seen).
+      _ref.invalidate(chatProvider);
     }
     if (body.containsKey('interest_category_ids') ||
         body.containsKey('home_district_code')) {

@@ -112,7 +112,7 @@ void main() {
 
     test('host record parses the API shapes (objects.md)', () {
       // Session.host and Participant nest the record; Profile sends it flat.
-      final host = ProfileSummary.fromJson({
+      final host = SessionHost.fromJson({
         'id': 'u-raka',
         'name': 'Raka Pratama',
         'username': 'raka',
@@ -121,11 +121,8 @@ void main() {
         'attendance': {'attended_count': 18, 'recorded_count': 18},
         'hosted_count': 6,
       });
-      expect(
-        [host.attendedCount, host.recordedCount, host.hostedCount],
-        [18, 18, 6],
-      );
-      final profile = ProfileSummary.fromJson({
+      expect([host.attendance.label, host.hostedCount], ['18 of 18', 6]);
+      final profile = UserProfile.fromJson({
         'id': 'u-lina',
         'name': 'Lina',
         'username': 'lina',
@@ -133,8 +130,8 @@ void main() {
         'attendance_recorded_count': 13,
         'hosted_count': 4,
       });
-      expect([profile.attendedCount, profile.recordedCount], [12, 13]);
-      expect(ProfileSummary.fromJson(host.toJson()).recordedCount, 18);
+      expect([profile.attendance.label, profile.hostedCount], ['12 of 13', 4]);
+      expect(SessionHost.fromJson(host.toJson()).attendance.recorded, 18);
     });
 
     test('cancel reason maps the reserved values', () async {
@@ -420,9 +417,9 @@ void main() {
       expect(p.joined.single.isHost, isTrue);
       expect(p.joined.single.subtitle, 'Attended 18 of 18');
       expect(p.requests.single.subtitle, 'Attended 9 of 9 · 2 mutual friends');
-      expect(p.invited.single.id, 'u-tika');
-      expect(p.invited.single.source, 'friend');
-      expect(p.invited.single.status, 'pending');
+      expect(p.invited.single.user.id, 'u-tika');
+      expect(p.invited.single.invitation.isFromFriend, isTrue);
+      expect(p.invited.single.invitation.isPending, isTrue);
       expect(p.takenCount, 2);
 
       final sample = asJson(await api.get('/sessions/s19/participants'));
@@ -778,8 +775,8 @@ void main() {
       expect(raka.handleLine, '@raka');
       expect(raka.mutualFriendsCount, 2);
       expect(raka.mutualFriendsLine, 'Friends with Dimas and Tika');
-      expect(raka.attendedLabel, '18 of 18');
-      expect(raka.user.hostedCount, 6);
+      expect(raka.attendance.label, '18 of 18');
+      expect(raka.hostedCount, 6);
       expect(raka.friendsCount, 21);
       expect(raka.isFriend, isTrue);
       expect(raka.interests.map((c) => c.name).toList(), ['Sports', 'Games']);
@@ -794,6 +791,8 @@ void main() {
       expect(
         UserProfile(
           user: lina.user,
+          attendance: lina.attendance,
+          hostedCount: lina.hostedCount,
           mutualFriendsCount: 3,
           mutualFriends: named,
         ).mutualFriendsLine,
@@ -802,13 +801,15 @@ void main() {
       expect(
         UserProfile(
           user: lina.user,
+          attendance: lina.attendance,
+          hostedCount: lina.hostedCount,
           mutualFriendsCount: 5,
           mutualFriends: named,
         ).mutualFriendsLine,
         'Friends with Dimas, Tika and 3 others',
       );
-      expect(lina.attendedLabel, '9 of 9');
-      expect(lina.user.hostedCount, 4);
+      expect(lina.attendance.label, '9 of 9');
+      expect(lina.hostedCount, 4);
       expect(lina.friendsCount, 18);
       expect(lina.isRequestedByMe, isTrue);
       expect(lina.interests.map((c) => c.name).toList(), [
@@ -827,7 +828,7 @@ void main() {
       final me = await profile('u-alvin');
       expect(me.id, 'u-alvin');
       expect(me.friendsCount, 38);
-      expect(me.attendedLabel, '24 of 24');
+      expect(me.attendance.label, '24 of 24');
       expect(me.hostingSoon.map((s) => s.name).toList(), [
         'Car Meetup',
         'Coffee Cupping',

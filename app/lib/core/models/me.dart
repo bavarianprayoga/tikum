@@ -2,6 +2,7 @@ import '../format.dart';
 import 'area.dart';
 import 'category.dart';
 import 'json.dart';
+import 'profile_summary.dart' show AttendanceRecord;
 
 /// GET /me (objects.md § Me): the signed-in user's `profiles` row with the
 /// embedded home district and interests, plus the computed counts.
@@ -10,6 +11,7 @@ class Me {
     required this.id,
     required this.username,
     required this.name,
+    required this.attendance,
     this.email,
     this.photoPath,
     this.photoUrl,
@@ -21,8 +23,6 @@ class Me {
     this.unreadNotificationCount = 0,
     this.unreadChatCount = 0,
     this.messageRequestCount = 0,
-    this.attendedCount,
-    this.attendanceRecordedCount,
     this.hostedCount,
     this.friendsCount,
   });
@@ -31,6 +31,7 @@ class Me {
     id: json['id'] as String,
     username: json['username'] as String,
     name: json['name'] as String,
+    attendance: AttendanceRecord.fromFlatJson(json),
     email: json['email'] as String?,
     photoPath: json['photo_path'] as String?,
     photoUrl: json['photo_url'] as String?,
@@ -44,8 +45,6 @@ class Me {
     unreadNotificationCount: intOrNull(json['unread_notification_count']) ?? 0,
     unreadChatCount: intOrNull(json['unread_chat_count']) ?? 0,
     messageRequestCount: intOrNull(json['message_request_count']) ?? 0,
-    attendedCount: intOrNull(json['attended_count']),
-    attendanceRecordedCount: intOrNull(json['attendance_recorded_count']),
     hostedCount: intOrNull(json['hosted_count']),
     friendsCount: intOrNull(json['friends_count']),
   );
@@ -89,10 +88,8 @@ class Me {
   /// The Social tab count: unread chats plus waiting message requests.
   int get socialBadgeCount => unreadChatCount + messageRequestCount;
 
-  /// "attended 12 of 13": participations (not as host) with
-  /// `attended = true` / with attendance recorded.
-  final int? attendedCount;
-  final int? attendanceRecordedCount;
+  /// "attended 12 of 13", hosting left out.
+  final AttendanceRecord attendance;
   final int? hostedCount;
   final int? friendsCount;
 
@@ -117,8 +114,8 @@ class Me {
     'unread_notification_count': unreadNotificationCount,
     'unread_chat_count': unreadChatCount,
     'message_request_count': messageRequestCount,
-    'attended_count': attendedCount,
-    'attendance_recorded_count': attendanceRecordedCount,
+    'attended_count': attendance.attended,
+    'attendance_recorded_count': attendance.recorded,
     'hosted_count': hostedCount,
     'friends_count': friendsCount,
   };

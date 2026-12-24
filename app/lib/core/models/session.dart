@@ -97,7 +97,7 @@ class Session {
 
   factory Session.fromJson(Json json) => Session(
     id: json['id'] as String,
-    host: ProfileSummary.fromJson(asJson(json['host'])),
+    host: SessionHost.fromJson(asJson(json['host'])),
     category: json['category'] == null
         ? Category.none
         : Category.fromJson(asJson(json['category'])),
@@ -176,7 +176,7 @@ class Session {
 
   // Stored fields.
   final String id;
-  final ProfileSummary host;
+  final SessionHost host;
   final Category category;
 
   /// Set when the category is "Others", e.g. "Volunteering".

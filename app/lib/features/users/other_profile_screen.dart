@@ -241,7 +241,7 @@ class _ProfileBody extends StatelessWidget {
             children: [
               Expanded(
                 child: TikumStat(
-                  value: p.attendedLabel,
+                  value: p.attendance.label,
                   label: 'attended',
                   card: true,
                   onTap: openSessions('attended'),
@@ -249,7 +249,7 @@ class _ProfileBody extends StatelessWidget {
               ),
               Expanded(
                 child: TikumStat(
-                  value: '${p.user.hostedCount ?? 0}',
+                  value: '${p.hostedCount}',
                   label: 'hosted',
                   card: true,
                   onTap: openSessions('hosted'),
