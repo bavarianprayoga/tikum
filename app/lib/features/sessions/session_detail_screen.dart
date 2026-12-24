@@ -170,8 +170,10 @@ _View _viewOf(Session s) {
   return _View.closed;
 }
 
-/// Closed to me because it's friends-only and I'm not the host's friend.
-bool _friendsOnlyToMe(Session s) => s.joinError == JoinError.friendsOnly;
+/// Closed to me because it's friends-only and I'm not the host's friend. The
+/// deadline, which may pass while the page is open, closes it to everyone.
+bool _friendsOnlyToMe(Session s) =>
+    s.joinError == JoinError.friendsOnly && !s.isPastDeadline;
 
 bool _invitedByReschedule(Session s) =>
     s.myInvitation != null &&

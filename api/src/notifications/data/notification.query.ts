@@ -70,7 +70,8 @@ end`;
 
 /**
  * `refs`: the ids to act on, only the keys that apply. `invitation_id` is
- * the recipient's latest invitation to the session, as `my_invitation`.
+ * the recipient's pending invitation to the session, else the latest, as
+ * `my_invitation`.
  */
 const refs = sql<{
   requester_id?: string;
@@ -81,7 +82,7 @@ const refs = sql<{
   when n.type = 'invitation' then coalesce((
     select jsonb_build_object('invitation_id', i.id) from invitations i
     where i.session_id = n.session_id and i.user_id = n.user_id
-    order by i.sent_at desc, i.id desc
+    order by (i.status = 'pending') desc, i.sent_at desc, i.id desc
     limit 1
   ), '{}'::jsonb)
   when n.type in ('friend_request', 'friend_accepted') then coalesce((

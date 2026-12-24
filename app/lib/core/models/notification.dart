@@ -33,8 +33,8 @@ class NotificationRefs {
   /// `join_request`: the person asking to join.
   final String? requesterId;
 
-  /// `invitation`: my latest invitation to the session (PATCH
-  /// /invitations/{id}).
+  /// `invitation`: my pending invitation to the session, else the latest
+  /// (PATCH /invitations/{id}).
   final String? invitationId;
 
   /// `friend_request`, `friend_accepted`: our friendship while it exists.
