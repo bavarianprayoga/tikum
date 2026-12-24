@@ -67,6 +67,8 @@ export const REASON_PHRASES: Record<string, string> = {
 export interface ReportState {
   reporterId: string;
   target: ReportTarget;
+  /** The user it holds against: the user, the message's sender, or the session's host. */
+  offenderId: string;
   reason: string;
   details: string | null;
   hideSession: boolean;
@@ -91,10 +93,9 @@ export class Report {
    * Files a report (social.md § POST /reports): `reason` is one of the
    * target type's codes, and nobody reports themselves, their own message
    * or a session they host (`hide_session` only on a session is checked
-   * with the body). `authorId` is the target's user: the user, the
-   * message's sender, or the session's host.
+   * with the body).
    */
-  static file(state: ReportState, authorId: string): Report {
+  static file(state: ReportState): Report {
     const { target } = state;
     const issues: ValidationIssue[] = [];
     if (!REPORT_REASONS[target.type].includes(state.reason))
@@ -103,7 +104,7 @@ export class Report {
         code: 'custom',
         message: `reason must be one of ${REPORT_REASONS[target.type].join(', ')}`,
       });
-    if (authorId === state.reporterId)
+    if (state.offenderId === state.reporterId)
       issues.push({
         path: [`${target.type}_id`],
         code: 'custom',

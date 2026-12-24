@@ -155,15 +155,6 @@ export class ProfileRepository {
     return row.deleted_at !== null;
   }
 
-  /** A report decision's strike. */
-  async addStrike(db: Executor, id: string): Promise<void> {
-    await db
-      .updateTable('profiles')
-      .set((eb) => ({ strike_count: eb('strike_count', '+', 1) }))
-      .where('id', '=', id)
-      .execute();
-  }
-
   /** `suspended_until = now() + days`. */
   async suspend(db: Executor, id: string, days: number): Promise<void> {
     await db

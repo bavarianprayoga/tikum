@@ -646,7 +646,7 @@ describe('Blocks and reports (e2e)', () => {
       // Once reviewed, the same target can be reported again.
       await db
         .updateTable('reports')
-        .set({ status: 'reviewed', decision: 'none' })
+        .set({ status: 'reviewed' })
         .where('id', '=', body.id)
         .execute();
       const { body: next } = await as(caller)
@@ -1015,17 +1015,29 @@ describe('Blocks and reports (e2e)', () => {
 
     const reportRow = (id: string) =>
       db
-        .selectFrom('reports')
-        .select(['status', 'decision', 'reviewed_at'])
-        .where('id', '=', id)
+        .selectFrom('reports as r')
+        .leftJoin('moderation_decisions as d', 'd.id', 'r.decision_id')
+        .select(['r.status', 'd.id as decision_id', 'd.decision'])
+        .where('r.id', '=', id)
         .executeTakeFirstOrThrow();
 
     const profileOf = (user: TestUser) =>
       db
         .selectFrom('profiles')
-        .select(['username', 'deleted_at', 'strike_count', 'suspended_until'])
+        .select(['username', 'deleted_at'])
         .where('id', '=', user.id)
         .executeTakeFirstOrThrow();
+
+    /** Whether each decision on the user is a strike, oldest first. */
+    const strikesOf = async (user: TestUser) =>
+      (
+        await db
+          .selectFrom('moderation_decisions')
+          .select('is_strike')
+          .where('offender_id', '=', user.id)
+          .orderBy('decided_at')
+          .execute()
+      ).map((d) => d.is_strike);
 
     const sessionRow = (id: string) =>
       db
@@ -1055,12 +1067,14 @@ describe('Blocks and reports (e2e)', () => {
         closed: 2,
         offenderDeleted: false,
       });
-      for (const closed of [id, sibling])
-        expect(await reportRow(closed)).toEqual({
-          status: 'reviewed',
-          decision: 'none',
-          reviewed_at: expect.any(Date),
-        });
+      // One decision closes both.
+      const closed = await reportRow(id);
+      expect(closed).toEqual({
+        status: 'reviewed',
+        decision_id: expect.any(String),
+        decision: 'none',
+      });
+      expect(await reportRow(sibling)).toEqual(closed);
       expect(await reportRow(elsewhere)).toMatchObject({
         status: 'pending',
         decision: null,
@@ -1075,7 +1089,7 @@ describe('Blocks and reports (e2e)', () => {
           },
         ]);
       await expect(noticesOf(user)).resolves.toEqual([]);
-      expect((await profileOf(user)).strike_count).toBe(0);
+      await expect(strikesOf(user)).resolves.toEqual([false]);
 
       await expect(
         safety.reviewReport(sibling, { type: 'warn' }),
@@ -1159,7 +1173,7 @@ describe('Blocks and reports (e2e)', () => {
           .where('message_id', '=', messageId)
           .execute(),
       ).toEqual([]);
-      expect((await profileOf(sender)).strike_count).toBe(1);
+      await expect(strikesOf(sender)).resolves.toEqual([true]);
       await expect(noticesOf(sender)).resolves.toEqual([
         {
           type: 'account_warning',
@@ -1222,7 +1236,7 @@ describe('Blocks and reports (e2e)', () => {
             'We removed Badminton Doubles for misleading or fake details.',
         },
       ]);
-      expect((await profileOf(host)).strike_count).toBe(1);
+      await expect(strikesOf(host)).resolves.toEqual([true]);
     });
 
     it('suspends: requests answer 403 until unsuspended, tokens go, hosted sessions are removed and joined ones left', async () => {
@@ -1281,7 +1295,7 @@ describe('Blocks and reports (e2e)', () => {
       ).toEqual([
         expect.objectContaining({ content: 'Bima left Badminton Doubles.' }),
       ]);
-      expect((await profileOf(offender)).strike_count).toBe(1);
+      await expect(strikesOf(offender)).resolves.toEqual([true]);
       expect(
         (await noticesOf(offender)).filter((n) => n.type === 'account_warning'),
       ).toEqual([]);
@@ -1289,6 +1303,23 @@ describe('Blocks and reports (e2e)', () => {
       await expect(usersService.unsuspend(offender.id)).resolves.toBe(true);
       await as(offender).get('/v1/me').expect(200);
       await expect(usersService.unsuspend(offender.id)).resolves.toBe(false);
+    });
+
+    it('shows a suspension only while it lasts', async () => {
+      const offender = await onboarded();
+      const id = await fileReport(await onboarded(), { user_id: offender.id });
+      const suspended = async (until: string) => {
+        await db
+          .updateTable('profiles')
+          .set({ suspended_until: until })
+          .where('id', '=', offender.id)
+          .execute();
+        return (await safety.showReport(id))!.report.suspended_until;
+      };
+      await expect(suspended('2036-01-01T00:00:00Z')).resolves.toEqual(
+        new Date('2036-01-01T00:00:00Z'),
+      );
+      await expect(suspended('2026-01-01T00:00:00Z')).resolves.toBeNull();
     });
 
     it('bans: the profile is deleted and the Auth user banned, not soft-deleted', async () => {
@@ -1330,6 +1361,54 @@ describe('Blocks and reports (e2e)', () => {
         Date.now() + 50 * 365 * 24 * HOUR,
       );
       await as(offender).get('/v1/me').expect(401);
+    });
+
+    it('doesn’t ban anyone when another review closes the report first', async () => {
+      const offender = await onboarded();
+      const id = await fileReport(await onboarded(), { user_id: offender.id });
+      const ban = vi.spyOn(app.get(AuthAdmin), 'banUser');
+      const other = await db.startTransaction().execute();
+      try {
+        // The other review holds the report's lock until it commits.
+        await other
+          .updateTable('reports')
+          .set({ status: 'reviewed' })
+          .where('id', '=', id)
+          .execute();
+        const review = safety.reviewReport(id, { type: 'ban' });
+        await expect
+          .poll(async () => {
+            const { rows } = await sql`
+              select 1 from pg_stat_activity
+              where wait_event_type = 'Lock' and query like '%from "reports"%for update%'
+            `.execute(db);
+            return rows.length;
+          })
+          .toBeGreaterThan(0);
+        await other.commit().execute();
+        await expect(review).resolves.toEqual({ outcome: 'already_reviewed' });
+        expect(ban).not.toHaveBeenCalled();
+      } finally {
+        if (!other.isCommitted) await other.rollback().execute();
+        ban.mockRestore();
+      }
+    });
+
+    it('records a decision on a deleted account without a strike or a ban', async () => {
+      const offender = await onboarded();
+      const id = await fileReport(await onboarded(), { user_id: offender.id });
+      await softDelete(offender);
+      const ban = vi.spyOn(app.get(AuthAdmin), 'banUser');
+      try {
+        await expect(
+          safety.reviewReport(id, { type: 'ban' }),
+        ).resolves.toMatchObject({ offenderDeleted: true });
+        expect(ban).not.toHaveBeenCalled();
+      } finally {
+        ban.mockRestore();
+      }
+      expect((await reportRow(id)).decision).toBe('ban');
+      await expect(strikesOf(offender)).resolves.toEqual([false]);
     });
   });
 

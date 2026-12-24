@@ -195,11 +195,6 @@ export class UsersService implements OnApplicationBootstrap {
     return this.profiles.lockDeleted(trx, userId);
   }
 
-  /** A report decision's strike, on the profile `lockOffender` locked. */
-  addStrike(trx: Executor, userId: string): Promise<void> {
-    return this.profiles.addStrike(trx, userId);
-  }
-
   /**
    * `suspend <days>` (social.md § Reviewing reports): `suspended_until`,
    * the device tokens deleted, and the withdrawal from upcoming sessions
@@ -221,7 +216,7 @@ export class UsersService implements OnApplicationBootstrap {
     return this.profiles.unsuspend(this.db, userId);
   }
 
-  /** A ban's first step, before its transaction: the Auth user can't sign in or sign up again. */
+  /** A ban's Auth half: the user can't sign in or sign up again. */
   banAuthUser(userId: string): Promise<void> {
     return this.authAdmin.banUser(userId);
   }

@@ -43,7 +43,7 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `created_at` | timestamptz | not null default now() |
 | `deleted_at` | timestamptz | null. Set when the account is deleted, or banned by a report decision. |
 | `suspended_until` | timestamptz | null. Set by a `suspend` report decision; `ProfileGuard` refuses the user's requests while it's in the future. `null` means not suspended, and a past value means the suspension is over: no job clears it ([social.md § Reviewing reports](api/social.md#reviewing-reports)). |
-| `strike_count` | integer | not null default 0, `check (strike_count >= 0)`. Report decisions `warn`, `suspend` and `ban` add 1. |
+| `strike_count` | integer | not null default 0, `check (strike_count >= 0)`. Not used since 24 December 2026: strikes are counted in [`moderation_decisions`](#moderation_decisions). The next migration on this table drops it. |
 
 Email and password live in `auth.users`, managed by Supabase Auth (thesis note before Tabel 3.18). The cascade only fires on a hard delete of the Auth user. Account deletion soft-deletes it instead, so the anonymised profile stays referenced by messages and past sessions ([me.md](api/me.md#delete-me)). The anonymised username `deleted-<short id>` contains `-`, which the pattern excludes, so it's only valid with `deleted_at` set and no live user can register it.
 
@@ -224,9 +224,15 @@ Indexes: (`user_id`, `sent_at` desc), partial (`user_id`) where `not is_read` fo
 
 ### `reports`
 
-`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `status` check in (`pending`, `reviewed`), default `pending`. `decision` text check in (`none`, `warn`, `suspend`, `ban`), with **`check ((status = 'pending') = (decision is null))`**: reports reviewed before the column existed were set to `none`. `reviewed_at` timestamptz null, set when the report is reviewed, `null` for reports reviewed before the column existed ([social.md § Reviewing reports](api/social.md#reviewing-reports)). `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
+`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `offender_id` FK → `profiles`: the user the report holds against, set when it's filed (the reported user, the message's sender or the session's host). `status` check in (`pending`, `reviewed`), default `pending`. `decision_id` uuid null, FK → [`moderation_decisions`](#moderation_decisions): the review that closed it ([social.md § Reviewing reports](api/social.md#reviewing-reports)). `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
 
-Index: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion).
+Indexes: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion), (`offender_id`) for the earlier reports against someone, partial (`decision_id`) where not null, for the foreign key.
+
+`decision` and `reviewed_at` are what the API wrote until 24 December 2026, and the trigger `set_report_offender` fills in `offender_id` for that version of the API. The next migration on this table drops all three, makes `offender_id` not null and ties `status` to `decision_id`.
+
+### `moderation_decisions`
+
+One row per `review-report`, for all the reports it closed. `id` uuid PK. `offender_id` not null FK → `profiles`. `decision` check in (`none`, `warn`, `suspend`, `ban`). `is_strike` boolean not null: it counts against the offender. `false` for `none`, `check (decision <> 'none' or not is_strike)`, and when their account was already deleted, so nothing reached them. `suspended_until` timestamptz null, `check (suspended_until is null or (decision = 'suspend' and is_strike))`: the end `suspend` set. The suspension in force is `profiles.suspended_until`. `decided_at` not null default now(). Index: (`offender_id`) for the strikes.
 
 ### `blocks`
 

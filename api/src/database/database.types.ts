@@ -158,6 +158,15 @@ export interface Messages {
   unsent_at: Timestamp | null;
 }
 
+export interface ModerationDecisions {
+  decided_at: Generated<Timestamp>;
+  decision: string;
+  id: Generated<string>;
+  is_strike: boolean;
+  offender_id: string;
+  suspended_until: Timestamp | null;
+}
+
 export interface Notifications {
   actor_id: string | null;
   content: string;
@@ -205,11 +214,13 @@ export interface Profiles {
 export interface Reports {
   created_at: Generated<Timestamp>;
   decision: string | null;
+  decision_id: string | null;
   details: string | null;
   hide_session: Generated<boolean>;
   id: Generated<string>;
   message_content: string | null;
   message_id: string | null;
+  offender_id: string | null;
   reason: string;
   reporter_id: string;
   reviewed_at: Timestamp | null;
@@ -277,6 +288,7 @@ export interface DB {
   message_mentions: MessageMentions;
   message_reactions: MessageReactions;
   messages: Messages;
+  moderation_decisions: ModerationDecisions;
   notification_settings: NotificationSettings;
   notifications: Notifications;
   participations: Participations;

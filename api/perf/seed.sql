@@ -510,26 +510,32 @@ select pg_temp.uid('invitation/' || session_id || '/' || user_id), session_id, u
 from inv;
 
 -- Reports that hide a session from its reporter's feed, and a few others.
-insert into reports (id, reporter_id, session_id, reason, details, hide_session, status, decision, reviewed_at, created_at)
-select pg_temp.uid('report/s/' || k), u.id, s.id,
+insert into reports (id, reporter_id, session_id, offender_id, reason, details, hide_session, created_at)
+select pg_temp.uid('report/s/' || k), u.id, s.id, s.host_id,
   pg_temp.pick(array['misleading_or_fake', 'spam_or_advertising', 'unsafe_or_illegal', 'wrong_category', 'something_else'], 'rr/' || k),
-  case when k % 3 = 0 then 'Looks like an ad.' end, k % 4 <> 0, 'pending', null, null,
+  case when k % 3 = 0 then 'Looks like an ad.' end, k % 4 <> 0,
   :'t0'::timestamptz - interval '3 hours' - interval '1 hour' * (k % 200)
 from generate_series(1, 300) k
 join u on u.i = 1 + pg_temp.h('rpu/' || k) % 4955
 join s on s.n = 53 + pg_temp.h('rps/' || k) % 2948
 where s.host_id <> u.id and s.phase <> 'draft'
 on conflict do nothing;
-insert into reports (id, reporter_id, user_id, reason, hide_session, status, decision, reviewed_at, created_at)
-select pg_temp.uid('report/u/' || k), ua.id, ub.id,
-  pg_temp.pick(array['no_show', 'asked_for_more_than_listed_fee', 'harassment_or_unsafe_behaviour', 'misleading_session_details', 'something_else'], 'ru/' || k),
-  false, case when k % 5 = 0 then 'reviewed' else 'pending' end, case when k % 5 = 0 then 'warn' end,
-  case when k % 5 = 0 then :'t0'::timestamptz - interval '5 hours' end,
-  :'t0'::timestamptz - interval '10 hours' - interval '1 hour' * (k % 300)
+create temp table ru as
+select k, ua.id as reporter_id, ub.id as offender_id, k % 5 = 0 as reviewed
 from generate_series(1, 120) k
 join u ua on ua.i = 1 + pg_temp.h('rua/' || k) % 4955
 join u ub on ub.i = 1 + pg_temp.h('rub/' || k) % 4955
 where ua.i <> ub.i;
+insert into moderation_decisions (id, offender_id, decision, is_strike, decided_at)
+select pg_temp.uid('decision/' || k), offender_id, 'warn', true, :'t0'::timestamptz - interval '5 hours'
+from ru where reviewed;
+insert into reports (id, reporter_id, user_id, offender_id, reason, status, decision_id, created_at)
+select pg_temp.uid('report/u/' || k), reporter_id, offender_id, offender_id,
+  pg_temp.pick(array['no_show', 'asked_for_more_than_listed_fee', 'harassment_or_unsafe_behaviour', 'misleading_session_details', 'something_else'], 'ru/' || k),
+  case when reviewed then 'reviewed' else 'pending' end,
+  case when reviewed then pg_temp.uid('decision/' || k) end,
+  :'t0'::timestamptz - interval '10 hours' - interval '1 hour' * (k % 300)
+from ru;
 
 -- Chat rooms -----------------------------------------------------------------
 -- room kinds: session (every published session), direct (between friends),
@@ -842,6 +848,7 @@ select 'blocks', count(*) from blocks union all
 select 'sessions', count(*) from sessions union all
 select 'participations', count(*) from participations union all
 select 'invitations', count(*) from invitations union all
+select 'moderation_decisions', count(*) from moderation_decisions union all
 select 'reports', count(*) from reports union all
 select 'chat_rooms', count(*) from chat_rooms union all
 select 'chat_members', count(*) from chat_members union all
