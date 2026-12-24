@@ -41,14 +41,19 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
 
   bool _cameOf(ParticipantEntry e) => _came[e.id] ?? e.attended ?? true;
 
-  /// "Attended 7 of 9, will be 7 of 10" for a no-show.
+  /// "Attended 7 of 9, will be 7 of 10" for a new no-show. The record of
+  /// someone marked before already counts this session: a saved no-show
+  /// changes nothing, and a saved "came" turns into one.
   String _subtitle(ParticipantEntry e) {
-    if (_cameOf(e)) return e.subtitle;
+    if (_cameOf(e) || e.attended == false) return e.subtitle;
     final attended = e.user.attendedCount;
     final recorded = e.user.recordedCount;
     if (attended == null || recorded == null) return e.subtitle;
-    return 'Attended $attended of $recorded, will be $attended of '
-        '${recorded + 1}';
+    final (newAttended, newRecorded) = e.attended == null
+        ? (attended, recorded + 1)
+        : (attended - 1, recorded);
+    return 'Attended $attended of $recorded, will be $newAttended of '
+        '$newRecorded';
   }
 
   Future<void> _save(List<ParticipantEntry> people) async {

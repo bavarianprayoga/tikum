@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
+import 'package:tikum/core/models/models.dart'
+    show ParticipantEntry, SessionParticipants;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/rows.dart';
@@ -60,5 +62,53 @@ void main() {
     await tester.tap(find.text('Check all'));
     await tester.pump();
     expect(_checks(tester), everyElement(isTrue));
+  });
+
+  testWidgets('s22 marked before: a saved no-show changes nothing, and a saved '
+      '"came" would turn into a no-show', (tester) async {
+    final api = _testApi();
+    final json = await api.get('/sessions/s22/participants');
+    final people = SessionParticipants.fromJson(
+      json as Map<String, Object?>,
+      sessionId: 's22',
+    ).joined.where((e) => !e.isHost).toList();
+    final [came, noShow] = [
+      for (final e in people)
+        if (e.user.attendedCount! > 0) e,
+    ].take(2).toList();
+    await api.put(
+      '/sessions/s22/attendance',
+      body: {
+        'attendance': [
+          {'user_id': came.id, 'attended': true},
+          {'user_id': noShow.id, 'attended': false},
+        ],
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: tikumTheme(),
+          home: const MarkAttendanceScreen(sessionId: 's22'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String subtitleOf(ParticipantEntry e) => tester
+        .widgetList<TikumUserRow>(find.byType(TikumUserRow))
+        .firstWhere((r) => r.name == e.user.name)
+        .subtitle!;
+
+    expect(subtitleOf(noShow), noShow.subtitle);
+    await tester.ensureVisible(find.text(came.user.name));
+    await tester.tap(find.text(came.user.name));
+    await tester.pump();
+    final attended = came.user.attendedCount!;
+    final recorded = came.user.recordedCount!;
+    expect(
+      subtitleOf(came),
+      'Attended $attended of $recorded, will be ${attended - 1} of $recorded',
+    );
   });
 }

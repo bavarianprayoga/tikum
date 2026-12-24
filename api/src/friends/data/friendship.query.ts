@@ -132,8 +132,9 @@ export class FriendshipQuery {
       .where('mine.status', '=', 'joined')
       .where('o.status', '=', 'joined')
       .where('o.user_id', '<>', viewerId)
-      // People from a cancelled session never met.
-      .where('s.status', '<>', 'cancelled')
+      // People from a cancelled session never met, and a rescheduled one is
+      // held as its replacement.
+      .where('s.status', 'not in', ['cancelled', 'rescheduled'])
       .groupBy('o.user_id');
 
     return db

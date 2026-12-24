@@ -354,8 +354,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   DateTime get _deadline =>
       _start.subtract(Duration(hours: _deadlineHoursOrDefault));
 
-  /// The `sessions` columns for POST /sessions (create or draft).
-  Map<String, Object?> _body() {
+  /// The `sessions` columns for POST /sessions (create or [draft]). A draft
+  /// is saved without a deadline until the host picks one, so it reopens
+  /// with the default for its start.
+  Map<String, Object?> _body({bool draft = false}) {
     final location = _location;
     return {
       'category_id': _category?.id,
@@ -381,7 +383,9 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       'reserved_slots': int.tryParse(_reserved.text.trim()) ?? 0,
       'privacy': _privacies[_privacyIndex],
       'auto_cancel': _autoCancel,
-      'confirmation_deadline': _noTime ? null : jakartaIso(_deadline),
+      'confirmation_deadline': _noTime || (draft && _deadlineHours == null)
+          ? null
+          : jakartaIso(_deadline),
     };
   }
 
@@ -596,7 +600,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       if (!mounted) return;
       await ref
           .read(hostActionsProvider)
-          .saveDraft(_savedBody(), id: _newId, draftId: widget.draftId);
+          .saveDraft(
+            _savedBody(draft: true),
+            id: _newId,
+            draftId: widget.draftId,
+          );
       if (!mounted) return;
       saved = true;
       _leave();
@@ -625,8 +633,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   /// [_body] with the uploaded cover, which replaces a draft's saved one.
-  Map<String, Object?> _savedBody() => {
-    ..._body(),
+  Map<String, Object?> _savedBody({bool draft = false}) => {
+    ..._body(draft: draft),
     'cover_photo_path': ?_coverPath,
   };
 
