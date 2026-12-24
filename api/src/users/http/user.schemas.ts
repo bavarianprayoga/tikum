@@ -7,7 +7,7 @@ import {
   limitSchema,
 } from '../../common/pagination.js';
 import { sessionSchema } from '../../sessions/http/session.presenter.js';
-import { userSearchItemSchema } from './user.presenter.js';
+import { userFriendSchema, userSearchItemSchema } from './user.presenter.js';
 
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
@@ -23,7 +23,7 @@ export const searchUsersQuerySchema = z.strictObject({
   limit: limitSchema,
 });
 
-/** `GET /users`: ProfileSummary & `mutual_friends_count`. */
+/** `GET /users`: ProfileSummary & `mutual_friends_count`, `friendship_id`. */
 export const searchUsersResponseSchema = cursorPageSchema(userSearchItemSchema);
 
 /** `GET /users/{id}/friends`. */
@@ -39,8 +39,8 @@ export const userFriendsQuerySchema = z.strictObject({
   limit: limitSchema,
 });
 
-/** `GET /users/{id}/friends`: ProfileSummary & `mutual_friends_count`, as `GET /users`. */
-export const userFriendsResponseSchema = searchUsersResponseSchema;
+/** `GET /users/{id}/friends`: ProfileSummary & `mutual_friends_count`. */
+export const userFriendsResponseSchema = cursorPageSchema(userFriendSchema);
 
 /** `GET /users/{id}/sessions`. */
 export const userSessionsQuerySchema = z.strictObject({

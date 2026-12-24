@@ -314,6 +314,7 @@ describe('Blocks and reports (e2e)', () => {
           name: 'Bima',
           photo_path: null,
           photo_url: null,
+          relationship: 'blocked',
           is_friend: false,
         },
         created_at: expect.any(String),

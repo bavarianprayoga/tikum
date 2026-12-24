@@ -1,4 +1,5 @@
 import { sql } from 'kysely';
+import type { Relationship } from './profile-summary.js';
 
 // SQL predicates on the viewer's friendships and blocks, for the read models
 // of every module.
@@ -12,6 +13,33 @@ export function isFriend(userRef: string, viewerId: string) {
       and least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
       and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid)
   )`;
+}
+
+/**
+ * `relationship` of the profile `userRef` names (objects.md §
+ * ProfileSummary). A block deletes the pair's friendship, so the blocks are
+ * read only without one.
+ */
+export function relationshipTo(userRef: string, viewerId: string) {
+  const user = sql.ref(userRef);
+  return sql<Relationship>`coalesce(
+    (
+      select ${relationshipOf('f', viewerId)} from friendships f
+      where least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
+        and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid)
+    ),
+    (select 'blocked' from blocks b where b.blocker_id = ${viewerId}::uuid and b.blocked_id = ${user}),
+    'none'
+  )`;
+}
+
+/** `relationship` of the other person of the viewer's friendship row `friendshipRef` names. */
+export function relationshipOf(friendshipRef: string, viewerId: string) {
+  return sql<Relationship>`case
+    when ${sql.ref(`${friendshipRef}.status`)} = 'accepted' then 'friends'
+    when ${sql.ref(`${friendshipRef}.requester_id`)} = ${viewerId}::uuid then 'request_sent'
+    else 'request_received'
+  end`;
 }
 
 /**

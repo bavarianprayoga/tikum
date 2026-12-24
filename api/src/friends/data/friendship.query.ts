@@ -7,7 +7,7 @@ import {
   blockedEitherWay,
   hiddenByBlock,
   hiddenByPrivacy,
-  isFriend,
+  relationshipOf,
 } from '../../read-models/visibility.js';
 import { sessionSummary } from '../../read-models/session-summary.js';
 
@@ -145,7 +145,6 @@ export class FriendshipQuery {
         'u.username',
         'u.name',
         'u.photo_path',
-        isFriend('u.id', viewerId).as('is_friend'),
         'g.shared_session_count',
         jsonObjectFrom(
           eb
@@ -193,7 +192,7 @@ export class FriendshipQuery {
         'u.username',
         'u.name',
         'u.photo_path',
-        isFriend('u.id', viewerId).as('is_friend'),
+        relationshipOf('f', viewerId).as('relationship'),
       ])
       .where((eb) =>
         eb.or([

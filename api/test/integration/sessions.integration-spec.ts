@@ -178,10 +178,12 @@ describe('SessionQuery', () => {
         my_participation_status: 'joined',
         friends_going_count: 4,
         chat_room_id: room.id,
-        host: { id: host, is_friend: false },
+        host: { id: host, relationship: 'none' },
       });
       expect(ids(view.friends_going)).toEqual([f2, f1, f4]);
-      expect(view.friends_going.every((p) => p.is_friend)).toBe(true);
+      expect(
+        view.friends_going.every((p) => p.relationship === 'friends'),
+      ).toBe(true);
       expect(ids(view.participants_preview)).toEqual([
         me,
         host,
@@ -197,7 +199,7 @@ describe('SessionQuery', () => {
         chat_room_id: null,
         my_participation_status: 'joined',
         participants_preview: expect.arrayContaining([
-          expect.objectContaining({ id: stranger, is_friend: false }),
+          expect.objectContaining({ id: stranger, relationship: 'none' }),
         ]),
       });
       const asHost = (await query.find(trx, id, as(host)))!;
@@ -595,7 +597,7 @@ describe('ParticipantQuery', () => {
       expect(joined.map((p) => p.user.id)).toEqual([host, early, late]);
       expect(joined[0]).toMatchObject({ is_host: true, status: 'joined' });
       expect(joined[1]).toMatchObject({
-        user: { id: early, username: 'early', is_friend: true },
+        user: { id: early, username: 'early', relationship: 'friends' },
         is_host: false,
         attended: null,
         joined_at: new Date('2026-11-10T02:00:00Z'),
@@ -603,7 +605,7 @@ describe('ParticipantQuery', () => {
         recorded_count: 2,
       });
       expect(joined[2]).toMatchObject({
-        user: { is_friend: false },
+        user: { relationship: 'none' },
         attended_count: 0,
         recorded_count: 0,
       });
@@ -699,9 +701,9 @@ describe('ParticipantQuery', () => {
       await invite(declined, 'declined', '2026-11-10T00:00:00Z');
 
       const invited = await participants.invited(trx, id, host);
-      expect(invited.map((i) => [i.user_id, i.is_friend])).toEqual([
-        [first, false],
-        [second, true],
+      expect(invited.map((i) => [i.user_id, i.relationship])).toEqual([
+        [first, 'none'],
+        [second, 'friends'],
       ]);
       expect(invited[0]).toMatchObject({
         session_id: id,

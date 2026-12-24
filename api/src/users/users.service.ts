@@ -299,13 +299,13 @@ export class UsersService implements OnApplicationBootstrap {
   ): Promise<{ items: UserFriendView[]; nextCursor: string | null }> {
     const user = await this.users.access(this.db, viewerId, userId);
     if (!user) throw new UserNotFound();
-    if (user.is_blocked) return { items: [], nextCursor: null };
+    if (user.relationship === 'blocked') return { items: [], nextCursor: null };
     const allowed = canSeeFriends(
       user.friends_visibility as FriendsVisibility,
       {
         isSelf: viewerId === userId,
-        isFriend: user.is_friend,
-        blocked: user.is_blocked,
+        isFriend: user.relationship === 'friends',
+        blocked: false,
       },
     );
     if (!allowed) throw new FriendsHidden();
@@ -329,7 +329,7 @@ export class UsersService implements OnApplicationBootstrap {
   ): Promise<{ items: SessionView[]; nextCursor: string | null }> {
     const user = await this.users.access(this.db, viewer.userId, userId);
     if (!user) throw new UserNotFound();
-    if (user.is_blocked) return { items: [], nextCursor: null };
+    if (user.relationship === 'blocked') return { items: [], nextCursor: null };
     const rows = await this.sessions.listOfUser(
       this.db,
       viewer,

@@ -7,6 +7,7 @@ import { UploadsService } from '../../uploads/uploads.service.js';
 import { UsersService } from '../users.service.js';
 import {
   presentProfile,
+  presentUserFriend,
   presentUserSearchItem,
   profileSchema,
 } from './user.presenter.js';
@@ -69,7 +70,7 @@ export class UsersController {
       limit: query.limit,
     });
     return {
-      items: page.items.map((u) => presentUserSearchItem(u, this.uploads)),
+      items: page.items.map((u) => presentUserFriend(u, this.uploads)),
       next_cursor: page.nextCursor,
     };
   }

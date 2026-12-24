@@ -291,6 +291,7 @@ describe('Notifications (e2e)', () => {
             name: 'Test',
             photo_path: null,
             photo_url: null,
+            relationship: 'none',
             is_friend: false,
           },
           needs_action: true,

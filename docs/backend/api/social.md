@@ -8,7 +8,7 @@ User search, profiles, friendships, blocks and reports. Thesis: Fungsi 8 (pelapo
 
 If either user blocked the other:
 
-- each one's profile answers `404 NOT_FOUND` to the other, except that the blocker can still open the blocked user's profile (`is_blocked: true`) to unblock them,
+- each one's profile answers `404 NOT_FOUND` to the other, except that the blocker can still open the blocked user's profile (`relationship: "blocked"`) to unblock them,
 - they are excluded from each other's user search, suggestions, Home and session search,
 - starting a direct chat between them is refused (`403 MESSAGE_NOT_ALLOWED`). In their existing direct room the blocker can't send, while the blocked user's messages, reactions and typing silently never reach the blocker, and neither sees the other's read receipts or last seen, as on WhatsApp. Existing rooms stay listed and readable for both, except that a pending message request from the blocked user leaves the blocker's Requests ([chats.md § Blocks](chats.md#blocks)),
 - friend requests between them are refused (`404 NOT_FOUND`),
@@ -25,9 +25,9 @@ Search by name or username for Add friends.
 | `q` | Required, trimmed, ≥ 2 characters after one leading `@` is removed. Matches a `username` prefix or `name` containing `q`, case-insensitive. `%` and `_` match themselves. |
 | `cursor`, `limit` | [Cursor pagination](conventions.md#collections-and-pagination). |
 
-Username prefix matches come first, by `username`, then the other name matches, by `name` and then id. A user matching both ways is listed once, among the username matches; the cursor carries the group. The caller, deleted accounts and users blocked either way are excluded. `mutual_friends_count`: users with an accepted friendship with both the caller and the result.
+Username prefix matches come first, by `username`, then the other name matches, by `name` and then id. A user matching both ways is listed once, among the username matches; the cursor carries the group. The caller, deleted accounts and users blocked either way are excluded. `mutual_friends_count`: users with an accepted friendship with both the caller and the result. `friendship_id`: the friendship or request between them, to accept, cancel or end it, or `null`.
 
-**Responses:** `200 { "items": (ProfileSummary & { "mutual_friends_count": integer })[], "next_cursor": … }`.
+**Responses:** `200 { "items": (ProfileSummary & { "mutual_friends_count": integer, "friendship_id": uuid? })[], "next_cursor": … }`.
 
 ## `GET /users/suggestions`
 
@@ -43,7 +43,7 @@ Only `joined` participations count, on both sides, in sessions of any status but
 {
   "items": [
     {
-      "user": { "id": "…", "username": "andre.padel", "name": "Andre", "photo_path": null, "photo_url": null, "is_friend": false },
+      "user": { "id": "…", "username": "andre.padel", "name": "Andre", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
       "shared_session_count": 2,
       "last_shared_session": { "id": "…", "name": "Padel Fun Match", "status": "finished", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Padel Point", "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" }, "cover_photo_url": null }
     }
@@ -55,7 +55,7 @@ Only `joined` participations count, on both sides, in sessions of any status but
 
 Another user's profile with their attendance record (Fungsi 12, Tabel 3.38 "beserta catatan kehadirannya"). `GET /users/{caller id}` returns the same shape for the caller.
 
-**Responses:** `200` [Profile](objects.md#profile). `404 NOT_FOUND` when there's no such user, the account is deleted, or the user blocked the caller. A user the caller blocked reads with `is_blocked: true` and an empty `hosting_soon` and `mutual_friends` (the block hides their sessions and friends). For the caller's own id, `friendship` is `null`, `is_blocked` `false`, `mutual_friends_count` `0` and `mutual_friends` empty.
+**Responses:** `200` [Profile](objects.md#profile). `404 NOT_FOUND` when there's no such user, the account is deleted, or the user blocked the caller. A user the caller blocked reads with `relationship: "blocked"` and an empty `hosting_soon` and `mutual_friends` (the block hides their sessions and friends). For the caller's own id, `friendship` is `null`, `is_blocked` `false`, `mutual_friends_count` `0` and `mutual_friends` empty.
 
 Added, not in the thesis: `mutual_friends` names up to 3 of the people behind `mutual_friends_count`, so the profile can say who ("Friends with Ana, Bo and 2 others"), as Instagram's "Followed by" does. They're the caller's own friends, so they show whatever the user's `friends_visibility`, which decides only who may open the full list ([below](#get-usersidfriends)).
 

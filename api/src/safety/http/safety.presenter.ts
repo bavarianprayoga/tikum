@@ -33,7 +33,7 @@ export function presentBlock(
         username: block.username,
         name: block.name,
         photo_path: block.photo_path,
-        is_friend: block.is_friend,
+        relationship: 'blocked',
       },
       uploads,
     ),

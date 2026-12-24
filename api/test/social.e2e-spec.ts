@@ -270,6 +270,52 @@ describe('People and friends (e2e)', () => {
   });
 
   describe('GET /users', () => {
+    it('says how the caller relates to each person, and which friendship to act on', async () => {
+      const t = tag();
+      const caller = await onboarded();
+      const other = await onboarded({ username: `${t}o` });
+      const seenBy = async (viewer: TestUser, person: TestUser, q: string) => {
+        const { body } = await as(viewer).get(`/v1/users?q=${q}`).expect(200);
+        const item = body.items.find((u: { id: string }) => u.id === person.id);
+        const { body: profile } = await as(viewer)
+          .get(`/v1/users/${person.id}`)
+          .expect(200);
+        expect(profile.relationship).toBe(item.relationship);
+        expect(profile.friendship?.id ?? null).toBe(item.friendship_id);
+        return [item.relationship, item.friendship_id];
+      };
+      const byCaller = () => seenBy(caller, other, t);
+
+      expect(await byCaller()).toEqual(['none', null]);
+      const { body: request } = await as(caller)
+        .post('/v1/friends', { user_id: other.id })
+        .expect(201);
+      expect(request.user.relationship).toBe('request_sent');
+      expect(await byCaller()).toEqual(['request_sent', request.id]);
+      expect(await seenBy(other, caller, caller.username!)).toEqual([
+        'request_received',
+        request.id,
+      ]);
+      const { body: accepted } = await as(other)
+        .patch(`/v1/friends/${request.id}`, { status: 'accepted' })
+        .expect(200);
+      expect(accepted.user.relationship).toBe('friends');
+      expect(await byCaller()).toEqual(['friends', request.id]);
+
+      // The block ends the friendship; only the blocker is told.
+      await as(caller).post('/v1/blocks', { user_id: other.id }).expect(201);
+      const { body: blocked } = await as(caller)
+        .get(`/v1/users/${other.id}`)
+        .expect(200);
+      expect(blocked).toMatchObject({
+        relationship: 'blocked',
+        is_blocked: true,
+        friendship: null,
+      });
+      await as(caller).delete(`/v1/blocks/${other.id}`).expect(204);
+      expect(await byCaller()).toEqual(['none', null]);
+    });
+
     it('lists username prefix matches by username, then name matches by name, with mutual friends', async () => {
       const t = tag();
       const caller = await onboarded({ username: `${t}self` });
@@ -295,8 +341,10 @@ describe('People and friends (e2e)', () => {
         name: 'Zed',
         photo_path: null,
         photo_url: null,
+        relationship: 'none',
         is_friend: false,
         mutual_friends_count: 2,
+        friendship_id: null,
       });
       expect(body.items[0].mutual_friends_count).toBe(0);
 
@@ -444,6 +492,7 @@ describe('People and friends (e2e)', () => {
           name: 'Test',
           photo_path: null,
           photo_url: null,
+          relationship: 'none',
           is_friend: false,
         },
         shared_session_count: 2,
@@ -503,6 +552,7 @@ describe('People and friends (e2e)', () => {
         name: 'Raka',
         photo_path: null,
         photo_url: null,
+        relationship: 'request_sent',
         is_friend: false,
         interests: [],
         hosted_count: 1,
@@ -524,6 +574,7 @@ describe('People and friends (e2e)', () => {
             name: 'Test',
             photo_path: null,
             photo_url: null,
+            relationship: 'friends',
             is_friend: true,
           },
         ],
@@ -704,6 +755,7 @@ describe('People and friends (e2e)', () => {
         name: 'Xia',
         photo_path: null,
         photo_url: null,
+        relationship: 'friends',
         is_friend: true,
         mutual_friends_count: 1,
       });
@@ -932,6 +984,7 @@ describe('People and friends (e2e)', () => {
           name: 'Test',
           photo_path: null,
           photo_url: null,
+          relationship: 'request_sent',
           is_friend: false,
         },
         created_at: expect.any(String),
