@@ -37,6 +37,7 @@ export class ParticipationRepository {
         'status',
         'joined_at',
         'requested_at',
+        'left_at',
         'attended',
       ])
       .where('session_id', '=', sessionId)
@@ -49,6 +50,7 @@ export class ParticipationRepository {
         status: row.status as ParticipationStatus,
         joinedAt: row.joined_at,
         requestedAt: row.requested_at,
+        leftAt: row.left_at,
         attended: row.attended,
       }),
     );
@@ -79,8 +81,15 @@ export class ParticipationRepository {
 
   /** Inserts the row, or updates the one row per session and user (rejoining). */
   async save(db: Executor, participation: Participation): Promise<void> {
-    const { sessionId, userId, status, joinedAt, requestedAt, attended } =
-      participation.toState();
+    const {
+      sessionId,
+      userId,
+      status,
+      joinedAt,
+      requestedAt,
+      leftAt,
+      attended,
+    } = participation.toState();
     await db
       .insertInto('participations')
       .values({
@@ -89,6 +98,7 @@ export class ParticipationRepository {
         status,
         joined_at: joinedAt,
         requested_at: requestedAt,
+        left_at: leftAt,
         attended,
       })
       .onConflict((oc) =>
@@ -96,6 +106,7 @@ export class ParticipationRepository {
           status,
           joined_at: joinedAt,
           requested_at: requestedAt,
+          left_at: leftAt,
           attended,
         }),
       )

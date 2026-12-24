@@ -110,6 +110,7 @@ Indexes: GiST on `center` (nearest-area KNN), btree on `district_code` (district
 | `privacy` | text | check in (`open`, `request`, `friend_only`) |
 | `auto_cancel` | boolean | not null default false |
 | `confirmation_deadline` | timestamptz | `check (confirmation_deadline <= start_time - interval '1 hour')` |
+| `deadline_outcome` | text | check in (`met`, `under_minimum`): whether the session had its minimum at `confirmation_deadline`. Null until that is decided, and when an edit confirmed the session first ([jobs.md § session-confirmation-deadline](jobs.md#session-confirmation-deadline)) |
 | `status` | text | not null, check in (`draft`, `open`, `confirmed`, `cancelled`, `rescheduled`, `finished`) |
 | `cancel_reason` | text | `check ((status = 'cancelled') = (cancel_reason is not null))`. The host's text, or a reserved value: `under_minimum` for a system cancellation ([jobs.md § session-confirmation-deadline](jobs.md#session-confirmation-deadline)), `account_deleted` for the sessions a host's account deletion cancels ([me.md § DELETE /me](api/me.md#delete-me)), `removed` for a session a report decision removes, also as a suspended or banned host's session ([social.md § Reviewing reports](api/social.md#reviewing-reports)). No constraint lists the reserved values; the API refuses them as a host's text ([sessions.md § POST /sessions/{id}/cancel](api/sessions.md#post-sessionsidcancel)). |
 | `rescheduled_from_id` | uuid | unique, FK → `sessions(id)` |
@@ -124,7 +125,7 @@ Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`ho
 
 ### `participations`
 
-`id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. `requested_at` timestamptz, when the status last became `pending`, `check ((status = 'pending') <= (requested_at is not null))`. `attended` boolean null.
+`id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`pending`, `joined`, `left`, `rejected`, `expired`). `joined_at` timestamptz, `check ((status = 'joined') <= (joined_at is not null))`. `requested_at` timestamptz, when the status last became `pending`, `check ((status = 'pending') <= (requested_at is not null))`. `left_at` timestamptz null, when the participant left with [`POST /sessions/{id}/leave`](api/participation.md#post-sessionsidleave): from the confirmation deadline on, an absence. It's null for one whose account was deleted or suspended, and for leaves before the deadline until 24 Dec 2026. `attended` boolean null, the host's mark. Leaves after the deadline until 24 Dec 2026 have `false` there as well as a `left_at`.
 
 Indexes: (`session_id`, `status`) for counts, (`user_id`, `status`) for the Sessions tab and attendance records.
 
@@ -136,7 +137,7 @@ Indexes: **unique (`session_id`, `user_id`) where `status = 'pending'`** (one op
 
 ### `session_reminders`
 
-One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). Kind `under_minimum` is the `session-confirmation-deadline` job that left the session `open` under the minimum and alerted the host, recorded the same way. PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_72h`, `start_24h`, `start_1h`, `attendance`, `under_minimum`). `expected_at` timestamptz not null: the instant the job was scheduled for (for `under_minimum`, the deadline), so a reminder moved by a deadline edit is a new row.
+One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). Kind `under_minimum`, which recorded the deadline's outcome until 24 Dec 2026, isn't written any more: that is `sessions.deadline_outcome`. PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_72h`, `start_24h`, `start_1h`, `attendance`, `under_minimum`). `expected_at` timestamptz not null: the instant the job was scheduled for, so a reminder moved by a deadline edit is a new row.
 
 ### `chat_rooms`
 

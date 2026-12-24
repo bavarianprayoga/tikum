@@ -14,6 +14,8 @@ function session(overrides: Partial<SessionState> = {}): Session {
     status: 'open',
     cancelReason: null,
     joinedCount: 6,
+    leftSinceDeadline: 0,
+    deadlineOutcome: null,
     name: 'Badminton Doubles',
     description: null,
     categoryId: 1,

@@ -2239,7 +2239,7 @@ describe('Sessions (e2e)', () => {
         // A leave from the deadline on is an absence, which counts once the
         // session goes ahead.
         await expect(participationOf(late.id, joined)).resolves.toMatchObject([
-          { status: 'left', attended: false },
+          { status: 'left', attended: null },
         ]);
         const record = async () =>
           (await as(joined).get('/v1/me').expect(200)).body as {

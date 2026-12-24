@@ -20,6 +20,8 @@ function session(overrides: Partial<SessionState> = {}): Session {
     status: 'open',
     cancelReason: null,
     joinedCount: 6,
+    leftSinceDeadline: 0,
+    deadlineOutcome: null,
     name: 'Badminton Doubles',
     description: null,
     categoryId: 1,
@@ -55,6 +57,7 @@ function stored(
     status,
     joinedAt: status === 'joined' ? at(-24) : null,
     requestedAt: status === 'pending' ? at(-24) : null,
+    leftAt: null,
     attended: null,
     ...overrides,
   });
@@ -151,18 +154,21 @@ describe('Participation', () => {
       change: 'left',
       priceRose: true,
     });
-    expect(joined.toState()).toMatchObject({ status: 'left', attended: null });
+    expect(joined.toState()).toMatchObject({ status: 'left', leftAt: NOW });
     expect(open.toState().joinedCount).toBe(5);
-    // After the deadline too, until the start, recorded as absent.
+    // After the deadline too, until the start. The attendance is the host's to mark.
     const late = stored('joined');
-    expect(
-      late.leave(
-        session({ joinedCount: 5, confirmationDeadline: at(-1) }),
-        NOW,
-        'Got sick',
-      ),
-    ).toEqual({ change: 'left', priceRose: false });
-    expect(late.toState()).toMatchObject({ status: 'left', attended: false });
+    const decided = session({ joinedCount: 5, confirmationDeadline: at(-1) });
+    expect(late.leave(decided, NOW, 'Got sick')).toEqual({
+      change: 'left',
+      priceRose: false,
+    });
+    expect(late.toState()).toMatchObject({
+      status: 'left',
+      leftAt: NOW,
+      attended: null,
+    });
+    expect(decided.toState().leftSinceDeadline).toBe(1);
 
     const staying = stored('joined');
     expect(codeOf(() => staying.leave(session(), NOW, undefined))).toBe(
@@ -195,8 +201,12 @@ describe('Participation', () => {
       change: 'left',
       priceRose: true,
     });
-    expect(joined.status).toBe('left');
-    expect(late.toState().joinedCount).toBe(5);
+    // Not an absence, nor counted at the deadline: a suspension ends.
+    expect(joined.toState()).toMatchObject({ status: 'left', leftAt: null });
+    expect(late.toState()).toMatchObject({
+      joinedCount: 5,
+      leftSinceDeadline: 0,
+    });
 
     const pending = stored('pending');
     expect(pending.leaveDeletedAccount(late)).toEqual({ change: 'withdrawn' });
