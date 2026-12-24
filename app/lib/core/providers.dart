@@ -729,6 +729,14 @@ final areasNearbyProvider = FutureProvider.autoDispose
       return asItems(json).map(Area.fromJson).toList();
     });
 
+/// An earlier create of this form went through though its answer was lost,
+/// and the session [id] doesn't have what changed since.
+class SessionAlreadyCreated implements Exception {
+  const SessionAlreadyCreated(this.id);
+
+  final String id;
+}
+
 /// Host actions: create, drafts, edit, reschedule, cancel, requests,
 /// attendance and invitations. Each call goes through [TikumApi] and then
 /// refreshes the providers that show the session; a call on an existing
@@ -758,28 +766,46 @@ class HostActions {
   }) => _save(body, 'open', id, draftId);
 
   /// POST /sessions with status draft and the new draft's [id], or updates
-  /// the draft [draftId].
+  /// the draft [draftId]. With [createTried], [create] was sent for this
+  /// form before, so its session may be published already.
   Future<Session> saveDraft(
     Map<String, Object?> body, {
     required String id,
     String? draftId,
-  }) => _save(body, 'draft', id, draftId);
+    bool createTried = false,
+  }) => _save(body, 'draft', id, draftId, createTried: createTried);
 
   /// The app picks a new session's [id], so its cover can be uploaded first
   /// and a create sent again after a lost answer finds the stored session
   /// (sessions.md § Repeating a create). When the form changed in between,
   /// the API answers SESSION_ID_CONFLICT and the changes go to that session.
+  ///
+  /// Throws [SessionAlreadyCreated] when that session is published and
+  /// can't take them: a draft's never go to it, and the API refuses others
+  /// (IMPORTANT_CHANGE).
   Future<Session> _save(
     Map<String, Object?> body,
     String status,
     String id,
-    String? draftId,
-  ) async {
-    // A PATCH takes `status` only as "open" (publishing).
-    Future<Object?> patch(String id) => _api.patch(
-      '/sessions/$id',
-      body: _encode({...body, if (status == 'open') 'status': status}),
-    );
+    String? draftId, {
+    bool createTried = false,
+  }) async {
+    Future<Object?> patch(String id) async {
+      if (status == 'draft') {
+        if (createTried) await _checkNotCreated(id);
+        return _api.patch('/sessions/$id', body: _encode(body));
+      }
+      try {
+        return await _api.patch(
+          '/sessions/$id',
+          body: _encode({...body, 'status': status}),
+        );
+      } on TikumApiException catch (e) {
+        if (e.statusCode == 409) await _checkNotCreated(id);
+        rethrow;
+      }
+    }
+
     Object? json;
     if (draftId != null) {
       json = await patch(draftId);
@@ -797,6 +823,13 @@ class HostActions {
     final session = Session.fromJson(asJson(json));
     _refresh(session.id);
     return session;
+  }
+
+  Future<void> _checkNotCreated(String id) async {
+    final session = Session.fromJson(asJson(await _api.get('/sessions/$id')));
+    if (session.status == 'draft') return;
+    _refresh(id);
+    throw SessionAlreadyCreated(id);
   }
 
   /// DELETE /sessions/{id} (drafts only; 204).

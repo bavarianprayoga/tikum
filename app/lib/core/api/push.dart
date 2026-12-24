@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_state.dart' show authProvider;
 import '../clock.dart';
 import '../models/json.dart';
-import '../models/session_summary.dart' show attendanceOpen;
+import '../models/session_summary.dart' show attendanceWindow;
 import '../permission_turn.dart';
 import '../providers.dart' show meProvider;
 import 'tikum_api.dart';
@@ -52,9 +52,10 @@ String? pushRoute(Map<String, Object?> data) {
   final session = value('session_id');
   if (session == null) return null;
   final end = parseTimeOrNull(value('session_end_time'));
+  // Sent once the session ended, so a phone whose clock is behind still
+  // opens Mark attendance.
   final attendance =
-      end != null &&
-      attendanceOpen(status: 'finished', start: end, end: end, now: tikumNow());
+      end != null && !tikumNow().isAfter(end.add(attendanceWindow));
   return attendance ? '/session/$session/attendance' : '/session/$session';
 }
 

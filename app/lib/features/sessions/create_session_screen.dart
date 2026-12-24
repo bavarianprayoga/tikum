@@ -186,6 +186,10 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   bool _hasUpload = false;
   double _coverProgress = 0;
 
+  /// Create session was sent before: its answer may have been lost, so the
+  /// session may be published already.
+  bool _createTried = false;
+
   /// The session exists: the button shows its check before the page leaves.
   bool _created = false;
   String? _subtitle;
@@ -534,6 +538,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         },
       );
       if (!mounted) return;
+      _createTried = true;
       final session = await ref
           .read(hostActionsProvider)
           .create(_savedBody(), id: _newId, draftId: widget.draftId);
@@ -545,10 +550,11 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       // The host view plays the published moment and its toast offers
       // Share or Invite friends.
       context.go('/session/${session.id}?created=1');
+    } on SessionAlreadyCreated catch (e) {
+      _openCreated(e.id, 'Created earlier without your last changes');
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() => _apiErrors.addAll(sessionFieldErrors(e.issues)));
-      _showErrors(_apiErrors);
+      _refused(e);
       if (_apiErrors.isEmpty) showTikumToast(context, e.message);
     } finally {
       // Whatever failed, Close and Back work again. Once created, the page
@@ -604,18 +610,35 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             _savedBody(draft: true),
             id: _newId,
             draftId: widget.draftId,
+            createTried: _createTried,
           );
       if (!mounted) return;
       saved = true;
       _leave();
+    } on SessionAlreadyCreated catch (e) {
+      _openCreated(e.id, 'This session was already created');
     } on TikumApiException catch (e) {
       if (!mounted) return;
-      setState(() => _apiErrors.addAll(sessionFieldErrors(e.issues)));
-      _showErrors(_apiErrors);
+      _refused(e);
       showTikumToast(context, e.message);
     } finally {
       if (mounted && !saved) setState(() => _busy = false);
     }
+  }
+
+  /// Shows the API's refusal under its fields. A cover it no longer finds
+  /// (Storage drops unused files after a day) goes up again on the next try.
+  void _refused(TikumApiException e) {
+    if (e.code == 'INVALID_FILE_PATH') _coverPath = null;
+    setState(() => _apiErrors.addAll(sessionFieldErrors(e.issues)));
+    _showErrors(_apiErrors);
+  }
+
+  /// Leaves for the session an earlier Create stored, saying so.
+  void _openCreated(String id, String message) {
+    if (!mounted) return;
+    unawaited(toastAfterLeaving(Navigator.of(context), message));
+    context.go('/session/$id');
   }
 
   /// A new start or end from the When fields.
@@ -689,6 +712,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   Future<void> _pickCover() async {
+    // The cover on its way up is the one that gets saved.
+    if (_busy) return;
     final uploader = ref.read(mediaUploaderProvider);
     if (uploader != null) return _pickDeviceCover(uploader);
     final categories = ref.read(categoriesProvider).value ?? const [];
