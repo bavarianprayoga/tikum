@@ -2217,6 +2217,11 @@
                   },
                   "auto_cancel": {
                     "type": "boolean"
+                  },
+                  "cover_photo_path": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [

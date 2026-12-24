@@ -1588,18 +1588,10 @@ class SampleBackend {
   /// POST /sessions. Body = `sessions` columns; `status: draft` saves a
   /// draft (no checks), anything else publishes with status open.
   _Row _create(_Row body) {
-    if (body.containsKey('cover_photo_path')) {
-      // sessions.md: the cover is attached with PATCH after POST /uploads.
-      throw const TikumApiException(
-        400,
-        'Unknown field: cover_photo_path',
-        code: 'VALIDATION_FAILED',
-      );
-    }
     final isDraft = body['status'] == 'draft';
     final now = jakartaIso(tikumNow());
     final row = <String, Object?>{
-      'id': 's-new-${_nextId++}',
+      'id': body['id'] ?? 's-new-${_nextId++}',
       'host_id': _meId,
       for (final c in _bodyColumns) c: null,
       'status': isDraft ? 'draft' : 'open',

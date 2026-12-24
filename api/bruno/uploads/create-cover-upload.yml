@@ -20,24 +20,9 @@ runtime:
   scripts:
     - type: before-request
       code: |-
-        // A draft to attach the cover to, deleted again after the response.
-        const draft = await bru.sendRequest({
-          method: "POST",
-          url: bru.interpolate("{{baseUrl}}/sessions"),
-          headers: {
-            Authorization: "Bearer " + bru.getVar("accessToken"),
-            "Content-Type": "application/json",
-          },
-          data: { status: "draft", name: "Cover test" },
-        });
-        bru.setVar("coverSessionId", draft.data.id);
-    - type: after-response
-      code: |-
-        await bru.sendRequest({
-          method: "DELETE",
-          url: bru.interpolate("{{baseUrl}}/sessions/{{coverSessionId}}"),
-          headers: { Authorization: "Bearer " + bru.getVar("accessToken") },
-        });
+        // The id of a session that doesn't exist yet, as Create makes it.
+        const { v4: uuidv4 } = require("uuid");
+        bru.setVar("coverSessionId", uuidv4());
   assertions:
     - expression: res.status
       operator: eq
@@ -57,7 +42,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  A signed upload URL for a session cover: [`POST /uploads`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/uploads.md#post-uploads) with `purpose: session_cover`. The pre-request script saves a draft to attach it to, and the post-response script deletes the draft again. In the app: upload the bytes with `uploadToSignedUrl(path, token, file)`, then send `path` as `cover_photo_path` in **Sessions → Update session**.
+  A signed upload URL for a session cover: [`POST /uploads`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/uploads.md#post-uploads) with `purpose: session_cover`. `session_id` is a new id here, for a session about to be created, or the id of one of the caller's sessions. In the app: upload the bytes with `uploadToSignedUrl(path, token, file)`, then send `path` as `cover_photo_path` in **Sessions → Create session** with the same `id`, or in **Update session**.
 
   | Status | `code` | When |
   | --- | --- | --- |
@@ -65,5 +50,5 @@ docs: |
   | 400 | `VALIDATION_FAILED` | Unsupported `content_type`, `session_id` missing or not a UUID |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `NOT_HOST` | The caller doesn't host the session |
-  | 404 | `NOT_FOUND` | No such session, someone else's draft, or a block |
+  | 404 | `NOT_FOUND` | Someone else's draft, or a block |
   | 409 | `SESSION_NOT_EDITABLE` | Not a draft, and started or not `open`/`confirmed` |

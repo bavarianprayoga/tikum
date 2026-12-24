@@ -110,7 +110,8 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
   "max_participants": 10,
   "reserved_slots": 0,
   "privacy": "request",
-  "auto_cancel": false
+  "auto_cancel": false,
+  "cover_photo_path": "5d0b7a6e-62a9-4b0e-9a0f-0c2b8f1e9d11/9f3c….jpg"
 }
 ```
 
@@ -124,7 +125,7 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 | The caller's session, with the fields of this body | `200`: the session as it is now. Nothing is created, scheduled or notified again. |
 | Anything else: another body, a session edited since, another host's session | `409 SESSION_ID_CONFLICT`. Nothing changes. The answer is the same in each case, so it doesn't tell whose session it is. |
 
-- The body is compared with the stored session after normalising: trimmed text, times as instants, and omitted fields as their defaults.
+- The body is compared with the stored session after normalising: trimmed text, times as instants, and omitted fields as their defaults. `cover_photo_path` is compared only when the body sends it.
 - What changes without an edit of those fields doesn't count: the status of a published session (`confirmed`, `cancelled`, …), the cover, and the deadline a `confirmation_deadline: null` got. A `draft` body matches a draft only, and an `open` body a published session only.
 - The stored session is looked up after the per-field format checks and before the rules below, so a repeat gets its `200` when `start_time` is less than 1 h away by now or Google doesn't answer.
 - Of two simultaneous requests with one `id`, one creates the session (`201`) and the other waits for it (`200`).
@@ -177,7 +178,7 @@ Every field except `status` is optional, and every nullable column may be `null`
 
 **Responses:** `201` [Session](objects.md#session), or `200` for a repeat with the same `id` ([§ Repeating a create](#repeating-a-create)). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `409 SESSION_ID_CONFLICT`, `502 UPSTREAM_UNAVAILABLE` (the Place Details call of the area rule).
 
-The cover photo is attached afterwards with [`POST /uploads`](uploads.md) (`purpose: session_cover`) and `PATCH /sessions/{id}`, because the object path contains the session id. `POST /sessions` therefore doesn't take `cover_photo_path` (an unknown key, `400 VALIDATION_FAILED`). "Host again" is a client-side pre-fill of this request from an ended session ([app-structure.md § Host again](../../frontend/app-structure.md#host-again)).
+**Cover photo.** The object path contains the session id, so the client generates the `id` first: [`POST /uploads`](uploads.md) (`purpose: session_cover`, `session_id` the new id), the upload, then `POST /sessions` with that `id` and the returned path as `cover_photo_path`. A path that isn't an uploaded cover in this session's folder is `400 INVALID_FILE_PATH` ([uploads.md § Referencing an uploaded file](uploads.md#referencing-an-uploaded-file)), checked before the rules above, and so is any path without an `id`. Storage timing out or unreachable during that check is `502 UPSTREAM_UNAVAILABLE`. A cover can also be set later with `PATCH /sessions/{id}`. "Host again" is a client-side pre-fill of this request from an ended session ([app-structure.md § Host again](../../frontend/app-structure.md#host-again)).
 
 ## `PATCH /sessions/{id}`
 
@@ -185,7 +186,7 @@ Edits a session or completes a draft. Host only (`403 NOT_HOST`).
 
 ### Drafts
 
-Any field from `POST /sessions` except `id`, and `cover_photo_path`, can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft: the row keeps its id and becomes `open`. A draft whose `start_time` has passed loses `start_time`, `end_time` and `confirmation_deadline` on its next edit, as it already reads without them ([me.md § GET /me/sessions](me.md#get-mesessions)).
+Any field from `POST /sessions` except `id` can be set or cleared. `"status": "open"` publishes the draft: the merged draft must pass the full `open` validation, and the effects of `POST /sessions` apply. Creating the session from the draft consumes the draft: the row keeps its id and becomes `open`. A draft whose `start_time` has passed loses `start_time`, `end_time` and `confirmation_deadline` on its next edit, as it already reads without them ([me.md § GET /me/sessions](me.md#get-mesessions)).
 
 ### Published sessions
 
