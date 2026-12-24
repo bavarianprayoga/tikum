@@ -577,7 +577,7 @@ class _ChatStore {
       if (r['hidden_from_list'] == true) return false;
       switch (filter) {
         case 'requests':
-          return _isPendingRequest(r);
+          return _isPendingRequest(r) && !_b._social.isBlocked(_otherId(r)!);
         case 'archived':
           return _archived(r) ||
               (_inMessages(r) && _member(id, _me)!['archived_at'] != null);
@@ -603,7 +603,8 @@ class _ChatStore {
           .where((r) => ((r['unread_count'] as num?)?.toInt() ?? 0) > 0)
           .length;
 
-  /// `message_request_count` of Me: pending message requests to me.
+  /// `message_request_count` of Me: pending message requests to me, except
+  /// from people I blocked.
   int messageRequestCount() => _list('requests').length;
 
   /// Session `chat_room_id`: the session chat when I host or joined, else

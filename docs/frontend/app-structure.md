@@ -152,7 +152,7 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 | Joined action bar | Chat is the main button. Leave and Chat split the space 5:8. Once the session starts, Contact host and Chat get equal space. |
 | Leave | Until the start, after the deadline too. Leave asks for a reason, which is required (up to 300 characters) and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
 | Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
-| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined, else "This invitation has expired". Joined and hosted sessions show neither. |
+| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined. Otherwise the notice adds "The confirmation deadline has passed", "This session is full" or "Ask Raka to invite you again". A request the host rejected shows "Raka declined your request" instead. Joined and hosted sessions show neither. |
 | Host actions | Edit session (before the start, not once cancelled or rescheduled), Manage who's going, Cancel session (a reason is required, up to 300 characters, and shown to everyone who joined; the chat closes), Reschedule (under the minimum after the deadline), Host again (after the end). |
 | Options | A menu that grows out of ⋯ (as in a chat and in the photo viewer): Add to calendar (hosted or joined, until the session ends), Share link and Copy link (neither on Friends only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
 
@@ -176,7 +176,7 @@ A reschedule and an important edit both leave the old session with status `resch
 | Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
 | Social Archived row | Moved to a new session | Moved to a new session |
 
-The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). Both versions offer View new session; participants also get View chat (read-only), as on a cancelled session. The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
+The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). The banner of a rescheduled session gives the new date, "The new session is on Fri 21 Nov, 20:00", and the one on the new session gives the old date, "The old session was on Thu 20 Nov, 20:00"; neither gives a reason, because the API doesn't record one. Both versions offer View new session; participants also get View chat (read-only), as on a cancelled session. The invitation text follows the same rule ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
 
 ## Manage who's going
 

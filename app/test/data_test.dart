@@ -634,6 +634,15 @@ void main() {
     });
   });
 
+  test("a deleted account's first name is the whole Deleted user", () {
+    const gone = ProfileSummary(
+      id: 'u-gone',
+      name: 'Deleted user',
+      username: 'deleted-0123456789ab',
+    );
+    expect(gone.firstName, 'Deleted user');
+  });
+
   group('chat', () {
     const me = 'u-alvin';
 
@@ -682,6 +691,15 @@ void main() {
         'Raka added Sari to the group',
       );
       expect(preview('u-raka', 'cancelled', sender: raka), 'Session cancelled');
+      const deleted = 'Deleted user';
+      expect(
+        preview('u-gone', 'left_session', sender: deleted),
+        'Deleted user left the session',
+      );
+      expect(
+        preview('u-raka', 'member_added', sender: raka, subject: deleted),
+        'Raka added Deleted user to the group',
+      );
       // A deleted profile has no name.
       expect(preview('u-gone', 'joined_session'), 'Someone joined the session');
     });

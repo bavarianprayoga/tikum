@@ -449,7 +449,10 @@ void main() {
       );
 
       expect(find.text('This session was rescheduled'), findsOneWidget);
-      expect(find.text('The new session is on Sat 29 Nov'), findsOneWidget);
+      expect(
+        find.text('The new session is on Sat 29 Nov, 10:00'),
+        findsOneWidget,
+      );
       expect(find.text('RESCHEDULED'), findsOneWidget);
       expect(find.text('Rescheduled to Sat 29 Nov'), findsOneWidget);
       expect(find.textContaining('eplaced'), findsNothing);

@@ -12,6 +12,7 @@ import 'package:tikum/core/models/json.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/core/widgets/feedback.dart' show TikumDialog;
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/image.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
@@ -80,6 +81,14 @@ Future<void> _pump(
 final _sendButton = find.byWidgetPredicate(
   (w) => w is TikumIcon && w.icon == TikumIcons.send,
 );
+
+final _dialogBlock = find.descendant(
+  of: find.byType(TikumDialog),
+  matching: find.text('Block'),
+);
+
+Future<Object?> _andreRequestStatus(TikumApi api) async =>
+    asJson(await api.get('/chats/c-dm-andre'))['request_status'];
 
 void main() {
   // Profile photos showed as initials everywhere but the profile screens.
@@ -172,6 +181,46 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('Deleted'), findsNothing);
+  });
+
+  // A decline would tell the sender (403 MESSAGE_REQUEST_DECLINED).
+  testWidgets('Block in Message requests hides the request, undeclined, until '
+      'an unblock', (tester) async {
+    final api = _testApi();
+    await _pump(tester, '/message-requests', api: api);
+    final card = find.byKey(const ValueKey('request-c-dm-andre'));
+
+    await tester.tap(find.descendant(of: card, matching: find.text('Block')));
+    await tester.pumpAndSettle();
+    await tester.tap(_dialogBlock);
+    await tester.pumpAndSettle();
+    expect(find.text('Andre blocked'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    expect(await _andreRequestStatus(api), 'pending');
+
+    await ProviderScope.containerOf(
+      tester.element(find.byType(MessageRequestsScreen)),
+    ).read(socialActionsProvider).unblock('u-andre');
+    await tester.pumpAndSettle();
+    expect(card, findsOneWidget);
+  });
+
+  testWidgets("Block in a request's chat leaves it undeclined and shows the "
+      'Unblock bar', (tester) async {
+    final api = _testApi();
+    await _pump(tester, '/chat/c-dm-andre', api: api);
+
+    await tester.tap(find.bySemanticsLabel('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block Andre'));
+    await tester.pumpAndSettle();
+    await tester.tap(_dialogBlock);
+    await tester.pumpAndSettle();
+    expect(find.text('Andre blocked'), findsOneWidget);
+    expect(find.text('You blocked Andre. Tap to unblock.'), findsOneWidget);
+    expect(await _andreRequestStatus(api), 'pending');
   });
 
   testWidgets('Sent requests cancels Lina only after confirming', (

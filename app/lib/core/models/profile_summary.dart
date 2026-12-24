@@ -1,6 +1,11 @@
 import '../format.dart';
 import 'json.dart';
 
+/// "Raka Pratama" -> "Raka". A deleted account's name, "Deleted user"
+/// (me.md § DELETE /me), stays whole.
+String firstNameOf(String name) =>
+    name == 'Deleted user' ? name : name.trim().split(RegExp(r'\s+')).first;
+
 /// A person embedded in another object (host, participant, inviter).
 /// Columns of `profiles` plus the computed `is_friend` and attendance counts.
 class ProfileSummary {
@@ -59,7 +64,7 @@ class ProfileSummary {
   final int? hostedCount;
 
   /// "Raka Pratama" -> "Raka".
-  String get firstName => name.trim().split(RegExp(r'\s+')).first;
+  String get firstName => firstNameOf(name);
 
   /// "Andre Putra" -> "AP", "Hana" -> "H".
   String get initials => initialsOf(name);

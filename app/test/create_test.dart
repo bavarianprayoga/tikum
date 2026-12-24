@@ -52,6 +52,25 @@ class _RefuseDelete implements ApiTransport {
   }
 }
 
+/// Answers from the sample backend and keeps the bodies of the writes.
+class _Writes implements ApiTransport {
+  _Writes(this._backend);
+
+  final SampleBackend _backend;
+  final bodies = <Object?>[];
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (body != null) bodies.add(body);
+    return _backend.handle(method, path, query: query, body: body);
+  }
+}
+
 void main() {
   testWidgets('deleting a draft closes the sheet and offers Undo', (
     tester,
@@ -112,6 +131,60 @@ void main() {
     await tester.tap(_createTab());
     await tester.pumpAndSettle();
     expect(find.text('Untitled session'), findsOneWidget);
+  });
+
+  testWidgets('a draft saved without a minimum and maximum keeps both empty '
+      'through Undo, reopening and saving', (tester) async {
+    final backend = fileBackedBackend();
+    final sent = _Writes(backend);
+    await pumpTikumApp(
+      tester,
+      api: TikumApi(backend: backend, live: sent),
+    );
+
+    Future<void> saveDraft() async {
+      await tester.tap(find.bySemanticsLabel('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save as draft'));
+      await tester.pumpAndSettle();
+    }
+
+    await _openNewForm(tester);
+    for (final label in ['Min people', 'Max people']) {
+      await tester.ensureVisible(_field(label));
+      await tester.enterText(_field(label), '');
+    }
+    await tester.enterText(_field('Session name'), 'No numbers yet');
+    await saveDraft();
+
+    // Last edited first: the new draft is the first row.
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Delete draft').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_createTab());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No numbers yet'));
+    await tester.pumpAndSettle();
+    for (final label in ['Min people', 'Max people']) {
+      expect(
+        tester.widget<TextField>(_field(label)).controller!.text,
+        isEmpty,
+        reason: label,
+      );
+    }
+    // Only a changed form asks to save.
+    await tester.enterText(_field('Session name'), 'Still no numbers');
+    await saveDraft();
+
+    expect(sent.bodies, hasLength(2));
+    for (final body in sent.bodies) {
+      expect(body, containsPair('min_participants', null));
+      expect(body, containsPair('max_participants', null));
+    }
   });
 
   group('the form checks what the API checks', () {

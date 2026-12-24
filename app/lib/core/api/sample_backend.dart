@@ -1368,8 +1368,11 @@ class SampleBackend {
     } else {
       row['fee_amount'] ??= 0;
     }
-    row['min_participants'] ??= 4;
-    row['max_participants'] ??= 8;
+    // A draft keeps them null, as on the API.
+    if (row['status'] != 'draft') {
+      row['min_participants'] ??= 4;
+      row['max_participants'] ??= 8;
+    }
     row['reserved_slots'] ??= 0;
     row['privacy'] ??= 'open';
     row['auto_cancel'] ??= false;

@@ -312,8 +312,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final amount = s.feeAmount > 0 ? '${s.feeAmount}' : '';
     if (s.isPerPerson) _price.text = amount;
     if (s.isSplitTotal) _total.text = amount;
-    _min.text = '${s.minParticipants}';
-    _max.text = '${s.maxParticipants}';
+    _min.text = s.minParticipants > 0 ? '${s.minParticipants}' : '';
+    _max.text = s.maxParticipants > 0 ? '${s.maxParticipants}' : '';
     _reserved.text = '${s.reservedSlots}';
     final privacyIndex = _privacies.indexOf(s.privacy);
     _privacyIndex = privacyIndex < 0 ? 0 : privacyIndex;

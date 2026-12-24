@@ -2353,7 +2353,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted && _muted == mute) setState(() => _muted = null);
   }
 
-  void _confirmBlock(ChatRoom room, String userId, String name) {
+  void _confirmBlock(String userId, String name) {
     showTikumDialog<void>(
       context,
       builder: (dialogContext) => TikumDialog(
@@ -2362,21 +2362,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         confirmLabel: 'Block',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
-          // Read before the await: the screen may be gone after it.
-          final chats = ref.read(chatActionsProvider);
           try {
             await ref.read(socialActionsProvider).block(userId);
           } on TikumApiException catch (e) {
             if (mounted) showTikumToast(context, e.message);
             return;
-          }
-          // Their pending request goes with the block.
-          if (room.isRequest) {
-            try {
-              await chats.respondToRequest(room.id, false);
-            } on TikumApiException catch (_) {
-              // Already answered.
-            }
           }
           if (mounted) showTikumToast(context, '$name blocked');
         },
@@ -2500,7 +2490,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           icon: TikumIcons.ban,
           label: 'Block $name',
           alert: true,
-          value: () => _confirmBlock(room, other.id, name),
+          value: () => _confirmBlock(other.id, name),
         ),
       ],
     ];
