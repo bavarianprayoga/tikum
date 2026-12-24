@@ -96,7 +96,7 @@ class MessagePreview {
   };
 
   static String? _firstName(String? name) {
-    final first = name?.trim().split(RegExp(r'\s+')).first ?? '';
+    final first = firstNameOf(name ?? '');
     return first.isEmpty ? null : first;
   }
 
@@ -309,7 +309,6 @@ class ChatRoom {
   bool get inArchivedSection => isArchived || isArchivedForMe;
   bool get hasUnread => unreadCount > 0;
   bool get isPendingRequest => requestStatus == 'pending';
-  bool get isRequest => isIncomingRequest;
 
   String? get sessionId => session?.id;
   DateTime? get lastMessageAt => lastMessage?.sentAt;

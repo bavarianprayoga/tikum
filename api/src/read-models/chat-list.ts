@@ -35,7 +35,8 @@ export function inMessages(viewerId: string) {
  * - `active`: `inMessages` and not archived by the viewer;
  * - `archived`: archived session chats, and the rooms of `inMessages` the
  *   viewer archived;
- * - `requests`: incoming pending requests with at least one message.
+ * - `requests`: incoming pending requests with at least one message, except
+ *   from someone the viewer blocked.
  */
 export function listedIn(filter: ChatsFilter, viewerId: string) {
   switch (filter) {
@@ -50,6 +51,10 @@ export function listedIn(filter: ChatsFilter, viewerId: string) {
         r.request_status = 'pending'
         and r.created_by <> ${viewerId}::uuid
         and ${hasMessage(viewerId)}
+        and not exists (
+          select 1 from blocks b
+          where b.blocker_id = ${viewerId}::uuid and b.blocked_id = r.created_by
+        )
       )`;
   }
 }

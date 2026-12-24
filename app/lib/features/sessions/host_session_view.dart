@@ -234,7 +234,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
               ? replacementNote('You', s.replacementChanges, replacement)
               : to == null
               ? null
-              : 'The new session is on ${dayLabel(to.startTime)}',
+              : 'The new session is on ${dayTimeLabel(to.startTime)}',
           linkLabel: to == null ? null : 'View new session',
           onLink: to == null ? null : () => context.push('/session/${to.id}'),
         ),

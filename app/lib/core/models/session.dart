@@ -122,8 +122,8 @@ class Session {
     // A draft may be saved before these are chosen.
     feeType: json['fee_type'] as String? ?? 'free',
     feeAmount: intOrNull(json['fee_amount']) ?? 0,
-    minParticipants: intOrNull(json['min_participants']) ?? 2,
-    maxParticipants: intOrNull(json['max_participants']) ?? 8,
+    minParticipants: intOrNull(json['min_participants']) ?? 0,
+    maxParticipants: intOrNull(json['max_participants']) ?? 0,
     reservedSlots: intOrNull(json['reserved_slots']) ?? 0,
     privacy: json['privacy'] as String? ?? 'open',
     autoCancel: json['auto_cancel'] as bool? ?? false,
@@ -214,7 +214,11 @@ class Session {
 
   /// Rupiah: per person for `per_person`, total for `split_total`.
   final int feeAmount;
+
+  /// 0 on a draft without a minimum (the API sends `null`).
   final int minParticipants;
+
+  /// 0 on a draft without a maximum (the API sends `null`).
   final int maxParticipants;
 
   /// Spots held for people outside the app.
@@ -412,8 +416,8 @@ class Session {
     'location': location == null ? null : geoPointToJson(location!),
     'fee_type': feeType,
     'fee_amount': feeAmount,
-    'min_participants': minParticipants,
-    'max_participants': maxParticipants,
+    'min_participants': minParticipants == 0 ? null : minParticipants,
+    'max_participants': maxParticipants == 0 ? null : maxParticipants,
     'reserved_slots': reservedSlots,
     'privacy': privacy,
     'auto_cancel': autoCancel,
@@ -440,8 +444,8 @@ class Session {
     'chat_room_id': chatRoomId,
     'fee_type': feeType,
     'fee_amount': feeAmount,
-    'min_participants': minParticipants,
-    'max_participants': maxParticipants,
+    'min_participants': minParticipants == 0 ? null : minParticipants,
+    'max_participants': maxParticipants == 0 ? null : maxParticipants,
     'reserved_slots': reservedSlots,
     'privacy': privacy,
     'auto_cancel': autoCancel,

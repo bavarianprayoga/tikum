@@ -10,7 +10,7 @@ If either user blocked the other:
 
 - each one's profile answers `404 NOT_FOUND` to the other, except that the blocker can still open the blocked user's profile (`is_blocked: true`) to unblock them,
 - they are excluded from each other's user search, suggestions, Home and session search,
-- starting a direct chat between them is refused (`403 MESSAGE_NOT_ALLOWED`). In their existing direct room the blocker can't send, while the blocked user's messages, reactions and typing silently never reach the blocker, and neither sees the other's read receipts or last seen, as on WhatsApp. Existing rooms stay listed and readable for both ([chats.md § Blocks](chats.md#blocks)),
+- starting a direct chat between them is refused (`403 MESSAGE_NOT_ALLOWED`). In their existing direct room the blocker can't send, while the blocked user's messages, reactions and typing silently never reach the blocker, and neither sees the other's read receipts or last seen, as on WhatsApp. Existing rooms stay listed and readable for both, except that a pending message request from the blocked user leaves the blocker's Requests ([chats.md § Blocks](chats.md#blocks)),
 - friend requests between them are refused (`404 NOT_FOUND`),
 - notifications whose actor is the other user are left out of the caller's feed ([notifications.md § GET /notifications](notifications.md#get-notifications)): its items, `unread_counts`, Me's `unread_notification_count`, `PATCH /notifications/{id}` (`404 NOT_FOUND`) and `POST /notifications/read` (which leaves them unread). The rows are kept, so unblocking brings them back.
 

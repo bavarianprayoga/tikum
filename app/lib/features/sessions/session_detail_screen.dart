@@ -160,13 +160,13 @@ _View _viewOf(Session s) {
   if (s.isJoined) return _View.joined;
   if (s.isPending) return _View.requested;
   if (s.isInvited) return _View.invited;
+  if (s.isRejected) return _View.rejected;
   // An expired invitation takes over only when the session can't be joined
   // the normal way; otherwise Join stays, with a short notice.
   final joinable = s.canJoin && (!s.isFriendOnly || s.host.isFriend);
   if (s.hasExpiredInvitation && !joinable) {
     return _View.invitationExpired;
   }
-  if (s.isRejected) return _View.rejected;
   if (s.isFull) return _View.full;
   // A friends-only session lists on the host's profile for everyone, but
   // only friends (or the invited, above) can join (sessions.md).
@@ -697,8 +697,7 @@ class _SessionDetailBody extends ConsumerWidget {
                   : '$host rescheduled this session',
               body: replaced
                   ? replacementNote(host, s.replacementChanges, s)
-                  : 'Fewer than ${s.minParticipants} people joined for '
-                        '${dayLabel(from!.startTime)}',
+                  : 'The old session was on ${dayTimeLabel(from!.startTime)}',
               linkLabel: 'View old session ›',
               onLink: () => _openSession(context, from!.id),
             ),
@@ -729,8 +728,9 @@ class _SessionDetailBody extends ConsumerWidget {
                 : 'This session was rescheduled',
             body: s.isReplaced
                 ? replacementNote(host, s.replacementChanges, replacement)
-                : 'Fewer than ${s.minParticipants} people joined for '
-                      '${dayLabel(s.startTime)}',
+                : to == null
+                ? null
+                : 'The new session is on ${dayTimeLabel(to.startTime)}',
             linkLabel: to == null ? null : 'View new session',
             onLink: to == null ? null : () => _openSession(context, to.id),
           ),
@@ -837,10 +837,13 @@ class _SessionDetailBody extends ConsumerWidget {
             : (s.isRequestPrivacy ? null : privacyNotice()),
       _View.invitationExpired => TikumNotice(
         title: 'Your invitation expired',
-        body:
-            'It expired on ${dayTimeLabel(_validUntil(s))}. Ask $host to '
-            'invite '
-            'you again, or find another session.',
+        // The API doesn't send when or why the invitation ended. This gives
+        // what keeps the host from inviting again, else suggests asking.
+        body: s.isPastDeadline
+            ? 'The confirmation deadline has passed'
+            : s.isFull
+            ? 'This session is full'
+            : 'Ask $host to invite you again',
       ),
       _View.ended => neutral(
         TikumIcons.check,

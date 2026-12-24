@@ -436,7 +436,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final others = _o.joinedCount - 1;
     return [
       'The new session is on ${dayTimeLabel(_start)}',
-      'This session shows as rescheduled and its chat closes',
+      _start.isAtSameMomentAs(_o.startTime)
+          ? 'This session shows as replaced and its chat closes'
+          : 'This session shows as rescheduled and its chat closes',
       if (others == 1)
         'The person who joined gets an invite to the new one'
       else if (others > 1)

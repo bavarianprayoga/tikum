@@ -512,7 +512,8 @@ void main() {
       expect(find.text('Raka declined your request'), findsNothing);
     });
 
-    testWidgets('with an expired invitation sees the expired view', (
+    // The API expires the invitation when the host rejects the request.
+    testWidgets('with an expired invitation still sees the host declined', (
       tester,
     ) async {
       final api = _editedApi((name, rows) {
@@ -521,8 +522,8 @@ void main() {
       });
       await _pumpDetail(tester, 's15', api: api);
 
-      expect(find.text('Your invitation expired'), findsOneWidget);
-      expect(find.text('Raka declined your request'), findsNothing);
+      expect(find.text('Raka declined your request'), findsOneWidget);
+      expect(find.text('Your invitation expired'), findsNothing);
     });
   });
 
@@ -607,6 +608,31 @@ void main() {
     expect(find.textContaining('You joined'), findsNothing);
   });
 
+  // The API doesn't record why a session moved.
+  group('a reschedule says the date, not a reason', () {
+    testWidgets('on the old session', (tester) async {
+      await _pumpDetail(tester, 's5');
+
+      expect(find.text('This session was rescheduled'), findsOneWidget);
+      expect(
+        find.text('The new session is on Fri 21 Nov, 20:00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Fewer than'), findsNothing);
+    });
+
+    testWidgets('on the new session', (tester) async {
+      await _pumpDetail(tester, 's10-invited');
+
+      expect(find.text('Lina rescheduled this session'), findsOneWidget);
+      expect(
+        find.text('The old session was on Thu 13 Nov, 17:00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Fewer than'), findsNothing);
+    });
+  });
+
   // app-structure.md § Rescheduled or replaced: New session, link back.
   group('link back to the old session', () {
     testWidgets('a new start says "Rescheduled from"', (tester) async {
@@ -638,7 +664,6 @@ void main() {
 
       expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.textContaining('Join for '), findsOneWidget);
-      expect(find.textContaining('It expired on '), findsNothing);
     });
 
     testWidgets('a session past its deadline shows the expired view', (
@@ -647,18 +672,21 @@ void main() {
       await _pumpDetail(tester, 's10-expired');
 
       expect(find.text('Your invitation expired'), findsOneWidget);
-      expect(find.textContaining('It expired on '), findsOneWidget);
+      expect(find.text('The confirmation deadline has passed'), findsOneWidget);
       expect(find.text('Find other sessions'), findsOneWidget);
       expect(find.textContaining('Join for '), findsNothing);
     });
 
-    testWidgets('a full session shows the expired view', (tester) async {
+    // s4-full's deadline, Sun 16 Nov, is still ahead.
+    testWidgets('a full session says it is full, not a date', (tester) async {
       final api = _editedApi((name, rows) {
         if (name == 'invitations') rows.add(_invitation('s4-full', 'expired'));
       });
       await _pumpDetail(tester, 's4-full', api: api);
 
       expect(find.text('Your invitation expired'), findsOneWidget);
+      expect(find.text('This session is full'), findsOneWidget);
+      expect(find.textContaining('xpired on'), findsNothing);
       expect(find.text('Full'), findsNothing);
     });
 
@@ -672,7 +700,6 @@ void main() {
 
       expect(find.text('Leave'), findsOneWidget);
       expect(find.text('Your invitation expired'), findsNothing);
-      expect(find.textContaining('It expired on '), findsNothing);
     });
   });
 

@@ -115,6 +115,21 @@ void main() {
     },
   );
 
+  // app-structure.md § Rescheduled or replaced.
+  testWidgets('the dialog says "replaced" when the start stays the same', (
+    tester,
+  ) async {
+    await _pumpEdit(tester, 's19');
+    await _type(tester, 'Price per person', '70000');
+    await _save(tester);
+
+    expect(
+      find.text('This session shows as replaced and its chat closes'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('rescheduled'), findsNothing);
+  });
+
   // s19's deadline is 1 hour before the start; 24 hours moves it earlier
   // (sessions.md § Published sessions).
   testWidgets('an earlier deadline creates a new session', (tester) async {
