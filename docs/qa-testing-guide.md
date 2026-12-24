@@ -180,7 +180,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Add friend → Requested → the other account accepts (from the profile, Notifications → Friends or Social → Friends) → both show Friends. Cancelling, declining and unfriending aren't announced to the other person.
 - [ ] Tapping the friend count on your profile opens the Friends page with the same list as Social → Friends, and Back returns to your profile.
 - [ ] Another user's profile shows attendance ("attended 12 of 13"), the friend button, and Share profile, Report and Block under ⋯.
-- [ ] Share profile, on your own profile and under ⋯ on someone else's, opens the Android share sheet with a link (`<API_URL>/u/<id>`). The link opens a page that doesn't name the person, and its Open in Tikum button opens the profile in the app. Back then goes Home. Sent in a Tikum chat, the link opens the profile directly.
+- [ ] Share on your own profile, and Share profile under ⋯ on someone else's, open the Android share sheet with a link (`<API_URL>/u/<id>`). The link opens a page that doesn't name the person, and its Open in Tikum button opens the profile in the app. Back then goes Home. Sent in a Tikum chat, the link opens the profile directly.
 - [ ] Block a user: they disappear from search and can't message you. Unblock in Settings → Blocked people.
 - [ ] Report a session, a host, a message and a user: each sends without an error.
 

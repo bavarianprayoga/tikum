@@ -1092,7 +1092,7 @@ class TikumSettingsSection extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// Own-profile card: 72px avatar + name + username, "Edit profile" and
-/// "Share profile" pills, perforation and a row of plain stats split by vertical dividers.
+/// a short "Share" pill, perforation and a row of plain stats split by vertical dividers.
 /// [stats] are (value, label) pairs, e.g. ("24 of 24", "attended").
 class TikumProfilePass extends StatelessWidget {
   const TikumProfilePass({
@@ -1115,27 +1115,32 @@ class TikumProfilePass extends StatelessWidget {
   final List<(String, String)> stats;
   final ValueChanged<int>? onStatTap;
 
-  Widget _pill(BuildContext context, String label, VoidCallback? onTap) =>
-      Semantics(
-        button: true,
-        enabled: onTap != null,
-        child: Material(
-          color: context.colors.surfaceMuted,
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TikumText.body15Medium,
-              ),
-            ),
+  Widget _pill(
+    BuildContext context,
+    String label,
+    VoidCallback? onTap, {
+    String? semanticLabel,
+  }) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    child: Material(
+      color: context.colors.surfaceMuted,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+          child: Text(
+            label,
+            semanticsLabel: semanticLabel,
+            textAlign: TextAlign.center,
+            style: TikumText.body15Medium,
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _stat(int index, String value, String label) {
     final handler = onStatTap;
@@ -1217,8 +1222,11 @@ class TikumProfilePass extends StatelessWidget {
                     Expanded(
                       child: _pill(context, 'Edit profile', onEditProfile),
                     ),
-                    Expanded(
-                      child: _pill(context, 'Share profile', onShareProfile),
+                    _pill(
+                      context,
+                      'Share',
+                      onShareProfile,
+                      semanticLabel: 'Share profile',
                     ),
                   ],
                 ),
