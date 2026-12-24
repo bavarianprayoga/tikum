@@ -30249,6 +30249,12 @@
    },
    "body": {
     "happening_now": null,
+    "near_district": {
+     "code": "31.71.03",
+     "name": "Kemayoran",
+     "city": "Jakarta Pusat",
+     "city_label": "Central Jakarta"
+    },
     "sections": [
      {
       "key": "recommended",
@@ -34112,6 +34118,12 @@
    },
    "body": {
     "happening_now": null,
+    "near_district": {
+     "code": "36.74.01",
+     "name": "Serpong",
+     "city": "Tangerang Selatan",
+     "city_label": "South Tangerang"
+    },
     "sections": [
      {
       "key": "recommended",
@@ -37760,6 +37772,7 @@
    },
    "body": {
     "happening_now": null,
+    "near_district": null,
     "sections": [
      {
       "key": "recommended",
@@ -41342,6 +41355,7 @@
    },
    "body": {
     "happening_now": null,
+    "near_district": null,
     "sections": [
      {
       "key": "popular_nearby",
@@ -43861,6 +43875,7 @@
    },
    "body": {
     "happening_now": null,
+    "near_district": null,
     "sections": [
      {
       "key": "popular_nearby",
@@ -46535,6 +46550,12 @@
      "rescheduled_to": null,
      "rescheduled_from": null,
      "replacement_changes": null
+    },
+    "near_district": {
+     "code": "31.73.07",
+     "name": "Pal Merah",
+     "city": "Jakarta Barat",
+     "city_label": "West Jakarta"
     },
     "sections": [
      {
@@ -97205,6 +97226,30 @@
   }
  },
  "replaced": {
+  "home: hub": {
+   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
+   "at": "2026-12-24T09:13:38.864Z"
+  },
+  "home: normal user": {
+   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
+   "at": "2026-12-24T09:13:38.982Z"
+  },
+  "home: normal user at a location": {
+   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
+   "at": "2026-12-24T09:13:39.071Z"
+  },
+  "home: no home district, no interests": {
+   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
+   "at": "2026-12-24T09:13:39.140Z"
+  },
+  "home: no home district, at a location": {
+   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
+   "at": "2026-12-24T09:13:39.192Z"
+  },
+  "home: live session host": {
+   "revision": "7ba98ae9c1bd753eeb5ac28c0d93a62612b6b73d",
+   "at": "2026-12-24T09:13:39.314Z"
+  },
   "friends_list: hub, accepted page 2": {
    "revision": "f018b9b95a9e00b443e47900ac9a7ab6d2bb49dc",
    "at": "2026-12-22T15:00:30.158Z"

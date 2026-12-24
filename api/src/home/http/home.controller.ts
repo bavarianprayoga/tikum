@@ -2,6 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { presentDistrict } from '../../reference/http/area.presenter.js';
 import { presentSession } from '../../sessions/http/session.presenter.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { HomeService } from '../home.service.js';
@@ -33,6 +34,7 @@ export class HomeController {
     return {
       happening_now:
         home.happeningNow && presentSession(home.happeningNow, this.uploads),
+      near_district: home.nearDistrict && presentDistrict(home.nearDistrict),
       sections: home.sections.map((section) => ({
         key: section.key,
         items: section.items.map((s) => presentSession(s, this.uploads)),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { districtSchema } from '../../reference/http/area.presenter.js';
 import { lat, lng } from '../../reference/http/reference.schemas.js';
 import { sessionSchema } from '../../sessions/http/session.presenter.js';
 
@@ -16,6 +17,7 @@ export const homeQuerySchema = z
 /** `GET /home`. */
 export const homeResponseSchema = z.strictObject({
   happening_now: sessionSchema.nullable(),
+  near_district: districtSchema.nullable(),
   sections: z.array(
     z.strictObject({
       key: z.enum(['recommended', 'popular_nearby', 'friends', 'hosts_joined']),

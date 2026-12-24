@@ -102,8 +102,11 @@ class FilterBar extends ConsumerWidget {
     return null;
   }
 
-  String _timeRange() =>
-      '${query.timeFrom ?? '00:00'}–${query.timeTo ?? '23:59'}';
+  String _timeRange() => switch ((query.timeFrom, query.timeTo)) {
+    (final from?, null) => 'From $from',
+    (null, final to?) => 'Until $to',
+    (final from, final to) => '$from–$to',
+  };
 
   String _timeLabel() {
     final preset = _timePreset();

@@ -17,10 +17,10 @@ export interface SessionSearch {
   districtCodes?: string[];
   /** `YYYY-MM-DD`, an `Asia/Jakarta` calendar date. */
   date?: string;
-  /** `HH:mm` in `Asia/Jakarta`; `00:00` places no bound. */
-  timeFrom: string;
-  /** `HH:mm` in `Asia/Jakarta`; `23:59` places no bound. */
-  timeTo: string;
+  /** `HH:mm` in `Asia/Jakarta`. */
+  timeFrom?: string;
+  /** `HH:mm` in `Asia/Jakarta`. */
+  timeTo?: string;
   maxDistanceKm?: number;
   feeMin?: number;
   feeMax?: number;
@@ -116,12 +116,12 @@ export class SessionSearchQuery {
           sql<boolean>`s.start_time >= (${filters.date}::date::timestamp at time zone 'Asia/Jakarta')
             and s.start_time < ((${filters.date}::date + 1)::timestamp at time zone 'Asia/Jakarta')`,
         );
-      if (filters.timeFrom !== '00:00')
+      if (filters.timeFrom !== undefined)
         conditions.push(
           sql<boolean>`${localStart}::time >= ${filters.timeFrom}::time`,
         );
-      // Ends on its start date by `time_to`; past midnight only without a bound.
-      if (filters.timeTo !== '23:59')
+      // Ends on its start date, so one past midnight matches only without it.
+      if (filters.timeTo !== undefined)
         conditions.push(
           sql<boolean>`${localEnd}::date = ${localStart}::date
             and ${localEnd}::time <= ${filters.timeTo}::time`,

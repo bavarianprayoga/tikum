@@ -144,8 +144,8 @@ export const searchSessionsQuerySchema = z
     q: z.string().trim().min(1).max(100).optional(),
     category_id: repeatable(integerParam(1)).optional(),
     date: z.iso.date().optional(),
-    time_from: timeOfDay.default('00:00'),
-    time_to: timeOfDay.default('23:59'),
+    time_from: timeOfDay.optional(),
+    time_to: timeOfDay.optional(),
     max_distance_km: z
       .string()
       .trim()
@@ -166,10 +166,13 @@ export const searchSessionsQuerySchema = z
   })
   .refine(bothOrNeither, bothOrNeitherError)
   // `HH:mm` strings order like the times they name.
-  .refine((query) => query.time_from <= query.time_to, {
-    path: ['time_to'],
-    message: 'time_to must not be before time_from',
-  })
+  .refine(
+    (query) =>
+      query.time_from === undefined ||
+      query.time_to === undefined ||
+      query.time_from <= query.time_to,
+    { path: ['time_to'], message: 'time_to must not be before time_from' },
+  )
   .refine(
     (query) =>
       query.fee_min === undefined ||

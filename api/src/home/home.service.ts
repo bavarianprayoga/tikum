@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import type { Database } from '../database/executor.js';
+import type { DistrictRow } from '../reference/data/area.repository.js';
 import type { SessionView, Viewer } from '../sessions/data/session.query.js';
 import { HomeQuery } from './data/home.query.js';
 
@@ -9,6 +10,8 @@ export type HomeSectionKey =
 
 export interface Home {
   happeningNow: SessionView | null;
+  /** The home district the distances start from; `null` with a location, or without any origin. */
+  nearDistrict: DistrictRow | null;
   sections: { key: HomeSectionKey; items: SessionView[] }[];
 }
 
@@ -24,24 +27,28 @@ export class HomeService {
   ) {}
 
   async get(viewer: Viewer): Promise<Home> {
-    const [happeningNow, first, [friends, hostsJoined]] = await Promise.all([
-      this.query.happeningNow(this.db, viewer),
-      this.firstSections(viewer),
-      // `hosts_joined` leaves out what `friends` shows.
-      this.query.friends(this.db, viewer).then(
-        async (friends) =>
-          [
-            friends,
-            await this.query.hostsJoined(
-              this.db,
-              viewer,
-              friends.map((s) => s.id),
-            ),
-          ] as const,
-      ),
-    ]);
+    const preferences = this.query.preferences(this.db, viewer.userId);
+    const [{ home_district }, happeningNow, first, [friends, hostsJoined]] =
+      await Promise.all([
+        preferences,
+        this.query.happeningNow(this.db, viewer),
+        this.firstSections(viewer, preferences),
+        // `hosts_joined` leaves out what `friends` shows.
+        this.query.friends(this.db, viewer).then(
+          async (friends) =>
+            [
+              friends,
+              await this.query.hostsJoined(
+                this.db,
+                viewer,
+                friends.map((s) => s.id),
+              ),
+            ] as const,
+        ),
+      ]);
     return {
       happeningNow,
+      nearDistrict: viewer.origin === null ? home_district : null,
       sections: [
         ...first,
         { key: 'friends', items: friends },
@@ -57,12 +64,13 @@ export class HomeService {
    */
   private async firstSections(
     viewer: Viewer,
+    preferences: Promise<{ has_interests: boolean }>,
   ): Promise<{ key: HomeSectionKey; items: SessionView[] }[]> {
-    const [hasInterests, recommended] = await Promise.all([
-      this.query.hasInterests(this.db, viewer.userId),
+    const [{ has_interests }, recommended] = await Promise.all([
+      preferences,
       this.query.recommended(this.db, viewer),
     ]);
-    if (!hasInterests)
+    if (!has_interests)
       return [
         {
           key: 'popular_nearby',

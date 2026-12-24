@@ -88,7 +88,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final categories = categoriesAsync.value;
     final meAsync = ref.watch(meProvider);
     final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
-    final nearDevice = ref.watch(currentLocationProvider) != null;
 
     // The feed reloads when a location fix arrives, and the device copy
     // shows while the API's loads: keep the old one on screen meanwhile,
@@ -133,11 +132,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           for (final section in sections)
             if (section.sessions.isNotEmpty)
-              _HomeSectionView(
-                section,
-                homeDistrict: me?.homeDistrict?.name,
-                nearDevice: nearDevice,
-              )
+              _HomeSectionView(section, near: data.nearDistrict)
             else if (section.key == 'friends' && me?.friendsCount == 0)
               const _FindFriends(),
         ];
@@ -504,19 +499,12 @@ class _FindFriends extends StatelessWidget {
 }
 
 class _HomeSectionView extends StatelessWidget {
-  const _HomeSectionView(
-    this.section, {
-    this.homeDistrict,
-    this.nearDevice = false,
-  });
+  const _HomeSectionView(this.section, {this.near});
 
   final HomeSection section;
 
-  /// The caller's home district name, for "Sessions near …".
-  final String? homeDistrict;
-
-  /// The device's location is known, so the feed is measured from it.
-  final bool nearDevice;
+  /// [HomeFeed.nearDistrict], for "Sessions near …".
+  final District? near;
 
   /// Popular near you is a list of ticket rows, the others carousels.
   static const _rowsSection = 'popular_nearby';
@@ -527,13 +515,7 @@ class _HomeSectionView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TikumSectionHeader(
-          section.title,
-          subtitle: section.subtitle(
-            homeDistrict: homeDistrict,
-            nearDevice: nearDevice,
-          ),
-        ),
+        TikumSectionHeader(section.title, subtitle: section.subtitle(near)),
         if (section.key == _rowsSection)
           TikumCardGrid(
             minColumnWidth: TikumCardGrid.rowWidth,
