@@ -82,7 +82,7 @@ k6 v2.4.0 and toxiproxy v2.13.0 are pinned in `lib.sh` with their SHA-256 values
 
 ## Seed
 
-`seed.sql` is deterministic. Ids are `md5('tikum-perf/' || key)` shaped as UUIDv4, since the API's `z.uuid()` checks the version and variant. Every random choice is a hash of a key, and every timestamp is an offset from T0.
+`seed.sql` is deterministic. Ids are `md5('tikum-perf/' || key)` shaped as UUIDv4, since the API's `z.uuid()` checks the version and variant. Every random choice is a hash of a key, and every timestamp is an offset from T0. Sessions stand around the centre points of the wilayah import: `seed.sh` reads them from that migration into `perf_seed.area_centers`, since `areas` keeps only the boundary.
 
 T0 is the start of the current Asia/Jakarta day. `GET /me/sessions` and the search date and time filters are computed in Jakarta time, so a same-day seed gives the same answers at any hour. Nothing is scheduled between T0−2 h and T0+26 h, so deadline, start and end comparisons with `now()` come out the same all day. The exception is the 12 sessions in progress, which span that window on purpose: T0−3 h to T0+27 h.
 

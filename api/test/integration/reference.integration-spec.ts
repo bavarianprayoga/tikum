@@ -49,7 +49,6 @@ async function area(
       name,
       district: d.name,
       city: d.city,
-      center: point(lng),
       boundary: sql<string>`extensions.st_multi(extensions.st_expand(extensions.st_point(${lng}, 0, 4326), ${half}))`,
     })
     .execute();

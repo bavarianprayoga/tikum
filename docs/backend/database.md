@@ -80,10 +80,9 @@ One row per kecamatan. The Home area and the Area filter work at this level.
 | `name` | text | not null (kelurahan) |
 | `district` | text | not null (kecamatan) |
 | `city` | text | not null |
-| `center` | geography(Point, 4326) | not null. Not read by the API since `boundary` |
 | `boundary` | geometry(MultiPolygon, 4326) | not null, the area's boundary, rounded to 5 decimals (about 1 m) |
 
-Indexes: GiST on `boundary` (the area of a point and the nearest areas), btree on `district_code` (district filter and the foreign key). The GiST on `center` and the btree on (`city`, `name`) served the earlier matching by centre and name, and nothing reads them now.
+Indexes: GiST on `boundary` (the area of a point and the nearest areas), btree on `district_code` (district filter and the foreign key).
 
 `district` and `city` are denormalised (they follow from `district_code`), as the thesis justifies after Tabel 3.36. The import writes them from the same Kemendagri rows as `districts`.
 
@@ -138,7 +137,7 @@ Indexes: **unique (`session_id`, `user_id`) where `status = 'pending'`** (one op
 
 ### `session_reminders`
 
-One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). Kind `under_minimum`, which recorded the deadline's outcome until 24 Dec 2026, isn't written any more: that is `sessions.deadline_outcome`. PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_72h`, `start_24h`, `start_1h`, `attendance`, `under_minimum`). `expected_at` timestamptz not null: the instant the job was scheduled for, so a reminder moved by a deadline edit is a new row.
+One row per `session-reminder` job that sent its notifications, inserted in the same transaction, so a retry sends nothing ([jobs.md § Idempotency](jobs.md#idempotency)). PK (`session_id`, `kind`, `expected_at`). `session_id` FK on delete cascade. `kind` check in (`deadline_3h`, `start_72h`, `start_24h`, `start_1h`, `attendance`). `expected_at` timestamptz not null: the instant the job was scheduled for, so a reminder moved by a deadline edit is a new row.
 
 ### `chat_rooms`
 

@@ -15,7 +15,8 @@
 -- that window from T0 − 3 h to T0 + 27 h.
 --
 -- It writes public data tables, auth.users (the profiles' foreign key),
--- storage.objects (chat media the API signs URLs for) and perf_seed.meta.
+-- storage.objects (chat media the API signs URLs for) and perf_seed.meta, and
+-- reads perf_seed.area_centers, which seed.sh fills.
 -- It creates no pg-boss jobs.
 \set ON_ERROR_STOP 1
 
@@ -81,12 +82,11 @@ create index on pd (prefix, rn);
 
 create temp table pa as
 select left(a.code, 5) as prefix, a.id, a.name, a.district, a.city,
-       extensions.st_y(a.center::extensions.geometry) as lat,
-       extensions.st_x(a.center::extensions.geometry) as lng,
+       c.lat, c.lng,
        row_number() over (partition by left(a.code, 5) order by a.id) as rn,
        count(*) over (partition by left(a.code, 5)) as cnt,
        row_number() over (order by a.id) as grn
-from areas a where left(a.code, 5) in (select prefix from city);
+from areas a join perf_seed.area_centers c using (code) where left(a.code, 5) in (select prefix from city);
 create index on pa (prefix, rn);
 create index on pa (grn);
 select count(*) as area_count from pa \gset

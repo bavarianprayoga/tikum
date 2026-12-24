@@ -69,8 +69,8 @@ async function build(outFile) {
     o.list.push(p.s);
     if (p.status === 'joined') o.joined.add(p.s);
   }
-  const areas = sql(`select extensions.st_y(center::extensions.geometry) as lat, extensions.st_x(center::extensions.geometry) as lng
-    from areas where left(code, 5) in ('31.71','31.72','31.73','31.74','31.75','36.71','36.74','36.03','32.75','32.16','32.76','32.71','32.01') order by id`);
+  const areas = sql(`select lat, lng
+    from areas join perf_seed.area_centers using (code) where left(code, 5) in ('31.71','31.72','31.73','31.74','31.75','36.71','36.74','36.03','32.75','32.16','32.76','32.71','32.01') order by id`);
   const districts = sql(`select code, name from districts where left(code, 5) in ('31.71','31.72','31.73','31.74','31.75','36.71','36.74','36.03','32.75','32.16','32.76','32.71','32.01') order by code`);
   const names = sql(`select name, username from profiles where deleted_at is null order by id`);
   const sessionWords = ['badminton', 'futsal', 'padel', 'kopi', 'mabar', 'board', 'sunmori', 'nobar', 'sketch', 'karaoke',

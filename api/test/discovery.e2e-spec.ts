@@ -102,7 +102,7 @@ describe('Discovery (e2e)', () => {
       .selectFrom('areas')
       .select(['id', 'name', 'district', 'district_code'])
       .orderBy(
-        sql`center operator(extensions.<->) extensions.st_point(${point.lng}, ${point.lat}, 4326)::extensions.geography`,
+        sql`boundary operator(extensions.<->) extensions.st_point(${point.lng}, ${point.lat}, 4326)`,
       )
       .limit(1)
       .executeTakeFirstOrThrow();

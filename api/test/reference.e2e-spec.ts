@@ -137,7 +137,6 @@ describe('Reference (e2e)', () => {
           name: a.name,
           district: DISTRICT.name,
           city: DISTRICT.city,
-          center: sql<string>`extensions.st_point(${a.lng}, 0, 4326)::extensions.geography`,
           boundary: sql<string>`extensions.st_multi(extensions.st_expand(extensions.st_point(${a.lng}, 0, 4326), 0.005))`,
         })),
       )

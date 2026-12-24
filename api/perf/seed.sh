@@ -26,6 +26,20 @@ while [ $# -gt 0 ]; do
   shift
 done
 start=$(date +%s.%N)
+# Each area's centre point, which the seed puts sessions around, as the import
+# migration has it. `areas` keeps only the boundary, and a point derived from
+# that would change the distances in the recorded contract.
+{
+  cat <<'EOF'
+create schema if not exists perf_seed;
+drop table if exists perf_seed.area_centers;
+create table perf_seed.area_centers (code text primary key, lng float8 not null, lat float8 not null);
+copy perf_seed.area_centers from stdin;
+EOF
+  sed -nE "s/^  \([0-9]+, '([0-9.]{13})', .*st_point\(([0-9.-]+), ([0-9.-]+), 4326\).*/\1\t\2\t\3/p" \
+    "$REPO_DIR/supabase/migrations/20261209023020_import_districts_and_areas.sql"
+  echo '\.'
+} | perf_psql
 if $quiet; then
   perf_psql "${args[@]}" -P footer=off <"$PERF_DIR/seed.sql" >/dev/null
 else
