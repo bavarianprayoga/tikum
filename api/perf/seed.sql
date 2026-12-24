@@ -146,12 +146,11 @@ from u;
 
 insert into profiles (id, username, name, photo_path, home_district_code, message_permission,
   friends_visibility, last_seen_at, last_seen_visibility, created_at, deleted_at,
-  suspended_until, strike_count)
+  suspended_until)
 select id, username, name, photo_path, home_code, message_permission, friends_visibility,
   last_seen_at, last_seen_visibility, created_at,
   case when deleted then :'t0'::timestamptz - interval '1 day' * (3 + i % 10) end,
-  case when suspended then :'t0'::timestamptz + interval '30 days' end,
-  case when suspended then 2 when pg_temp.r('sk/' || i) < 0.02 then 1 else 0 end
+  case when suspended then :'t0'::timestamptz + interval '30 days' end
 from u;
 
 insert into user_interests (user_id, category_id)

@@ -22,8 +22,7 @@ export function participationStatus(sessionRef: string, userId: string) {
   const session = sql.ref(sessionRef);
   return sql<ParticipationStatus | null>`coalesce(
     (select jr.status from join_requests jr where jr.session_id = ${session} and jr.user_id = ${userId}::uuid),
-    (select mp.status from participations mp
-     where mp.session_id = ${session} and mp.user_id = ${userId}::uuid and mp.status in ('joined', 'left'))
+    (select mp.status from participations mp where mp.session_id = ${session} and mp.user_id = ${userId}::uuid)
   )`;
 }
 

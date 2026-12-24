@@ -66,7 +66,6 @@ export interface ChatRooms {
   created_at: Generated<Timestamp>;
   created_by: string;
   id: Generated<string>;
-  is_archived: Generated<boolean>;
   name: string | null;
   pinned_message_id: string | null;
   recipient_id: string | null;
@@ -195,9 +194,8 @@ export interface NotificationSettings {
 export interface Participations {
   attended: boolean | null;
   id: Generated<string>;
-  joined_at: Timestamp | null;
+  joined_at: Timestamp;
   left_at: Timestamp | null;
-  requested_at: Timestamp | null;
   session_id: string;
   status: string;
   user_id: string;
@@ -214,24 +212,21 @@ export interface Profiles {
   message_permission: Generated<string>;
   name: string;
   photo_path: string | null;
-  strike_count: Generated<number>;
   suspended_until: Timestamp | null;
   username: string;
 }
 
 export interface Reports {
   created_at: Generated<Timestamp>;
-  decision: string | null;
   decision_id: string | null;
   details: string | null;
   hide_session: Generated<boolean>;
   id: Generated<string>;
   message_content: string | null;
   message_id: string | null;
-  offender_id: string | null;
+  offender_id: string;
   reason: string;
   reporter_id: string;
-  reviewed_at: Timestamp | null;
   session_id: string | null;
   status: Generated<string>;
   user_id: string | null;

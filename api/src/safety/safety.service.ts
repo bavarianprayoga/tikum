@@ -157,7 +157,7 @@ export class SafetyService {
     const report = await this.reports.findForReview(this.db, id);
     if (!report) return { outcome: 'not_found' };
     if (report.status !== 'pending') return { outcome: 'already_reviewed' };
-    const offenderId = report.offender_id!;
+    const offenderId = report.offender_id;
     const target = targetOf(report);
     const reviewed = await this.db.transaction().execute(async (trx) => {
       const ids = await this.reports.lockPending(trx, target);

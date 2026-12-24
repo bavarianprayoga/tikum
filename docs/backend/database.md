@@ -43,7 +43,6 @@ Columns are as in the thesis. Below are the constraints and indexes each table a
 | `created_at` | timestamptz | not null default now() |
 | `deleted_at` | timestamptz | null. Set when the account is deleted, or banned by a report decision. |
 | `suspended_until` | timestamptz | null. Set by a `suspend` report decision; `ProfileGuard` refuses the user's requests while it's in the future. `null` means not suspended, and a past value means the suspension is over: no job clears it ([social.md § Reviewing reports](api/social.md#reviewing-reports)). |
-| `strike_count` | integer | not null default 0, `check (strike_count >= 0)`. Not used since 24 December 2026: strikes are counted in [`moderation_decisions`](#moderation_decisions). The next migration on this table drops it. |
 
 Email and password live in `auth.users`, managed by Supabase Auth (thesis note before Tabel 3.18). The cascade only fires on a hard delete of the Auth user. Account deletion soft-deletes it instead, so the anonymised profile stays referenced by messages and past sessions ([me.md](api/me.md#delete-me)). The anonymised username `deleted-<short id>` contains `-`, which the pattern excludes, so it's only valid with `deleted_at` set and no live user can register it.
 
@@ -125,9 +124,7 @@ Indexes: (`status`, `start_time`) for feeds and search, GiST on `location`, (`ho
 
 ### `participations`
 
-A user's membership of a session. `id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status`: `joined` or `left`. `joined_at` timestamptz, when they last joined, `check ((status = 'joined') <= (joined_at is not null))`. `left_at` timestamptz null, when the participant left with [`POST /sessions/{id}/leave`](api/participation.md#post-sessionsidleave): from the confirmation deadline on, an absence. It's null for one whose account was deleted or suspended, and for leaves before the deadline until 24 Dec 2026. `attended` boolean null, the host's mark. Leaves after the deadline until 24 Dec 2026 have `false` there as well as a `left_at`.
-
-Requests to join were rows of this table until 24 December 2026, with the status `pending`, `rejected` or `expired` and `requested_at`. The API ignores those rows. The next migration on this table first drops the trigger `copy_join_request`, which copies the requests an older API writes here to [`join_requests`](#join_requests) and would delete them there with these rows. Then it deletes the rows, limits `status` to `joined` and `left`, makes `joined_at` required and drops `requested_at`.
+A user's membership of a session. `id` uuid PK. `session_id` FK → `sessions`, `user_id` FK → `profiles`, both not null, **unique (`session_id`, `user_id`)**. `status` check in (`joined`, `left`). `joined_at` timestamptz not null, when they last joined. `left_at` timestamptz null, when the participant left with [`POST /sessions/{id}/leave`](api/participation.md#post-sessionsidleave): from the confirmation deadline on, an absence. It's null for one whose account was deleted or suspended, and for leaves before the deadline until 24 Dec 2026. `attended` boolean null, the host's mark. Leaves after the deadline until 24 Dec 2026 have `false` there as well as a `left_at`.
 
 Publishing a session inserts its host's `joined` row, which stays `joined`. Queries for "who takes part" and "which sessions am I in" read this table only; `sessions.host_id` says which of them is the host.
 
@@ -153,9 +150,9 @@ One row per `session-reminder` job that sent its notifications, inserted in the 
 
 ### `chat_rooms`
 
-`id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, `check ((type = 'group') = (name is not null))` and `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `recipient_id` uuid null, FK → `profiles`: in a direct room, the one `created_by` started it with; `check (recipient_id is null or (type = 'direct' and recipient_id <> created_by))`. `created_at`.
+`id` uuid PK. `type` check in (`session`, `direct`, `group`). `session_id` unique FK → `sessions`, with `check ((type = 'session') = (session_id is not null))`. `name` text, `check ((type = 'group') = (name is not null))` and `check (char_length(name) between 1 and 50)`: every group has a name, no other room has one. `request_status` check in (`pending`, `accepted`, `declined`), `check (type = 'direct' or request_status is null)`. `created_by` uuid not null, FK → `profiles`: the user who started the room (the host for a session chat). `recipient_id` uuid null, FK → `profiles`: in a direct room, the one `created_by` started it with; `check ((type = 'direct') = (recipient_id is not null))` and `check (recipient_id <> created_by)`. `created_at`.
 
-Whether a room is archived (read-only) isn't stored: it's the chat of a `cancelled` or `rescheduled` session. `is_archived` boolean not null default false is the copy the API used until 24 December 2026. Nothing reads or writes it, and the next migration on this table drops it.
+Whether a room is archived (read-only) isn't stored: it's the chat of a `cancelled` or `rescheduled` session.
 
 The pinned message ([chats.md § Pinned message](api/chats.md#pinned-message)): `pinned_message_id` uuid null, FK → `messages(id) on delete set null`. Messages are deleted only with their room, so the `set null` doesn't happen in practice. Index: partial (`pinned_message_id`) where not null, for the foreign key.
 
@@ -171,7 +168,7 @@ Index: (`user_id`) for the chat list. The PK serves the RLS policy's lookup.
 
 ### `messages`
 
-`id` uuid PK, **client-generated** for text messages (no default is relied upon). `chat_room_id`, `sender_id` not null FKs. `content` text, `check (char_length(content) <= 4000)`. `sent_at` not null default clock_timestamp(): the time of the insert, which the API makes under the room's row lock, so within a room `sent_at` follows commit order ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)). `unsent_at` null, `check (unsent_at is null or content is null)`. `is_removed` boolean not null default false, `check (not is_removed or unsent_at is not null)`: Tikum removed the message after a report, where otherwise its sender unsent it ([social.md § Reviewing reports](api/social.md#reviewing-reports)).
+`id` uuid PK, **client-generated** for text messages (no default is relied upon). `chat_room_id`, `sender_id` not null FKs. `content` text, `check (char_length(content) <= 4000)`. `sent_at` not null default clock_timestamp(): the time of the insert, which the API makes under the room's row lock, so within a room `sent_at` follows commit order ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)). `unsent_at` null, `check (unsent_at is null or content is null)`. `is_removed` boolean not null default false, `check (not is_removed or unsent_at is not null)`: Tikum removed the message after a report, where otherwise its sender unsent it ([social.md § Reviewing reports](api/social.md#reviewing-reports)). Either way nothing of it stays: `messages_unsent_empty_check` keeps `edited_at`, `is_forwarded`, `reply_to_id` and `mention_ranges` empty too.
 
 System messages are the centred event lines in a chat ("Bima joined the session", [chats.md § System messages](api/chats.md#system-messages)):
 
@@ -234,11 +231,9 @@ Indexes: (`user_id`, `sent_at` desc), partial (`user_id`) where `not is_read` fo
 
 ### `reports`
 
-`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `offender_id` FK → `profiles`: the user the report holds against, set when it's filed (the reported user, the message's sender or the session's host). `status` check in (`pending`, `reviewed`), default `pending`. `decision_id` uuid null, FK → [`moderation_decisions`](#moderation_decisions): the review that closed it ([social.md § Reviewing reports](api/social.md#reviewing-reports)). `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
+`id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `offender_id` not null FK → `profiles`: the user the report holds against, set when it's filed (the reported user, the message's sender or the session's host). `status` check in (`pending`, `reviewed`), default `pending`. `decision_id` uuid null, FK → [`moderation_decisions`](#moderation_decisions): the review that closed it ([social.md § Reviewing reports](api/social.md#reviewing-reports)), `check ((status = 'reviewed') = (decision_id is not null))`. `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
 
 Indexes: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion), (`offender_id`) for the earlier reports against someone, partial (`decision_id`) where not null, for the foreign key.
-
-`decision` and `reviewed_at` are what the API wrote until 24 December 2026, and the trigger `set_report_offender` fills in `offender_id` for that version of the API. The next migration on this table drops all three, makes `offender_id` not null and ties `status` to `decision_id`.
 
 ### `moderation_decisions`
 
