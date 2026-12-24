@@ -8,6 +8,7 @@ import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/auth/auth_state.dart';
+import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/providers.dart';
 
 import 'test_app.dart';
@@ -154,6 +155,17 @@ void main() {
         pushRoute({'type': 'friend_accepted'}),
         '/notifications?tab=friends',
       );
+    });
+
+    test('the attendance reminder opens Mark attendance for 48 hours', () {
+      final end = tikumNow().subtract(const Duration(hours: 1));
+      String? route(DateTime end) => pushRoute({
+        'type': 'session_reminder',
+        'session_id': 's1',
+        'session_end_time': end.toIso8601String(),
+      });
+      expect(route(end), '/session/s1/attendance');
+      expect(route(end.subtract(const Duration(hours: 48))), '/session/s1');
     });
 
     test('anything else with a session_id opens the session', () {

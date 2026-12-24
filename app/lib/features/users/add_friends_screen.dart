@@ -281,7 +281,7 @@ class _PersonRowState extends ConsumerState<PersonRow> {
       }
       final cancelled = await runWithToast(
         context,
-        () => social.declineOrRemoveFriend(pending.id),
+        () => social.endFriendRequest(pending.id),
         key: ('friendship', widget.entry.id),
         message: 'Friend request cancelled',
       );

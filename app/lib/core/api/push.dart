@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_state.dart' show authProvider;
+import '../clock.dart';
+import '../models/json.dart';
+import '../models/session_summary.dart' show attendanceOpen;
 import '../permission_turn.dart';
 import '../providers.dart' show meProvider;
 import 'tikum_api.dart';
@@ -28,8 +31,10 @@ class PushMessage {
 
 /// Where a tapped push opens (architecture.md § Push notifications, Taps):
 /// `message` -> its chat, `friend_request`/`friend_accepted` -> the
-/// Friends tab of Notifications, anything else with a `session_id` -> that
-/// session. Null when the data names nothing to open.
+/// Friends tab of Notifications, the host's attendance reminder (the only one
+/// with a `session_end_time`) -> Mark attendance while that's open, anything
+/// else with a `session_id` -> that session. Null when the data names nothing
+/// to open.
 String? pushRoute(Map<String, Object?> data) {
   String? value(String key) {
     final v = data[key];
@@ -45,7 +50,12 @@ String? pushRoute(Map<String, Object?> data) {
     return '/notifications?tab=friends';
   }
   final session = value('session_id');
-  return session == null ? null : '/session/$session';
+  if (session == null) return null;
+  final end = parseTimeOrNull(value('session_end_time'));
+  final attendance =
+      end != null &&
+      attendanceOpen(status: 'finished', start: end, end: end, now: tikumNow());
+  return attendance ? '/session/$session/attendance' : '/session/$session';
 }
 
 /// Push notifications (architecture.md § Push notifications): permission,

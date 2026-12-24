@@ -920,8 +920,24 @@ void main() {
             .map((f) => f.user.name),
         contains('Nadia'),
       );
+      // A decline that comes after the request was accepted.
+      await expectLater(
+        actions.endFriendRequest('f-5'),
+        throwsA(
+          isA<TikumApiException>().having(
+            (e) => e.code,
+            'code',
+            'REQUEST_NOT_PENDING',
+          ),
+        ),
+      );
+      expect(
+        (await container.read(friendsListProvider.future))
+            .map((f) => f.user.name),
+        contains('Nadia'),
+      );
       // DELETE /friends/{id} unfriends; there is no undo.
-      await actions.declineOrRemoveFriend('f-5');
+      await actions.unfriend('f-5');
       expect(
         (await container.read(friendsListProvider.future))
             .map((f) => f.user.name),

@@ -368,8 +368,9 @@ class _SocialStore {
   }
 
   /// DELETE /friends/{id}: declines a request to me, cancels mine, or
-  /// unfriends (the row is deleted). `204`.
-  Object? deleteFriendship(String id) {
+  /// unfriends (the row is deleted). `204`, or with `status=pending` `409`
+  /// when we're friends.
+  Object? deleteFriendship(String id, Map<String, String> params) {
     final f =
         _b._friendships
             .where(
@@ -379,6 +380,13 @@ class _SocialStore {
             )
             .firstOrNull ??
         (throw _notFound('/friends/$id'));
+    if (params['status'] == 'pending' && f['status'] != 'pending') {
+      throw const TikumApiException(
+        409,
+        'This request was already answered',
+        code: 'REQUEST_NOT_PENDING',
+      );
+    }
     _removeFriendship(f);
     return null;
   }
@@ -889,7 +897,8 @@ class _SocialStore {
 
   /// POST /reports {message_id | session_id | user_id, reason, details,
   /// hide_session, block_user} (social.md § POST /reports): `{id, status,
-  /// created_at}`. A repeat while the first is pending returns it.
+  /// created_at}`. A repeat while the first is pending returns it, but can
+  /// still hide the session.
   _Row createReport(_Row body) {
     _onlyKeys(body.keys, const {
       'message_id',
@@ -970,10 +979,8 @@ class _SocialStore {
           'status': 'pending',
           'created_at': _nowIso(),
         };
-    if (existing == null) {
-      reports.add(row);
-      if (hide == true) hiddenSessionIds.add(id);
-    }
+    if (existing == null) reports.add(row);
+    if (hide == true) hiddenSessionIds.add(id);
     if (blockUser == true) block({'user_id': id});
     return {
       'id': row['id'],

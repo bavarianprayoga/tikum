@@ -16,9 +16,8 @@ class FriendRemovals extends Notifier<Set<String>> {
     return const {};
   }
 
-  /// Declines the request [id] once Undo is gone. DELETE can't distinguish
-  /// an accepted friendship from a request, so don't offer Accept while it
-  /// waits.
+  /// Declines the request [id] once Undo is gone. Accept isn't offered while
+  /// it waits.
   Future<bool> remove(UndoToasts owner, String id) async {
     if (state.contains(id)) return false;
     final current = ref;
@@ -27,7 +26,7 @@ class FriendRemovals extends Notifier<Set<String>> {
     try {
       final sent = await owner.deferWithUndo(
         'Friend request declined',
-        () => actions.declineOrRemoveFriend(id),
+        () => actions.endFriendRequest(id),
       );
       if (!sent || !current.mounted) return sent;
 
