@@ -261,18 +261,6 @@ export class SessionQuery {
     return query.limit(page.limit + 1).execute();
   }
 
-  /**
-   * The sessions `build` filters, orders and limits, each read as `find`
-   * reads it: the lists of Home and search.
-   */
-  list(
-    db: Executor,
-    viewer: Viewer,
-    build: (query: SessionSelect) => SessionSelect,
-  ) {
-    return build(this.select(db, viewer)).execute();
-  }
-
   /** `true` when `viewerOrigin` isn't `null`: the request has `lat`/`lng` or the caller a home district. */
   async hasOrigin(db: Executor, viewer: Viewer): Promise<boolean> {
     const row = await db
@@ -283,7 +271,12 @@ export class SessionQuery {
     return row.has_origin;
   }
 
-  private select(db: Executor, viewer: Viewer, acrossBlock = false) {
+  /**
+   * The statement `find` reads a session with, for the lists of Home and
+   * search. They pick the ids in a subquery and join it: a computed column
+   * costs several lookups, also for the rows an `offset` drops.
+   */
+  select(db: Executor, viewer: Viewer, acrossBlock = false) {
     const { userId } = viewer;
     const origin = viewerOrigin(viewer);
     const query = db
@@ -465,9 +458,6 @@ export class SessionQuery {
       : query.where((eb) => eb.not(hiddenByBlock(userId)));
   }
 }
-
-/** The `SessionQuery` statement, before its filters, order and limit. */
-export type SessionSelect = ReturnType<SessionQuery['select']>;
 
 export type SessionView = NonNullable<
   Awaited<ReturnType<SessionQuery['find']>>
