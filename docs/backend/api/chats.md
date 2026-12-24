@@ -256,6 +256,7 @@ UC-08 steps 4–6.
 | `reply_to_id` | Optional. The message this one replies to ([Replies](#replies)): a text message of this room that isn't unsent, else `400 VALIDATION_FAILED` on `reply_to_id`. |
 | `is_forwarded` | Optional boolean, default `false`. The "Forwarded" label ([Forwarding](#forwarding)). |
 | `mentions` | Optional. Up to 20 distinct user ids ([Mentions](#mentions)): other members of a group or session chat, else `400 VALIDATION_FAILED` on `mentions`. |
+| `mention_ranges` | Optional. Up to 50 places in `content` that name them, `{ "user_id", "start", "length" }` ([Mentions](#mentions)), else `400 VALIDATION_FAILED` on `mention_ranges`. |
 | `location` | Optional. A shared point, `{ "lat", "lng", "name"?, "address"? }` ([Share a location](#share-a-location)). |
 | `attachments` | ≤ 10 (UC-08 S-1, `too_big` issue on `attachments`). Absent or empty with `location` (`400 VALIDATION_FAILED` on `attachments`). Each `file_path` must be under `{chat_room_id}/{id}/` in `chat-media` and exist (`400 INVALID_FILE_PATH`). |
 | `attachments[].media_type` | `photo` \| `video`. A photo's `file_path` is a `jpg`, `png` or `webp` object, a video's an `mp4` (`400 INVALID_FILE_PATH`). |
@@ -269,7 +270,7 @@ Checked in this order, after the body:
 | Caller is a member | `404 NOT_FOUND` |
 | Room isn't archived, checked under the room's row lock | `409 CHAT_ARCHIVED` (UC-08 alternate flow 4a) |
 | Direct room: the caller didn't block the other member, request not `declined` | `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
-| `id` is new, or belongs to an identical message from the caller in this room, `reply_to_id`, `is_forwarded`, `mentions` and `location` included (then `200` with it) | `409 MESSAGE_ID_CONFLICT` |
+| `id` is new, or belongs to an identical message from the caller in this room, `reply_to_id`, `is_forwarded`, `mentions`, `mention_ranges` and `location` included (then `200` with it) | `409 MESSAGE_ID_CONFLICT` |
 | `reply_to_id`, then `mentions`, for a new message | `400 VALIDATION_FAILED` |
 
 Sends to a room wait on its row lock, so of two concurrent identical sends the second finds the stored row: one row, two 2xx responses. The insert also does nothing on an `id` taken in another room, and the stored row is then compared (`409`). The sender of a pending request can keep sending.
@@ -289,7 +290,7 @@ After commit, Realtime delivers the new row to members with the room open who do
 
 Unsend (Fungsi 8). Sender only, text messages of this room only (`404 NOT_FOUND` otherwise, checked first). Not in archived rooms (`409 CHAT_ARCHIVED`). The room row is locked first.
 
-**Effects:** `unsent_at = now()`, `content = null`, the location cleared ([§ Share a location](#share-a-location)), attachment and reaction rows deleted. Unsending the pinned message clears the pin ([§ Pinned message](#pinned-message)). After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it.
+**Effects:** `unsent_at = now()`, `content = null`, the mentions' places and the location cleared ([§ Share a location](#share-a-location)), attachment and reaction rows deleted. Unsending the pinned message clears the pin ([§ Pinned message](#pinned-message)). After commit the Storage objects are deleted. The update reaches open chats through Realtime. Unsending is final. The app's undo snackbar delays this request instead of reverting it.
 
 **Responses:** `204`, also when already unsent.
 
@@ -341,7 +342,10 @@ Added, not in the thesis, like replies and reactions. The sender can correct a t
 ### `PATCH /chats/{id}/messages/{message_id}`
 
 ```json
-{ "content": "Parking is in front of the hall." }
+{
+  "content": "@Bima parking is in front of the hall.",
+  "mention_ranges": [{ "user_id": "…", "start": 0, "length": 5 }]
+}
 ```
 
 Checked in this order, under the room's row lock:
@@ -353,8 +357,9 @@ Checked in this order, under the room's row lock:
 | As for sending: not archived, and in a direct room the caller didn't block the other member and the request isn't `declined` | `409 CHAT_ARCHIVED`, `403 MESSAGE_NOT_ALLOWED`, `403 MESSAGE_REQUEST_DECLINED` |
 | Within 15 minutes of `sent_at` | `409 EDIT_WINDOW_CLOSED` |
 | `content` as for sending: up to 4000 characters after trimming, required unless the message has attachments or a location, where an empty one removes the caption | `400 VALIDATION_FAILED` |
+| `mention_ranges` as for sending, of members the message already mentions | `400 VALIDATION_FAILED` |
 
-**Effects:** `content` and `edited_at`. The same text as stored changes nothing, and `edited_at` keeps its value. The mentions and the location stay as sent. The `UPDATE` reaches open chats through Realtime ([realtime.md](../realtime.md)). A reply's quote and the room's `last_message` read the message as it is now. No push.
+**Effects:** `content`, `mention_ranges` and `edited_at`. The same text as stored changes nothing, and `edited_at` keeps its value. Who is mentioned and the location stay as sent. Without `mention_ranges` the message has none, since the old places don't fit the new text. The `UPDATE` reaches open chats through Realtime ([realtime.md](../realtime.md)). A reply's quote and the room's `last_message` read the message as it is now. No push.
 
 **Responses:** `200` [Message](objects.md#message). `502 UPSTREAM_UNAVAILABLE` when Storage times out or can't be reached while signing the attachments' URLs after the commit; the edit is stored.
 
@@ -397,6 +402,8 @@ The stored `address` is Google content kept as the user sent it, under the same 
 ## Mentions
 
 In group and session chats a message can mention members. The app puts "@Bima" in the text and Bima's user id in `mentions` ([`POST /chats/{id}/messages`](#post-chatsidmessages)): up to 20 distinct ids, each a member of the room other than the sender, checked under the room's row lock. A direct room takes none. Anything else is `400 VALIDATION_FAILED` on `mentions`. They're stored in `message_mentions` ([database.md](../database.md#message_mentions)), and the [Message](objects.md#message) lists them in `mentions`, so the app can highlight "@Bima" and open Bima's profile on a tap. An edit keeps the mentions as sent.
+
+`mention_ranges` says where the text names them, so a mention still works after the member changes their name or deletes their account; the text keeps the name as it was written. Each range is the "@" and the name after it: `start` and `length` count UTF-16 code units, as JavaScript and Dart strings do, in `content` as stored (trimmed). It names a member in `mentions`, lies inside the text and doesn't overlap another. A member can have several, or none. They're stored next to the text, in `messages.mention_ranges` ([database.md](../database.md#messages)), and the Message lists them by `start`. A message sent or edited without them has none: the app then looks for the members' current names in the text.
 
 A mention lets the push through a muted room, and through a room the member archived ([notifications.md § Chat messages](../notifications.md#chat-messages)). The other push rules still apply: nothing with `messages` push off, to a member who blocked the sender, or to one who has read the room.
 

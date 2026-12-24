@@ -17,6 +17,7 @@ import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { ChatsService } from '../chats.service.js';
+import type { MentionRange } from '../domain/message.js';
 import {
   chatRoomDetailSchema,
   chatRoomSchema,
@@ -53,6 +54,15 @@ import {
   type SendMessageBody,
   type UpdateChatBody,
 } from './chat.schemas.js';
+
+const toMentionRanges = (
+  ranges: SendMessageBody['mention_ranges'],
+): MentionRange[] =>
+  ranges.map(({ user_id, start, length }) => ({
+    userId: user_id,
+    start,
+    length,
+  }));
 
 /** docs/backend/api/chats.md. */
 @Controller('chats')
@@ -196,6 +206,7 @@ export class ChatsController {
       replyToId: body.reply_to_id ?? null,
       isForwarded: body.is_forwarded,
       mentionIds: body.mentions,
+      mentionRanges: toMentionRanges(body.mention_ranges),
       location: body.location
         ? {
             lat: body.location.lat,
@@ -230,6 +241,7 @@ export class ChatsController {
       id,
       messageId,
       body.content,
+      toMentionRanges(body.mention_ranges),
     );
     return presentMessage(message, this.uploads, media);
   }

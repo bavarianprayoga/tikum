@@ -10,6 +10,18 @@ export type Generated<T> =
     ? ColumnType<S, I | undefined, U>
     : ColumnType<T, T | undefined, T>;
 
+export type Json = JsonValue;
+
+export type JsonArray = JsonValue[];
+
+export type JsonObject = {
+  [x: string]: JsonValue | undefined;
+};
+
+export type JsonPrimitive = boolean | number | string | null;
+
+export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface Areas {
@@ -137,6 +149,7 @@ export interface Messages {
   location_lat: number | null;
   location_lng: number | null;
   location_name: string | null;
+  mention_ranges: Generated<Json>;
   reply_to_id: string | null;
   sender_id: string;
   sent_at: Generated<Timestamp>;

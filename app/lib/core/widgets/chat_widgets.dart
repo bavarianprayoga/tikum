@@ -4,6 +4,7 @@ import 'dart:ui'
     as ui
     show BoxHeightStyle, ImageFilter, Picture, PictureRecorder;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/rendering.dart'
     show
@@ -978,7 +979,7 @@ class _QuoteLines extends StatelessWidget {
 }
 
 /// [text] in [style], with each web address in it ([findLinks]) underlined
-/// and passed to [onTap] when tapped, and each of [mentions]' "@Name" in
+/// and passed to [onTap] when tapped, and each of [mentions] in
 /// [mentionColor], semibold, opening that member when tapped. A long press
 /// still reaches the bubble (the message sheet). Without [onTap] and
 /// [mentions] it's plain text.
@@ -1022,9 +1023,6 @@ class _TikumLinkTextState extends State<TikumLinkText> {
   TextStyle get _mentionStyle =>
       TextStyle(color: widget.mentionColor, fontWeight: FontWeight.w600);
 
-  /// A name goes on after "@Bima" in "@Bimasakti": not a mention of Bima.
-  static final _nameChar = RegExp(r'[A-Za-z0-9_]');
-
   final _recognizers = <TapGestureRecognizer>[];
 
   /// Null: no address (or no [TikumLinkText.onTap]) and no mention in the
@@ -1034,9 +1032,10 @@ class _TikumLinkTextState extends State<TikumLinkText> {
   /// Where the tappable parts are in the text.
   List<TextRange> _links = const [];
 
-  /// What decides the parts besides the text: the mentions' names.
-  static String _mentionKey(List<TikumMention> mentions) =>
-      [for (final m in mentions) m.names.join('\u0001')].join('\u0002');
+  /// What decides the parts besides the text: the mentions' places.
+  static List<(int, int)> _places(List<TikumMention> mentions) => [
+    for (final m in mentions) (m.start, m.end),
+  ];
 
   @override
   void initState() {
@@ -1050,7 +1049,7 @@ class _TikumLinkTextState extends State<TikumLinkText> {
     if (oldWidget.text != widget.text ||
         oldWidget.linkColor != widget.linkColor ||
         oldWidget.mentionColor != widget.mentionColor ||
-        _mentionKey(oldWidget.mentions) != _mentionKey(widget.mentions) ||
+        !listEquals(_places(oldWidget.mentions), _places(widget.mentions)) ||
         (oldWidget.onTap == null) != (widget.onTap == null)) {
       _disposeRecognizers();
       _split();
@@ -1077,27 +1076,10 @@ class _TikumLinkTextState extends State<TikumLinkText> {
       for (final link in links)
         (start: link.start, end: link.end, uri: link.uri, mention: -1),
     ];
-    bool free(int start, int end) =>
-        parts.every((p) => end <= p.start || start >= p.end);
-    // Addresses first; then the mentions' names, the longest first across
-    // all mentions, where the text isn't taken yet: "@Muhammad Rizki" goes
-    // to Rizki even when another mentioned Muhammad comes first.
-    final names = [
-      for (var i = 0; i < widget.mentions.length; i++)
-        for (final n in widget.mentions[i].names)
-          if (n.trim().isNotEmpty) (name: n.trim(), mention: i),
-    ]..sort((a, b) => b.name.length.compareTo(a.name.length));
-    for (final (:name, :mention) in names) {
-      final needle = '@$name';
-      var from = 0;
-      while (from < text.length) {
-        final at = text.indexOf(needle, from);
-        if (at < 0) break;
-        final end = at + needle.length;
-        from = end;
-        if (end < text.length && _nameChar.hasMatch(text[end])) continue;
-        if (!free(at, end)) continue;
-        parts.add((start: at, end: end, uri: null, mention: mention));
+    // An address wins over a mention inside it.
+    for (final (i, m) in widget.mentions.indexed) {
+      if (links.every((l) => m.end <= l.start || m.start >= l.end)) {
+        parts.add((start: m.start, end: m.end, uri: null, mention: i));
       }
     }
     if (parts.isEmpty) {
@@ -1118,9 +1100,8 @@ class _TikumLinkTextState extends State<TikumLinkText> {
         ..onTap = uri != null
             ? () => widget.onTap?.call(uri)
             : () {
-                // The latest widget's callback: the names are the same.
-                final mentions = widget.mentions;
-                if (mention < mentions.length) mentions[mention].onTap?.call();
+                // The latest widget's callback: the places are the same.
+                widget.mentions[mention].onTap?.call();
               };
       _recognizers.add(recognizer);
       spans.add(

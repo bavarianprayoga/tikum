@@ -10,10 +10,15 @@ import {
   cursorTimeSchema,
   limitSchema,
 } from '../../common/pagination.js';
-import { MAX_MENTIONS, REACTION_EMOJIS } from '../domain/message.js';
+import {
+  MAX_MENTION_RANGES,
+  MAX_MENTIONS,
+  REACTION_EMOJIS,
+} from '../domain/message.js';
 import {
   chatRoomSchema,
   mediaItemSchema,
+  mentionRangeSchema,
   messageSchema,
 } from './chat.presenter.js';
 
@@ -157,6 +162,12 @@ export const listMediaQuerySchema = z.strictObject({
     .default(30),
 });
 
+/** Where `content` names the mentioned members, checked against both (`mentionRanges` in message.ts). */
+const mentionRangesSchema = z
+  .array(mentionRangeSchema.extend({ user_id: uuidSchema }))
+  .max(MAX_MENTION_RANGES)
+  .default([]);
+
 /**
  * `POST /chats/{id}/messages`. The content length, the number of
  * attachments, the photo/video rules and the location's ranges and lengths
@@ -177,6 +188,7 @@ export const sendMessageSchema = z.strictObject({
     .max(MAX_MENTIONS)
     .refine(distinct, { message: 'mentions must be distinct' })
     .default([]),
+  mention_ranges: mentionRangesSchema,
   attachments: z
     .array(
       z.strictObject({
@@ -206,6 +218,7 @@ export const sendMessageSchema = z.strictObject({
 /** `PATCH /chats/{id}/messages/{message_id}`. The content rules are the domain's (`Message.edit`). */
 export const editMessageSchema = z.strictObject({
   content: z.string(),
+  mention_ranges: mentionRangesSchema,
 });
 
 /** `PUT /chats/{id}/pinned-message`. */

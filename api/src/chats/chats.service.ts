@@ -44,6 +44,7 @@ import {
 import {
   Message,
   MessageNotFound,
+  type MentionRange,
   type MessageAttachmentState,
   type MessageLocation,
   type ReactionEmoji,
@@ -330,6 +331,7 @@ export class ChatsService implements OnApplicationBootstrap {
       replyToId: string | null;
       isForwarded: boolean;
       mentionIds: string[];
+      mentionRanges: MentionRange[];
       location: MessageLocation | null;
       attachments: MessageAttachmentState[];
     },
@@ -342,6 +344,7 @@ export class ChatsService implements OnApplicationBootstrap {
       replyToId: fields.replyToId,
       isForwarded: fields.isForwarded,
       mentionIds: fields.mentionIds,
+      mentionRanges: fields.mentionRanges,
       location: fields.location,
       attachments: fields.attachments,
     });
@@ -409,6 +412,7 @@ export class ChatsService implements OnApplicationBootstrap {
     roomId: string,
     messageId: string,
     content: string,
+    mentionRanges: MentionRange[],
   ): Promise<{ message: MessageView; media: SignedUrls }> {
     const edited = await this.db.transaction().execute(async (trx) => {
       const { room } = await this.lock(trx, roomId, callerId);
@@ -420,7 +424,7 @@ export class ChatsService implements OnApplicationBootstrap {
           room.type === 'direct' &&
           (await this.rooms.directBlock(trx, roomId, callerId)).blocking,
       });
-      if (message.edit(content, new Date()))
+      if (message.edit(content, mentionRanges, new Date()))
         await this.messages.edit(trx, message);
       return this.query.message(trx, callerId, messageId);
     });

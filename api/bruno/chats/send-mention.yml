@@ -12,7 +12,8 @@ http:
       {
         "id": "{{mentionMessageId}}",
         "content": "@Kevin can you bring the net?",
-        "mentions": ["{{chatGuestId}}"]
+        "mentions": ["{{chatGuestId}}"],
+        "mention_ranges": [{ "user_id": "{{chatGuestId}}", "start": 0, "length": 6 }]
       }
   auth: inherit
 
@@ -32,6 +33,9 @@ runtime:
     - expression: res.body.mentions[0].id
       operator: eq
       value: "{{chatGuestId}}"
+    - expression: res.body.mention_ranges[0].user_id
+      operator: eq
+      value: "{{chatGuestId}}"
 
 settings:
   encodeUrl: true
@@ -41,11 +45,11 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Mentions the guest in the group: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#mentions) with `mentions`, response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Create group chat** first. The text keeps what the user typed ("@Kevin"); `mentions` lists the user ids, and the guest gets the push even with the room muted.
+  Mentions the guest in the group: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#mentions) with `mentions`, response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Create group chat** first. The text keeps what the user typed ("@Kevin"); `mentions` lists the user ids, `mention_ranges` where the text names them, and the guest gets the push even with the room muted.
 
   | Status | `code` | When |
   | --- | --- | --- |
   | 201 | | The new message, `mentions` as profile summaries |
-  | 400 | `VALIDATION_FAILED` | `mentions` over 20, repeated, in a direct room, the caller, or someone who isn't a member |
+  | 400 | `VALIDATION_FAILED` | `mentions` over 20, repeated, in a direct room, the caller, or someone who isn't a member; `mention_ranges` over 50, outside the text, overlapping, not on an "@", or of someone not in `mentions` |
 
   Other statuses as in **Send message**.

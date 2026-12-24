@@ -36,6 +36,9 @@ export const MAX_LOCATION_ADDRESS_LENGTH = 200;
 /** Members one message can mention (chats.md § Mentions). */
 export const MAX_MENTIONS = 20;
 
+/** Places in one message's text that stand for a mentioned member. */
+export const MAX_MENTION_RANGES = 50;
+
 /** The reactions a member can pick (chats.md § Reactions), as `message_reactions.emoji` checks them. */
 export const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const;
 export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
@@ -57,6 +60,16 @@ export interface MessageLocation {
   address: string | null;
 }
 
+/**
+ * One "@Name" in a message's `content` (chats.md § Mentions): `start` and
+ * `length` in UTF-16 code units, as in JavaScript and Dart strings.
+ */
+export interface MentionRange {
+  userId: string;
+  start: number;
+  length: number;
+}
+
 export interface MessageState {
   id: string;
   chatRoomId: string;
@@ -68,6 +81,8 @@ export interface MessageState {
   isForwarded: boolean;
   /** The members the message mentions (chats.md § Mentions). */
   mentionIds: string[];
+  /** Where `content` names them, in order; empty when the sender's app didn't say. */
+  mentionRanges: MentionRange[];
   location: MessageLocation | null;
   /** `null` until the message is stored. */
   sentAt: Date | null;
@@ -184,7 +199,7 @@ export class Message {
    * /chats/{id}/messages): `content` up to 4000 characters after trimming,
    * required unless there are attachments or a location (then an empty one
    * is `null`), and at most 10 attachments. A location takes no
-   * attachments.
+   * attachments. `mentionRanges` are places in the trimmed text.
    */
   static text(fields: {
     id: string;
@@ -194,6 +209,7 @@ export class Message {
     replyToId?: string | null;
     isForwarded?: boolean;
     mentionIds?: string[];
+    mentionRanges?: MentionRange[];
     location?: MessageLocation | null;
     attachments: MessageAttachmentState[];
   }): Message {
@@ -218,6 +234,7 @@ export class Message {
           message: `attachments must be at most ${MAX_ATTACHMENTS}`,
         },
       ]);
+    const mentionIds = fields.mentionIds ?? [];
     return new Message({
       id: fields.id,
       chatRoomId: fields.chatRoomId,
@@ -226,7 +243,12 @@ export class Message {
       content,
       replyToId: fields.replyToId ?? null,
       isForwarded: fields.isForwarded ?? false,
-      mentionIds: fields.mentionIds ?? [],
+      mentionIds,
+      mentionRanges: mentionRanges(
+        fields.mentionRanges ?? [],
+        content,
+        mentionIds,
+      ),
       location,
       sentAt: null,
       editedAt: null,
@@ -325,8 +347,8 @@ export class Message {
    * A send with an `id` that's already stored as this message
    * (conventions.md § Idempotency and retries): a retry when it's the same
    * sender's identical text, reply, location and attachments, in the same
-   * order, in the same room, with the same label and mentions, else `409
-   * MESSAGE_ID_CONFLICT`.
+   * order, in the same room, with the same label, mentions and their
+   * places, else `409 MESSAGE_ID_CONFLICT`.
    */
   checkRetry(sent: Message): void {
     const a = this.state;
@@ -340,6 +362,13 @@ export class Message {
       a.isForwarded !== b.isForwarded ||
       a.mentionIds.length !== b.mentionIds.length ||
       !b.mentionIds.every((id) => a.mentionIds.includes(id)) ||
+      a.mentionRanges.length !== b.mentionRanges.length ||
+      !a.mentionRanges.every((x, i) => {
+        const y = b.mentionRanges[i];
+        return (
+          x.userId === y.userId && x.start === y.start && x.length === y.length
+        );
+      }) ||
       a.location?.lat !== b.location?.lat ||
       a.location?.lng !== b.location?.lng ||
       a.location?.name !== b.location?.name ||
@@ -366,27 +395,31 @@ export class Message {
   /**
    * Replaces the text within 15 minutes of sending (`409
    * EDIT_WINDOW_CLOSED`), under the content rules of sending: a message
-   * with attachments or a location can lose its caption. The location
-   * stays as sent. The same text changes nothing.
+   * with attachments or a location can lose its caption. The location and
+   * who is mentioned stay as sent; `ranges` are their places in the new
+   * text, none when the sender's app didn't say. The same text changes
+   * nothing.
    * Returns whether the message changed.
    */
-  edit(content: string, at: Date): boolean {
+  edit(content: string, ranges: MentionRange[], at: Date): boolean {
     if (at.getTime() - this.state.sentAt!.getTime() > EDIT_WINDOW_MS)
       throw new EditWindowClosed();
     const next = textContent(
       content,
       this.state.attachments.length > 0 || this.state.location !== null,
     );
+    const places = mentionRanges(ranges, next, this.state.mentionIds);
     if (next === this.state.content) return false;
     this.state.content = next;
+    this.state.mentionRanges = places;
     this.state.editedAt = at;
     return true;
   }
 
   /**
    * Unsend (Fungsi 8): the sender's own text messages only, `404` for
-   * anything else. Final: `content`, the location and the attachments go,
-   * and repeating it changes nothing.
+   * anything else. Final: `content` with the mentions' places, the location
+   * and the attachments go, and repeating it changes nothing.
    * Returns whether the message changed.
    */
   unsend(by: string, at: Date): boolean {
@@ -395,6 +428,7 @@ export class Message {
     if (this.state.unsentAt !== null) return false;
     this.state.unsentAt = at;
     this.state.content = null;
+    this.state.mentionRanges = [];
     this.state.location = null;
     this.state.attachments = [];
     return true;
@@ -409,6 +443,7 @@ export class Message {
     if (this.state.unsentAt !== null) return false;
     this.state.unsentAt = at;
     this.state.content = null;
+    this.state.mentionRanges = [];
     this.state.location = null;
     this.state.attachments = [];
     return true;
@@ -434,6 +469,40 @@ function textContent(raw: string | null, optional: boolean): string | null {
       },
     ]);
   return content || null;
+}
+
+/**
+ * The mentions' places in `content` (chats.md § Mentions), by `start`: each
+ * an "@" and at least one more character, of someone in `mentionIds`, inside
+ * the text and apart from the others.
+ */
+function mentionRanges(
+  raw: readonly MentionRange[],
+  content: string | null,
+  mentionIds: readonly string[],
+): MentionRange[] {
+  const text = content ?? '';
+  const ranges = [...raw].sort((a, b) => a.start - b.start);
+  let end = 0;
+  for (const range of ranges) {
+    if (
+      !mentionIds.includes(range.userId) ||
+      range.start < end ||
+      range.length < 2 ||
+      range.start + range.length > text.length ||
+      text[range.start] !== '@'
+    )
+      throw new ValidationFailed([
+        {
+          path: ['mention_ranges'],
+          code: 'custom',
+          message:
+            'mention_ranges must be separate "@Name"s in content, each of a mentioned member',
+        },
+      ]);
+    end = range.start + range.length;
+  }
+  return ranges;
 }
 
 /**

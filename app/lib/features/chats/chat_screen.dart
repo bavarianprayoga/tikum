@@ -13,6 +13,7 @@ import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
 import '../../core/haptics.dart';
 import '../../core/links.dart';
+import '../../core/mentions.dart';
 import '../../core/models/models.dart'
     show
         ChatLocation,
@@ -377,7 +378,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool _saving = false;
 
   /// Mentions picked in the composer: user id to the name written after
-  /// "@". The ids are sent in `mentions` (chats.md § Mentions).
+  /// "@" (chats.md § Mentions).
   final Map<String, String> _mentioned = {};
 
   /// Members offered for the "@…" word at the cursor; empty when none.
@@ -924,8 +925,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final room = ref.read(chatProvider(widget.chatId)).value;
     final mentions = room == null || room.isDirect
-        ? const <String>[]
-        : _mentionIds(text);
+        ? const <MentionRange>[]
+        : findMentions(text, {
+            for (final MapEntry(:key, :value) in _mentioned.entries)
+              key: [value],
+          });
     // Like WhatsApp, sending jumps straight to the newest message, so the
     // new bubble is built in this frame even when the chat was scrolled up
     // (it opens at the unread divider).
@@ -1002,8 +1006,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (nav.canPop()) nav.pop();
   }
 
-  /// PATCH /chats/{id}/messages/{message_id} with the field's text. The
-  /// same text as sent only leaves edit mode; on an error the text stays
+  /// PATCH /chats/{id}/messages/{message_id} with the field's text and where
+  /// its mentions are now. The same text as sent only leaves edit mode; on an error the text stays
   /// in the field.
   Future<void> _saveEdit() async {
     final m = _editing;
@@ -1017,7 +1021,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _stopTyping();
     setState(() => _saving = true);
     try {
-      await _actions.edit(widget.chatId, m.id, text);
+      await _actions.edit(
+        widget.chatId,
+        m.id,
+        text,
+        findMentions(text, _writtenNames(m)),
+      );
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -1036,28 +1045,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   // ------------------------------------------------------------ mentions
 
-  /// A name goes on after "@Bima" in "@Bimasakti".
-  static final _nameChar = RegExp(r'[A-Za-z0-9_]');
-
-  /// The ids of [_mentioned] whose "@Name" is still in [text], at most 20
-  /// (chats.md § Mentions).
-  List<String> _mentionIds(String text) {
-    bool written(String name) {
-      final needle = '@$name';
-      var from = 0;
-      while (true) {
-        final at = text.indexOf(needle, from);
-        if (at < 0) return false;
-        final end = at + needle.length;
-        if (end >= text.length || !_nameChar.hasMatch(text[end])) return true;
-        from = end;
-      }
+  /// What stands after "@" in [m] for each member it mentions: the name it
+  /// was written with, or their names now when the text doesn't have them.
+  static Map<String, Iterable<String>> _writtenNames(ChatMessage m) {
+    final written = <String, Set<String>>{};
+    for (final r in m.mentionRanges) {
+      (written[r.userId] ??= {}).add(m.text.substring(r.start + 1, r.end));
     }
-
     return {
-      for (final MapEntry(:key, :value) in _mentioned.entries)
-        if (written(value)) key,
-    }.take(20).toList();
+      for (final p in m.mentions) p.id: written[p.id] ?? {p.firstName, p.name},
+    };
   }
 
   /// The "@…" word the cursor is in, in a group or session chat: its range
@@ -2747,10 +2744,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       forwarded: m.isForwarded && !m.isUnsent,
       mentions: [
         if (!m.isUnsent)
-          for (final p in m.mentions)
+          for (final r in m.mentionRanges)
             TikumMention(
-              names: [p.firstName, p.name],
-              onTap: live ? () => context.push('/user/${p.id}') : null,
+              start: r.start,
+              end: r.end,
+              onTap: live ? () => context.push('/user/${r.userId}') : null,
             ),
       ],
       time: timeLabel(m.sentAt),

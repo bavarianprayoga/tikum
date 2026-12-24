@@ -1,3 +1,4 @@
+import '../mentions.dart';
 import 'json.dart';
 import 'message_attachment.dart';
 import 'profile_summary.dart';
@@ -160,6 +161,7 @@ class ChatMessage {
     this.editedAt,
     this.isForwarded = false,
     this.mentions = const [],
+    this.mentionRanges = const [],
     this.location,
   });
 
@@ -167,11 +169,25 @@ class ChatMessage {
   factory ChatMessage.fromJson(Json json, {String? meId}) {
     final sender = ProfileSummary.fromJson(asJson(json['sender']));
     final kind = json['kind'] as String? ?? 'text';
+    final content = json['content'] as String?;
+    final mentions = asJsonList(json['mentions'])
+        .map(ProfileSummary.fromJson)
+        .toList();
+    var mentionRanges = asJsonList(json['mention_ranges'])
+        .map(MentionRange.fromJson)
+        .toList();
+    // Written or edited with an app that didn't send them: found by the
+    // members' names now.
+    if (mentionRanges.isEmpty && mentions.isNotEmpty) {
+      mentionRanges = findMentions(content ?? '', {
+        for (final p in mentions) p.id: [p.firstName, p.name],
+      });
+    }
     return ChatMessage(
       id: json['id'] as String,
       chatRoomId: json['chat_room_id'] as String,
       sender: sender,
-      content: json['content'] as String?,
+      content: content,
       sentAt: parseTime(json['sent_at']),
       unsentAt: parseTimeOrNull(json['unsent_at']),
       attachments: asJsonList(json['attachments'])
@@ -191,9 +207,8 @@ class ChatMessage {
       isMine: kind == 'text' && meId != null && sender.id == meId,
       editedAt: parseTimeOrNull(json['edited_at']),
       isForwarded: json['is_forwarded'] as bool? ?? false,
-      mentions: asJsonList(json['mentions'])
-          .map(ProfileSummary.fromJson)
-          .toList(),
+      mentions: mentions,
+      mentionRanges: mentionRanges,
       location: ChatLocation.fromJsonOrNull(json['location']),
     );
   }
@@ -249,6 +264,9 @@ class ChatMessage {
 
   /// The members the message mentions ("@Bima"), sorted by name.
   final List<ProfileSummary> mentions;
+
+  /// Where [content] names them, in order.
+  final List<MentionRange> mentionRanges;
 
   /// A shared point (chats.md § Share a location); [content] is then its
   /// optional caption. Null once unsent.
@@ -328,6 +346,7 @@ class ChatMessage {
     editedAt: editedAt,
     isForwarded: isForwarded,
     mentions: mentions,
+    mentionRanges: mentionRanges,
     location: location,
   );
 
@@ -346,6 +365,7 @@ class ChatMessage {
     'edited_at': timeToJson(editedAt),
     'is_forwarded': isForwarded,
     'mentions': mentions.map((p) => p.toJson()).toList(),
+    'mention_ranges': mentionRanges.map((r) => r.toJson()).toList(),
     'location': location?.toJson(),
     'attachments': attachments.map((a) => a.toJson()).toList(),
   };
