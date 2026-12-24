@@ -112,6 +112,13 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
   is_host: z.boolean(),
 });
 
+/** One "@Name" in a message's `content` (chats.md § Mentions). */
+export const mentionRangeSchema = z.strictObject({
+  user_id: z.uuid(),
+  start: z.int().min(0),
+  length: z.int().min(2),
+});
+
 /** [Message](docs/backend/api/objects.md#message). */
 export const messageSchema = z
   .strictObject({
@@ -125,6 +132,7 @@ export const messageSchema = z
     location: locationSchema.nullable(),
     is_forwarded: z.boolean(),
     mentions: z.array(profileSummarySchema),
+    mention_ranges: z.array(mentionRangeSchema),
     reply_to: z
       .strictObject({
         id: z.uuid(),
@@ -291,6 +299,7 @@ export function presentMessage(
     location: message.location,
     is_forwarded: message.is_forwarded,
     mentions: message.mentions.map((u) => presentProfileSummary(u, uploads)),
+    mention_ranges: message.mention_ranges,
     reply_to: message.reply_to && {
       id: message.reply_to.id,
       sender: presentProfileSummary(message.reply_to.sender, uploads),

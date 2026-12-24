@@ -183,6 +183,8 @@ A shared location ([chats.md § Share a location](api/chats.md#share-a-location)
 
 `edited_at` timestamptz null, the last edit ([chats.md § Edits](api/chats.md#edits)), and `is_forwarded` boolean not null default false, the "Forwarded" label ([§ Forwarding](api/chats.md#forwarding)), with `check (kind = 'text' or (edited_at is null and not is_forwarded))`.
 
+`mention_ranges` jsonb not null default `'[]'`, `check (jsonb_typeof(mention_ranges) = 'array')`: where `content` names the members in `message_mentions`, an array of `{ "user_id", "start", "length" }` by `start` ([chats.md § Mentions](api/chats.md#mentions)). It sits next to `content` because an edit replaces both. The API checks each range against the text and the mentions.
+
 Indexes: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups; partial (`reply_to_id`) where not null, for the foreign key.
 
 ### `message_reactions`

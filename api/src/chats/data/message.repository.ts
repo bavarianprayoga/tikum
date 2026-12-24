@@ -6,10 +6,28 @@ import type { PushedChatMessage } from '../../notifications/domain/push.js';
 import {
   Message,
   MessageAttachment,
+  type MentionRange,
   type MessageKind,
   type ReactionEmoji,
 } from '../domain/message.js';
 import { type MediaType } from '../../uploads/domain/upload.js';
+
+/** An element of `messages.mention_ranges`, as the API sends it. */
+export interface MentionRangeRow {
+  user_id: string;
+  start: number;
+  length: number;
+}
+
+/** pg sends an array as a Postgres array, so `jsonb` takes the JSON text. */
+const toMentionRangeRows = (ranges: MentionRange[]): string =>
+  JSON.stringify(
+    ranges.map(({ userId, start, length }) => ({
+      user_id: userId,
+      start,
+      length,
+    })),
+  );
 
 function toMessage(row: {
   id: string;
@@ -20,6 +38,7 @@ function toMessage(row: {
   reply_to_id: string | null;
   is_forwarded: boolean;
   mention_ids: string[];
+  mention_ranges: MentionRangeRow[];
   location_lat: number | null;
   location_lng: number | null;
   location_name: string | null;
@@ -45,6 +64,11 @@ function toMessage(row: {
     replyToId: row.reply_to_id,
     isForwarded: row.is_forwarded,
     mentionIds: row.mention_ids,
+    mentionRanges: row.mention_ranges.map((r) => ({
+      userId: r.user_id,
+      start: r.start,
+      length: r.length,
+    })),
     location:
       row.location_lat === null
         ? null
@@ -111,6 +135,7 @@ export class MessageRepository {
       replyToId,
       isForwarded,
       mentionIds,
+      mentionRanges,
       location,
       attachments,
     } = message.toState();
@@ -124,6 +149,7 @@ export class MessageRepository {
         content,
         reply_to_id: replyToId,
         is_forwarded: isForwarded,
+        mention_ranges: toMentionRangeRows(mentionRanges),
         location_lat: location?.lat,
         location_lng: location?.lng,
         location_name: location?.name,
@@ -162,12 +188,16 @@ export class MessageRepository {
     return row.sent_at;
   }
 
-  /** Editing: the new text and `edited_at`. */
+  /** Editing: the new text, the mentions' places in it and `edited_at`. */
   async edit(db: Executor, message: Message): Promise<void> {
-    const { id, content, editedAt } = message.toState();
+    const { id, content, mentionRanges, editedAt } = message.toState();
     await db
       .updateTable('messages')
-      .set({ content, edited_at: editedAt })
+      .set({
+        content,
+        mention_ranges: toMentionRangeRows(mentionRanges),
+        edited_at: editedAt,
+      })
       .where('id', '=', id)
       .execute();
   }
@@ -320,11 +350,13 @@ export class MessageRepository {
 
   /** Unsending: the message keeps its row without `content` and its location, and its attachments and reactions go. */
   async unsend(db: Executor, message: Message): Promise<void> {
-    const { id, content, location, unsentAt } = message.toState();
+    const { id, content, mentionRanges, location, unsentAt } =
+      message.toState();
     await db
       .updateTable('messages')
       .set({
         content,
+        mention_ranges: toMentionRangeRows(mentionRanges),
         location_lat: location?.lat ?? null,
         location_lng: location?.lng ?? null,
         location_name: location?.name ?? null,
@@ -400,6 +432,7 @@ export class MessageRepository {
       'content',
       'reply_to_id',
       'is_forwarded',
+      sql<MentionRangeRow[]>`mention_ranges`.as('mention_ranges'),
       'location_lat',
       'location_lng',
       'location_name',

@@ -1448,6 +1448,7 @@ describe('Chats (e2e)', () => {
         location: null,
         is_forwarded: false,
         mentions: [],
+        mention_ranges: [],
         reply_to: null,
         reactions: [],
         sent_at: sent[4].sent_at,
@@ -2900,6 +2901,75 @@ describe('Chats (e2e)', () => {
       await as(sari).post(`/v1/sessions/${session.id}/join`).expect(200);
       await mention([sari.id], chat, randomUUID()).expect(201);
       await mention([raka.id], chat, randomUUID()).expect(400);
+    });
+
+    it('keeps where a mention stands after a rename, until an edit or unsend replaces the text', async () => {
+      const caller = await onboarded('Bima');
+      const sari = await onboarded('Sari');
+      await befriend(caller, sari);
+      const crew = await group(caller, [sari]);
+      const id = randomUUID();
+      const range = (start: number, user = sari) => ({
+        user_id: user.id,
+        start,
+        length: 5,
+      });
+      const post = (mention_ranges: object[]) =>
+        as(caller).post(`/v1/chats/${crew.id}/messages`, {
+          id,
+          content: '@Sari bring water',
+          mentions: [sari.id],
+          mention_ranges,
+        });
+
+      const { body: refused } = await post([range(0, caller)])
+        .expect(400)
+        .expect(code('VALIDATION_FAILED'));
+      expect(refused.issues).toEqual([
+        expect.objectContaining({ path: ['mention_ranges'] }),
+      ]);
+      const { body: sent } = await post([range(0)]).expect(201);
+      expect(sent.mention_ranges).toEqual([range(0)]);
+      await post([range(0)]).expect(200);
+
+      await as(sari).patch('/v1/me', { name: 'Dewi' }).expect(200);
+      expect(await messageOf(caller, crew.id, id)).toMatchObject({
+        mentions: [{ id: sari.id, name: 'Dewi' }],
+        mention_ranges: [range(0)],
+      });
+
+      const { body: edited } = await as(caller)
+        .patch(`/v1/chats/${crew.id}/messages/${id}`, {
+          content: 'Please @Sari bring water',
+          mention_ranges: [range(7)],
+        })
+        .expect(200);
+      expect(edited.mention_ranges).toEqual([range(7)]);
+      // An app that doesn't send them: the old places don't fit the new text.
+      const { body: unplaced } = await edit(
+        caller,
+        crew.id,
+        id,
+        'Water, @Sari',
+      ).expect(200);
+      expect(unplaced).toMatchObject({
+        mentions: [{ id: sari.id }],
+        mention_ranges: [],
+      });
+
+      await as(caller)
+        .patch(`/v1/chats/${crew.id}/messages/${id}`, {
+          content: '@Sari water',
+          mention_ranges: [range(0)],
+        })
+        .expect(200);
+      await as(caller)
+        .delete(`/v1/chats/${crew.id}/messages/${id}`)
+        .expect(204);
+      expect(await messageOf(sari, crew.id, id)).toMatchObject({
+        content: null,
+        mention_ranges: [],
+      });
     });
 
     it('pins one text message per room, with a line in groups, until unpinned or unsent', async () => {

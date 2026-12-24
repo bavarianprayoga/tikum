@@ -5,6 +5,7 @@ import {
   MessageAttachment,
   MessageIdConflict,
   MessageNotFound,
+  type MentionRange,
   type MessageAttachmentState,
   type MessageLocation,
   type MessageState,
@@ -50,6 +51,7 @@ const text = (
     replyToId: string;
     isForwarded: boolean;
     mentionIds: string[];
+    mentionRanges: MentionRange[];
     location: MessageLocation;
     attachments: MessageAttachmentState[];
   }> = {},
@@ -77,6 +79,7 @@ const stored = (
     replyToId: null,
     isForwarded: false,
     mentionIds: [],
+    mentionRanges: [],
     location: null,
     sentAt: SENT_AT,
     editedAt: null,
@@ -253,6 +256,13 @@ describe('Message.checkRetry', () => {
         stored({ mentionIds: [OTHER, THIRD] }),
         text('Parking is behind the hall.', { mentionIds: [OTHER] }),
       ],
+      [
+        stored({ content: '@Sari hi', mentionIds: [OTHER] }),
+        text('@Sari hi', {
+          mentionIds: [OTHER],
+          mentionRanges: [{ userId: OTHER, start: 0, length: 5 }],
+        }),
+      ],
     ] as const)
       expect(() => message.checkRetry(sent)).toThrow(MessageIdConflict);
   });
@@ -294,31 +304,66 @@ describe('replies, reactions and Delete for me', () => {
   });
 });
 
+describe('mention ranges', () => {
+  const at = (start: number, length: number, userId = OTHER): MentionRange => ({
+    userId,
+    start,
+    length,
+  });
+  const ranges = (mentionRanges: MentionRange[]) =>
+    text('  Hi 👋 @Sari Dewi, @Raka and @Sari ', {
+      mentionIds: [OTHER, THIRD],
+      mentionRanges,
+    }).toState().mentionRanges;
+
+  it('are places in the trimmed text, in UTF-16 units, kept in order', () => {
+    expect(ranges([at(18, 5, THIRD), at(28, 5), at(6, 10)])).toEqual([
+      at(6, 10),
+      at(18, 5, THIRD),
+      at(28, 5),
+    ]);
+  });
+
+  it('start with "@", stay inside the text, apart, and name a mentioned member', () => {
+    for (const bad of [
+      [at(5, 5)],
+      [at(6, 1)],
+      [at(28, 6)],
+      [at(6, 13), at(18, 5, THIRD)],
+      [at(6, 5), at(6, 10)],
+      [at(6, 10, SENDER)],
+    ])
+      expect(issuePaths(() => ranges(bad))).toEqual([['mention_ranges']]);
+  });
+});
+
 describe('Message.edit', () => {
   const minutes = (n: number) => new Date(SENT_AT.getTime() + n * 60_000);
 
   it("edits the sender's text up to 15 minutes after sending", () => {
     const message = stored();
-    expect(message.edit('  Parking is in front.  ', minutes(15))).toBe(true);
+    expect(message.edit('  Parking is in front.  ', [], minutes(15))).toBe(
+      true,
+    );
     expect(message.toState()).toMatchObject({
       content: 'Parking is in front.',
       editedAt: minutes(15),
     });
-    expect(() => stored().edit('Parking is in front.', minutes(15.01))).toThrow(
-      EditWindowClosed,
-    );
+    expect(() =>
+      stored().edit('Parking is in front.', [], minutes(15.01)),
+    ).toThrow(EditWindowClosed);
   });
 
   it('takes 1–4000 characters, or removes the caption of a message with attachments or a location', () => {
     for (const content of ['', '  ', 'x'.repeat(4001)])
-      expect(issuePaths(() => stored().edit(content, minutes(1)))).toEqual([
+      expect(issuePaths(() => stored().edit(content, [], minutes(1)))).toEqual([
         ['content'],
       ]);
     const media = stored({ attachments: [PHOTO] });
-    expect(media.edit('  ', minutes(1))).toBe(true);
+    expect(media.edit('  ', [], minutes(1))).toBe(true);
     expect(media.toState().content).toBeNull();
     const place = stored({ location: PLACE });
-    expect(place.edit('', minutes(1))).toBe(true);
+    expect(place.edit('', [], minutes(1))).toBe(true);
     expect(place.toState()).toMatchObject({ content: null, location: PLACE });
   });
 });

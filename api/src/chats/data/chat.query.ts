@@ -11,6 +11,7 @@ import {
   type ChatsFilter,
 } from '../../read-models/chat-list.js';
 import { sessionSummary } from '../../read-models/session-summary.js';
+import type { MentionRangeRow } from './message.repository.js';
 
 /**
  * The filter, the last item's pin key, its sort key and its room id (keyset
@@ -452,6 +453,7 @@ export class ChatQuery {
       'msg.content',
       locationOf('msg').as('location'),
       'msg.is_forwarded',
+      sql<MentionRangeRow[]>`msg.mention_ranges`.as('mention_ranges'),
       'msg.sent_at',
       'msg.edited_at',
       'msg.unsent_at',
