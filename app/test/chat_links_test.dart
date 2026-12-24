@@ -31,6 +31,11 @@ Future<void> _pumpChat(WidgetTester tester) async {
         builder: (context, state) =>
             Scaffold(body: Text('Session page ${state.pathParameters['id']}')),
       ),
+      GoRoute(
+        path: '/user/:id',
+        builder: (context, state) =>
+            Scaffold(body: Text('Profile page ${state.pathParameters['id']}')),
+      ),
     ],
   );
   await tester.pumpWidget(
@@ -122,6 +127,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Session page s11'), findsOneWidget);
+    expect(launcher.launched, isEmpty);
+  });
+
+  testWidgets('tapping a profile link in the text opens the profile here', (
+    tester,
+  ) async {
+    final launcher = installFakeLauncher();
+    await _pumpChat(tester);
+    const link = 'https://tikum.app/u/u-raka';
+    await _send(tester, 'Add them $link');
+
+    await tester.tapOnText(find.textRange.ofSubstring(link));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile page u-raka'), findsOneWidget);
     expect(launcher.launched, isEmpty);
   });
 

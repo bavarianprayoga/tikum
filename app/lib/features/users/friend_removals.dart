@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/models/models.dart' show UserProfile;
 import '../../core/providers.dart';
 import '../../core/widgets/undo_toasts.dart';
 
@@ -17,22 +16,17 @@ class FriendRemovals extends Notifier<Set<String>> {
     return const {};
   }
 
-  /// DELETE takes a friendship ID. It can't distinguish an accepted
-  /// friendship from a request, so don't offer Accept while it waits.
-  Future<bool> remove(
-    UndoToasts owner,
-    String id, {
-    UserProfile? friend,
-  }) async {
+  /// Declines the request [id] once Undo is gone. DELETE can't distinguish
+  /// an accepted friendship from a request, so don't offer Accept while it
+  /// waits.
+  Future<bool> remove(UndoToasts owner, String id) async {
     if (state.contains(id)) return false;
     final current = ref;
     final actions = current.read(socialActionsProvider);
     state = {...state, id};
     try {
       final sent = await owner.deferWithUndo(
-        friend == null
-            ? 'Friend request declined'
-            : 'You unfriended ${friend.firstName}',
+        'Friend request declined',
         () => actions.declineOrRemoveFriend(id),
       );
       if (!sent || !current.mounted) return sent;
@@ -42,15 +36,9 @@ class FriendRemovals extends Notifier<Set<String>> {
       // a failed DELETE.
       final notices = notificationsProvider('friends');
       await Future.wait([
-        if (friend != null) ...[
-          current.read(userProfileProvider(friend.id).future),
-          if (current.read(friendsListProvider.exists))
-            current.read(friendsListProvider.future),
-        ] else ...[
-          if (current.read(friendRequestsProvider.exists))
-            current.read(friendRequestsProvider.future),
-          if (current.read(notices.exists)) current.read(notices.future),
-        ],
+        if (current.read(friendRequestsProvider.exists))
+          current.read(friendRequestsProvider.future),
+        if (current.read(notices.exists)) current.read(notices.future),
       ]).then<void>((_) {}, onError: (Object _) {});
       return true;
     } finally {

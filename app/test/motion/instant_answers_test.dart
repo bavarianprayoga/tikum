@@ -76,10 +76,14 @@ void main() {
         tester,
         const OtherProfileScreen(userId: 'u-dita'),
       );
+      final message = tester.getCenter(find.text('Message')).dx;
       await tester.tap(find.text('Add friend'));
       await tester.pumpAndSettle();
       expect(find.text('Requested'), findsOneWidget);
       expect(find.text('Friend request sent'), findsNothing);
+      // The two buttons keep their places.
+      expect(tester.getCenter(find.text('Message')).dx, message);
+      expect(tester.getCenter(find.text('Requested')).dx, greaterThan(message));
 
       api.gate!.complete();
       await tester.pumpAndSettle();
@@ -100,6 +104,25 @@ void main() {
       expect(find.text('Add friend'), findsOneWidget);
       expect(find.text('No connection'), findsOneWidget);
     });
+  });
+
+  // One stray tap on "Friends" used to unfriend.
+  testWidgets('Friends on a profile asks before it unfriends', (tester) async {
+    final api = await _pump(tester, const OtherProfileScreen(userId: 'u-raka'));
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unfriend Raka?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friends'), findsOneWidget);
+
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unfriend'));
+    api.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Add friend'), findsOneWidget);
+    expect(find.text('You unfriended Raka'), findsOneWidget);
   });
 
   group('Messages', () {

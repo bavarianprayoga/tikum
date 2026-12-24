@@ -2,7 +2,8 @@
  * The invite link page `GET /s/{id}` (app.controller.ts): an "Open in Tikum"
  * button, and the session's name, time, place and cover for the preview
  * chat apps draw from its Open Graph tags (docs/frontend/architecture.md §
- * Invite links and deep links).
+ * Invite links and deep links). The profile link page `GET /u/{id}` has only
+ * the button.
  */
 
 /** The app's Android package (app/android/app/build.gradle.kts). */
@@ -74,9 +75,6 @@ export function renderInvitePage(
   url: string,
   preview: InvitePreview | null,
 ): string {
-  // Encoded although the route already validated a UUID: CodeQL can't see
-  // that validation and reports reflected XSS without it.
-  const open = `intent://app/s/${encodeURIComponent(id)}#Intent;scheme=tikum;package=${ANDROID_PACKAGE};end`;
   const title = preview ? escapeHtml(preview.name) : 'Tikum session';
   const detail = preview ? escapeHtml(preview.detail) : '';
   const image = preview ? escapeHtml(preview.imageUrl) : '';
@@ -95,21 +93,58 @@ export function renderInvitePage(
 <h1>${title}</h1>
 <p>${detail}</p>`
     : '<h1>Someone shared a Tikum session with you</h1>';
+  return renderPage({
+    path: 's',
+    id,
+    title: preview ? `${title} · Tikum` : title,
+    tags,
+    heading,
+    hint: 'Open it in the Tikum app to see the details and join.',
+  });
+}
+
+/**
+ * The page of a profile link, `GET /u/{id}`. It needs no sign-in, so it says
+ * nothing about the person, not even whether they exist.
+ */
+export function renderProfilePage(id: string): string {
+  return renderPage({
+    path: 'u',
+    id,
+    title: 'Tikum profile',
+    tags: '',
+    heading: '<h1>Someone shared a Tikum profile with you</h1>',
+    hint: 'Open it in the Tikum app to see the profile.',
+  });
+}
+
+/** An "Open in Tikum" page for `tikum://app/{path}/{id}`; the other fields are HTML. */
+function renderPage(page: {
+  path: 's' | 'u';
+  id: string;
+  title: string;
+  tags: string;
+  heading: string;
+  hint: string;
+}): string {
+  // Encoded although the route already validated a UUID: CodeQL can't see
+  // that validation and reports reflected XSS without it.
+  const open = `intent://app/${page.path}/${encodeURIComponent(page.id)}#Intent;scheme=tikum;package=${ANDROID_PACKAGE};end`;
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${preview ? `${title} · Tikum` : title}</title>
-${tags}<style>
+<title>${page.title}</title>
+${page.tags}<style>
 body{font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:0 1.5rem;text-align:center;color:#1a1a1a}
 img{width:100%;aspect-ratio:1.91;object-fit:cover;border-radius:14px}
 a{display:inline-block;margin-top:1.5rem;padding:.9rem 1.6rem;border-radius:999px;background:#1a1a1a;color:#fff;text-decoration:none;font-weight:600}
 </style>
 </head>
 <body>
-${heading}
-<p>Open it in the Tikum app to see the details and join.</p>
+${page.heading}
+<p>${page.hint}</p>
 <a href="${open}">Open in Tikum</a>
 </body>
 </html>`;

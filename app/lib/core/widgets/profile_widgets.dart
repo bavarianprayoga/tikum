@@ -1091,8 +1091,8 @@ class TikumSettingsSection extends StatelessWidget {
 // Profile pass (own profile)
 // ---------------------------------------------------------------------------
 
-/// Own-profile card: 72px avatar + name + username, "Edit profile" pill,
-/// perforation and a row of plain stats split by vertical dividers.
+/// Own-profile card: 72px avatar + name + username, "Edit profile" and
+/// "Share profile" pills, perforation and a row of plain stats split by vertical dividers.
 /// [stats] are (value, label) pairs, e.g. ("24 of 24", "attended").
 class TikumProfilePass extends StatelessWidget {
   const TikumProfilePass({
@@ -1102,6 +1102,7 @@ class TikumProfilePass extends StatelessWidget {
     required this.name,
     required this.username,
     required this.onEditProfile,
+    required this.onShareProfile,
     required this.stats,
     this.onStatTap,
   });
@@ -1110,9 +1111,31 @@ class TikumProfilePass extends StatelessWidget {
   final String? photoUrl;
   final String name;
   final String username;
-  final VoidCallback? onEditProfile;
+  final VoidCallback? onEditProfile, onShareProfile;
   final List<(String, String)> stats;
   final ValueChanged<int>? onStatTap;
+
+  Widget _pill(BuildContext context, String label, VoidCallback? onTap) =>
+      Semantics(
+        button: true,
+        enabled: onTap != null,
+        child: Material(
+          color: context.colors.surfaceMuted,
+          borderRadius: BorderRadius.circular(24),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TikumText.body15Medium,
+              ),
+            ),
+          ),
+        ),
+      );
 
   Widget _stat(int index, String value, String label) {
     final handler = onStatTap;
@@ -1188,25 +1211,16 @@ class TikumProfilePass extends StatelessWidget {
                     ),
                   ],
                 ),
-                Semantics(
-                  button: true,
-                  enabled: onEditProfile != null,
-                  child: Material(
-                    color: context.colors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(24),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: onEditProfile,
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text(
-                          'Edit profile',
-                          textAlign: TextAlign.center,
-                          style: TikumText.body15Medium,
-                        ),
-                      ),
+                Row(
+                  spacing: TikumSpace.md,
+                  children: [
+                    Expanded(
+                      child: _pill(context, 'Edit profile', onEditProfile),
                     ),
-                  ),
+                    Expanded(
+                      child: _pill(context, 'Share profile', onShareProfile),
+                    ),
+                  ],
                 ),
               ],
             ),

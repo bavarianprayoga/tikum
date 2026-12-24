@@ -30,6 +30,7 @@ The UI says "session" everywhere ([app-structure.md § Language](app-structure.m
 - Put a screen's final action in a sticky `TikumActionBar` in the scaffold's `bottomNavigationBar` or a bottom slot outside the scroll view. Do the same for sheets. Short auth forms can keep the button inline above the keyboard.
 - Put the secondary action on the left and the primary on the right. Stack only when the labels cannot fit side by side at 360 dp, with the primary on top.
 - Keep destructive actions out of the primary slot. Use alert text, a separate alert row or an outlined alert secondary on the left. A dialog may put a destructive confirmation on the right in the destructive style. Delete account requires a 1.2 s hold with `TikumHoldButton`.
+- A button keeps its place when its state changes. On a profile, Message stays on the left, always outlined, and the friend button on the right. The friend button is filled only when it asks for a tap (Add friend, Accept). Requested and Friends say where things stand, so they are outlined in the normal ink, not the alert colour, here and on Add friends.
 
 ## Configuration
 
@@ -190,10 +191,11 @@ An invite link opens the session page and follows the session's privacy ([partic
 | Opening the app | The browser opens the API's `/s/{id}` page, with an "Open in Tikum" button (`intent://app/s/{id}#Intent;scheme=tikum;package=com.tikum.tikum;end`) that a second intent filter, `tikum://app/s/`, takes. Without the app, Chrome opens its Play Store listing. No deferred deep linking: after installing, the person taps the link again. |
 | Link preview | Chat apps such as WhatsApp show a card with the session's cover (or category photo), name, start and venue, from the page's Open Graph tags ([conventions.md § Invite link page](../backend/api/conventions.md#invite-link-page)). A `friend_only` session gets no preview. |
 | Logged out | Keep the pending link, run log in or sign-up and onboarding, then open it. |
-| Routing | `go_router` route `/s/:id` redirects to `/session/:id`, which calls `GET /v1/sessions/{id}`. |
+| Routing | `go_router` route `/s/:id` redirects to `/session/:id`, which calls `GET /v1/sessions/{id}`. Back from a page a link opened goes Home. |
 | In a chat | `inviteLinkSessionId` (`core/format.dart`) recognises a link with the same scheme, host and port as `inviteLink`, plus the path `/s/{id}`. Tapping it pushes `/session/{id}` without leaving the app. The card under the message comes from `sessionProvider`, the same `GET /v1/sessions/{id}`. Other addresses go to `url_launcher` (`LaunchMode.externalApplication`). |
+| Profile links | `${API_URL}/u/{user_id}` (`profileLink`) works the same way: the API's `/u/{id}` page, `tikum://app/u/`, the route `/u/:id` to `/user/:id`, and `profileLinkUserId` in a chat, where the link gets no card. The page has no preview and doesn't name the person ([conventions.md § Invite link page](../backend/api/conventions.md#invite-link-page)). |
 
-`/s/{id}` and its images are the API's only routes outside the `/v1` prefix (`app.setup.ts`). Opening links straight in the app needs the page and `assetlinks.json` on a host that is public on port 443, such as a domain, which would also keep the Tailscale machine name out of shared links.
+`/s/{id}`, its images and `/u/{id}` are the API's only routes outside the `/v1` prefix (`app.setup.ts`). Opening links straight in the app needs the page and `assetlinks.json` on a host that is public on port 443, such as a domain, which would also keep the Tailscale machine name out of shared links.
 
 ## Calendar and share
 
@@ -201,6 +203,7 @@ Both run on the device with data the app already has (thesis §3.3.4c). No API c
 
 - **Add to calendar** (Fungsi 10, sessions the user hosts or joined): `add_2_calendar` with name, start and end (instants, so the calendar app converts them correctly), venue name and address, and a description naming the host ("Tikum session hosted by Raka.") plus, for `open` and `request` sessions, the invite link. The user saves the event in the calendar app. On Android 11+ the app sees only the activities its manifest names under `<queries>`, so the manifest lists the calendar insert intent; with no calendar app to take it, a toast says "Couldn't open the calendar". Tikum has no calendar screen, and the event isn't updated afterwards; changes still arrive as notifications.
 - **Share link** (Fungsi 6): `share_plus` with the name, date, time (formatted in WIB), venue, link, and the session photo as the preview. Copy link copies only the link. Anyone who can see the session can share it, so the Options sheet says "link", not "invite link": opening the link creates no invitation and follows the session's privacy like any other visit. Invite friends, where the host invites, keeps "Invite link". Not offered for `friend_only` sessions, and Invite friends shows no link box for them. Android 13+ shows its own copy confirmation, so the "Link copied" snackbar is shown only below API 33.
+- **Share profile** (my profile and another user's): `share_plus` with the name, username and profile link ("Raka Pratama (@raka) on Tikum").
 
 ## Data freshness
 

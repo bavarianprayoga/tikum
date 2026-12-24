@@ -19,7 +19,7 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('Tikum API')
     .setDescription(
-      'Contract and rules: docs/backend/api. Every route except GET /v1/health, POST /v1/accounts/lookup, the invite link page GET /s/{id} and its images GET /s/category/{file} needs a Supabase access token.',
+      'Contract and rules: docs/backend/api. Every route except GET /v1/health, POST /v1/accounts/lookup, the invite link page GET /s/{id}, its images GET /s/category/{file} and the profile link page GET /u/{id} needs a Supabase access token.',
     )
     .setVersion('1')
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
@@ -33,9 +33,11 @@ export function setupApp(app: INestApplication): void {
   // First, so every response gets its request id and log line: 404s, guard
   // rejections, CORS preflights and the routes outside /v1 included.
   app.use(requestLog);
-  // The invite link page and its preview images live at the root
-  // (app.controller.ts), so the links stay short.
-  app.setGlobalPrefix('v1', { exclude: ['s/:id', 's/category/:file'] });
+  // The invite link page, its preview images and the profile link page live
+  // at the root (app.controller.ts), so the links stay short.
+  app.setGlobalPrefix('v1', {
+    exclude: ['s/:id', 's/category/:file', 'u/:id'],
+  });
   app.enableShutdownHooks();
   const express = app.getHttpAdapter().getInstance() as Express;
   // No `X-Powered-By: Express` on every response.

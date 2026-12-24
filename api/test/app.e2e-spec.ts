@@ -59,6 +59,18 @@ describe('App (e2e)', () => {
       .expect(400);
   });
 
+  it('GET /u/:id opens the profile in the app, without sign-in', async () => {
+    const id = '0b6f3c1e-8a2d-4c5e-9f10-2a3b4c5d6e7f';
+    const res = await request(app.getHttpServer())
+      .get(`/u/${id}`)
+      .expect(200)
+      .expect('Content-Type', 'text/html; charset=utf-8');
+    expect(res.text).toContain(
+      `intent://app/u/${id}#Intent;scheme=tikum;package=com.tikum.tikum;end`,
+    );
+    await request(app.getHttpServer()).get('/u/%3Cscript%3E').expect(400);
+  });
+
   it('every response carries its own X-Request-Id, errors included', async () => {
     const uuid =
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

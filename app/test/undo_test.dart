@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
-import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
@@ -39,7 +38,6 @@ class _Writes implements ApiTransport {
 }
 
 enum _Action {
-  unfriend('DELETE /friends/f-1'),
   decline('DELETE /friends/f-5'),
   social('DELETE /friends/f-5'),
   notification('DELETE /friends/f-5'),
@@ -50,7 +48,6 @@ enum _Action {
   final String call;
 
   Widget get screen => switch (this) {
-    unfriend => const OtherProfileScreen(userId: 'u-raka'),
     decline => const FriendsScreen(),
     social => const Scaffold(body: InboxScreen()),
     notification => const NotificationsScreen(initialTab: 1),
@@ -58,7 +55,6 @@ enum _Action {
   };
 
   Finder get row => switch (this) {
-    unfriend => find.widgetWithText(TikumTextButton, 'Friends'),
     decline || social => find.byKey(const ValueKey('friend-request-f-5')),
     notification => find.byKey(const ValueKey('notification-n-nadia-request')),
     delete || unsend => find.text(_mine),
@@ -99,11 +95,10 @@ enum _Action {
         find.text(this == delete ? 'Delete for me' : 'Unsend for everyone'),
       );
     } else {
-      await tester.tap(this == unfriend ? row : find.text('Decline'));
+      await tester.tap(find.text('Decline'));
     }
     await tester.pumpAndSettle();
     expect(row, findsNothing);
-    if (this == unfriend) expect(find.text('Add friend'), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget);
     expect(writes.calls, isEmpty);
     return writes;
@@ -131,8 +126,8 @@ void main() {
   testWidgets('Undo wins even if the route disappears during dismissal', (
     tester,
   ) async {
-    final writes = await _Action.unfriend.start(tester);
-    final context = tester.element(find.byType(OtherProfileScreen));
+    final writes = await _Action.decline.start(tester);
+    final context = tester.element(find.byType(FriendsScreen));
     final route = ModalRoute.of(context)!;
     final navigator = Navigator.of(context);
     await tester.tap(find.text('Undo'));
@@ -229,8 +224,8 @@ void main() {
 
     testWidgets('a toast goes with the page it belongs to', (tester) async {
       screenReader(tester);
-      await _Action.unfriend.start(tester);
-      final page = tester.element(find.byType(OtherProfileScreen));
+      await _Action.decline.start(tester);
+      final page = tester.element(find.byType(FriendsScreen));
       showTikumToast(page, 'Message unsent', actionLabel: 'Undo');
       await tester.pumpAndSettle();
       expect(find.text('Message unsent'), findsOneWidget);

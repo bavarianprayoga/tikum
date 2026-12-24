@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -212,7 +213,8 @@ void main() {
 
       await tester.tap(find.text('Andre Putra'));
       await tester.pumpAndSettle();
-      expect(find.text('Report Andre'), findsOneWidget);
+      expect(find.text('Andre Putra'), findsOneWidget);
+      expect(find.byType(OtherProfileScreen), findsOneWidget);
     },
   );
 
@@ -339,12 +341,38 @@ void main() {
     expect(find.text('No connection'), findsOneWidget);
   });
 
+  testWidgets("Share profile shares the shown person's link", (tester) async {
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    final shared = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (MethodCall call) async {
+      shared.add((call.arguments as Map)['text']);
+      return 'done';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await _pump(tester, '/profile');
+    await tester.tap(find.text('Share profile'));
+    await tester.pumpAndSettle();
+
+    await _pump(tester, '/user/u-raka');
+    await tester.tap(find.bySemanticsLabel('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share profile'));
+    await tester.pumpAndSettle();
+
+    expect(shared, [
+      'Alvin Wijaya (@alvin) on Tikum\nhttps://tikum.app/u/u-alvin',
+      'Raka Pratama (@raka) on Tikum\nhttps://tikum.app/u/u-raka',
+    ]);
+  });
+
   testWidgets('the report sheet enables Submit only after a reason', (
     tester,
   ) async {
     await _pump(tester, '/user/u-raka');
 
-    await tester.ensureVisible(find.text('Report Raka'));
+    await tester.tap(find.bySemanticsLabel('More options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Report Raka'));
     await tester.pumpAndSettle();
