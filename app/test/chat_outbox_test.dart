@@ -316,6 +316,41 @@ void main() {
     await until(() => !kept.existsSync());
   });
 
+  test("another account's reset link doesn't open what is not sent", () async {
+    final kept = Directory('${root.path}/unsent');
+    final gateway = FakeGateway()..userId = sampleUserId;
+    final app = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        apiProvider.overrideWithValue(
+          TikumApi(backend: server.backend, live: server),
+        ),
+        authProvider.overrideWith(
+          () => AuthNotifier(const Ready(sampleUserId), gateway),
+        ),
+        userStore(unsentStoreProvider, kept, keeps: true),
+      ],
+    );
+    addTearDown(app.dispose);
+    app.listen(outbox, (_, _) {});
+    server.offline = true;
+    app.read(outbox.notifier).send('See you there');
+    await until(
+      () => files('chat_outbox').isNotEmpty && app.read(outbox).single.isFailed,
+    );
+
+    gateway
+      ..userId = 'u-next'
+      ..recovery.add(null);
+    await until(() => app.read(authProvider) is SettingPassword);
+    app.read(outbox);
+    await app.read(authProvider.notifier).setNewPassword('password123');
+    app.read(outbox);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(app.read(authProvider), const Ready('u-next'));
+    expect(app.read(outbox), isEmpty);
+  });
+
   // Closed in the middle of a copy, a video's half took up storage until
   // signing out: its message never writes that file again.
   test('a half-written file is gone the next time the app opens', () async {

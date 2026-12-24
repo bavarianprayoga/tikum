@@ -327,6 +327,11 @@ class _TikumAppState extends ConsumerState<TikumApp> {
     _auth = ValueNotifier(ref.read(authProvider));
     ref.listenManual<AuthState>(authProvider, (previous, next) {
       _auth.value = next;
+      // The link of an account without a profile, or a suspended one, ended
+      // that state: Me says so again.
+      if (previous is SettingPassword && next is Ready) {
+        ref.invalidate(meProvider);
+      }
       final onAccountLeft = widget.onAccountLeft;
       if (onAccountLeft != null &&
           previous?.userId != null &&
