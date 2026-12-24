@@ -1045,11 +1045,13 @@ class LastSeenNotifier extends Notifier<DateTime?> {
       ?.otherLastSeenAt;
 
   /// GET /chats/{id} for this alone: reloading [chatProvider] sets every
-  /// message's status again. Without an answer it keeps what it has.
+  /// message's status again. Without an answer it keeps what it has, and so
+  /// does an answer older than the room loaded meanwhile.
   Future<void> refresh() async {
+    final r = ref;
     try {
-      final json = await ref.read(apiProvider).get('/chats/$chatId');
-      if (!ref.mounted) return;
+      final json = await r.read(apiProvider).get('/chats/$chatId');
+      if (!r.mounted) return;
       state = parseTimeOrNull(asJson(json)['other_last_seen_at']);
     } on TikumApiException catch (_) {}
   }
