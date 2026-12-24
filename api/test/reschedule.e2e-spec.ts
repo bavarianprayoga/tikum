@@ -210,7 +210,7 @@ describe('Reschedule (e2e)', () => {
   const roomOf = (sessionId: string) =>
     db
       .selectFrom('chat_rooms')
-      .select(['id', 'is_archived'])
+      .select('id')
       .where('session_id', '=', sessionId)
       .executeTakeFirstOrThrow();
 
@@ -442,9 +442,8 @@ describe('Reschedule (e2e)', () => {
       joined_count: 5,
     });
 
-    // The old chat is archived with one rescheduled line; the new one has the host.
+    // The old chat has one rescheduled line; the new one has the host.
     const oldRoom = await roomOf(old.id);
-    expect(oldRoom.is_archived).toBe(true);
     await expect(messagesOf(oldRoom.id)).resolves.toEqual([
       {
         sender_id: host.id,
@@ -455,10 +454,7 @@ describe('Reschedule (e2e)', () => {
       },
     ]);
     const newRoom = await roomOf(replacement.id);
-    expect(newRoom).toEqual({
-      id: replacement.chat_room_id,
-      is_archived: false,
-    });
+    expect(newRoom).toEqual({ id: replacement.chat_room_id });
     await expect(membersOf(newRoom.id)).resolves.toEqual([host.id]);
 
     // The joined participants other than the host, without either block.
@@ -767,7 +763,6 @@ describe('Reschedule (e2e)', () => {
       cancel_reason: null,
     });
     await expect(replacementsOf(session.id)).resolves.toEqual([]);
-    expect((await roomOf(session.id)).is_archived).toBe(false);
   });
 
   it('lets exactly one of two concurrent reschedules through', async () => {

@@ -254,7 +254,7 @@ UC-06 S-2. Host only.
 **Effects**, one transaction:
 
 1. `status = cancelled`, `cancel_reason = reason`.
-2. The session chat becomes read-only: `chat_rooms.is_archived = true`.
+2. With its session cancelled, the session chat is archived: read-only ([chats.md § Room types and membership](chats.md#room-types-and-membership)). Its room row is locked, so a message being sent commits first.
 3. Pending participations become `expired`, and pending invitations become `expired`.
 4. Notify joined participants (not the host), the former pending requesters and the former pending invitees with `session_cancelled`.
 5. Insert a `cancelled` system message in the session chat, sender the host ([chats.md § System messages](chats.md#system-messages)).
@@ -302,7 +302,7 @@ A draft fails check 2. So does a session that was already rescheduled: the statu
 1. Lock the old session row and run checks 1–4.
 2. Insert the new session: the merged fields, `status = open`, `rescheduled_from_id = old.id`.
 3. Publish it as `POST /sessions` does: the host's participation (`joined`), the new session chat (`created_by` the host) and the host's membership, then the confirmation deadline, start and end jobs and the reminders still ahead ([jobs.md](../jobs.md)), then `session_recommended` to the users it suits ([notifications.md § Recommendations](../notifications.md#recommendations)).
-4. Old session: `status = rescheduled`. Old pending participations and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: `is_archived = true`, still readable, with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
+4. Old session: `status = rescheduled`. Old pending participations and pending invitations become `expired`; the requesters whose request expired aren't notified. Old chat: archived, still readable, with one `rescheduled` system message, sender the host, no subject ([chats.md § System messages](chats.md#system-messages)).
 5. For each participant who was `joined` in the old session and each user whose invitation to it was `pending` (read before step 4 expires it), except the host and anyone blocked either way with the host: insert an invitation (`source = reschedule`, `status = pending`, `sent_at = now()`) to the new session and notify them with `invitation` (actor the host, `session_id` the new session, [notifications.md § Content templates](../notifications.md#content-templates)). Blocked participants are skipped because the new session is hidden from them ([§ Visibility](#visibility)), and the feed would hide the notification anyway ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)).
 
 The old session's jobs find it `rescheduled` and do nothing ([jobs.md § Idempotency](../jobs.md#idempotency)), and its `under_minimum` notification no longer needs action. The new session is open to new participants as well, which improves its chance of reaching the minimum. Invitees must accept to join, even when they agreed in chat; accepting joins directly, as for friend invitations ([participation.md § PATCH /invitations/{id}](participation.md#patch-invitationsid)).

@@ -721,10 +721,9 @@ describe('Account (e2e)', () => {
       });
       const hostedRoom = await db
         .selectFrom('chat_rooms')
-        .select(['id', 'is_archived'])
+        .select('id')
         .where('session_id', '=', hosted)
         .executeTakeFirstOrThrow();
-      expect(hostedRoom.is_archived).toBe(true);
       const notices = await db
         .selectFrom('notifications')
         .select(['user_id', 'type', 'content'])

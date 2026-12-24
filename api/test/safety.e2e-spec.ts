@@ -1037,7 +1037,7 @@ describe('Blocks and reports (e2e)', () => {
     const roomOf = (sessionId: string) =>
       db
         .selectFrom('chat_rooms')
-        .select(['id', 'is_archived'])
+        .select('id')
         .where('session_id', '=', sessionId)
         .executeTakeFirstOrThrow();
 
@@ -1191,7 +1191,6 @@ describe('Blocks and reports (e2e)', () => {
         cancel_reason: 'removed',
       });
       const room = await roomOf(session.id);
-      expect(room.is_archived).toBe(true);
       expect(
         await db
           .selectFrom('messages')

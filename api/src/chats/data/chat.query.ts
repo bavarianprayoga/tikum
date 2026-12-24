@@ -5,8 +5,10 @@ import type { Database, Executor } from '../../database/executor.js';
 import { escapeLike } from '../../database/like.js';
 import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
 import {
+  isArchived,
   listedIn,
   notHiddenFrom,
+  otherUserId,
   unreadCount,
   type ChatsFilter,
 } from '../../read-models/chat-list.js';
@@ -145,8 +147,7 @@ export class ChatQuery {
         // Direct rooms only: the other member's last activity, when both
         // share it with each other (me.md § Last seen).
         eb
-          .selectFrom('chat_members as cm')
-          .innerJoin('profiles as u', 'u.id', 'cm.user_id')
+          .selectFrom('profiles as u')
           .select(
             sql<Date | null>`case
               when u.deleted_at is null
@@ -160,9 +161,7 @@ export class ChatQuery {
               then u.last_seen_at
             end`.as('last_seen_at'),
           )
-          .whereRef('cm.chat_room_id', '=', 'r.id')
-          .where('r.type', '=', 'direct')
-          .where('cm.user_id', '<>', viewerId)
+          .where('u.id', '=', otherUserId(viewerId))
           .as('other_last_seen_at'),
         jsonObjectFrom(
           eb
@@ -378,7 +377,7 @@ export class ChatQuery {
         'r.type',
         'r.name',
         'r.request_status',
-        'r.is_archived',
+        isArchived.as('is_archived'),
         'r.created_by',
         'r.created_at',
         'm.is_muted',
@@ -421,12 +420,9 @@ export class ChatQuery {
         ).as('session'),
         jsonObjectFrom(
           eb
-            .selectFrom('chat_members as cm')
-            .innerJoin('profiles as u', 'u.id', 'cm.user_id')
+            .selectFrom('profiles as u')
             .select(profileSummary(viewerId))
-            .whereRef('cm.chat_room_id', '=', 'r.id')
-            .where('r.type', '=', 'direct')
-            .where('cm.user_id', '<>', viewerId),
+            .where('u.id', '=', otherUserId(viewerId)),
         ).as('other_user'),
         jsonArrayFrom(
           eb

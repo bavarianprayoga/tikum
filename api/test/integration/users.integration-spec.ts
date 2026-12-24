@@ -1,75 +1,17 @@
-import { sql, type Transaction } from 'kysely';
+import type { Transaction } from 'kysely';
 import type { Database } from '../../src/database/executor.js';
 import { MeQuery } from '../../src/users/data/me.query.js';
-import { createUser, db, rolledBack } from './database.js';
-
-/** A complete session in a district and area of province 99, which doesn't exist, so they can't collide with seeded rows; returns its id. */
-async function createSession(
-  trx: Transaction<Database>,
-  host_id: string,
-  status: 'open' | 'finished',
-): Promise<string> {
-  const center = sql<string>`extensions.st_point(106.72, -6.27, 4326)::extensions.geography`;
-  await trx
-    .insertInto('districts')
-    .values({
-      code: '99.90.01',
-      name: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      city_type: 'kota',
-      city_label: 'Test City',
-      center,
-    })
-    .onConflict((oc) => oc.doNothing())
-    .execute();
-  const area = await trx
-    .insertInto('areas')
-    .values({
-      code: '99.90.01.1001',
-      district_code: '99.90.01',
-      name: 'Kelurahan Uji',
-      district: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      boundary: sql<string>`extensions.st_multi(extensions.st_expand(${center}::extensions.geometry, 0.01))`,
-    })
-    .onConflict((oc) =>
-      oc.column('code').doUpdateSet({ name: 'Kelurahan Uji' }),
-    )
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  const { id } = await trx
-    .insertInto('sessions')
-    .values({
-      host_id,
-      status,
-      name: 'Padel for Beginners',
-      category_id: 1,
-      area_id: area.id,
-      start_time: '2026-11-20T09:00:00Z',
-      end_time: '2026-11-20T11:00:00Z',
-      confirmation_deadline: '2026-11-19T09:00:00Z',
-      place_name: 'Padel Point',
-      address: 'Jl. Pondok Karya 1',
-      location: center,
-      fee_type: 'free',
-      min_participants: 2,
-      max_participants: 4,
-      privacy: 'open',
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return id;
-}
+import { createSession, createUser, db, rolledBack } from './database.js';
 
 /** A chat room with its members; returns its id. */
 async function createRoom(
   trx: Transaction<Database>,
   room: {
-    type: 'direct' | 'group';
+    type: 'direct' | 'group' | 'session';
     created_by: string;
     members: { user_id: string; last_read_at?: string }[];
     request_status?: 'pending' | 'accepted' | 'declined';
-    is_archived?: boolean;
+    session_id?: string;
   },
 ): Promise<string> {
   const { id } = await trx
@@ -78,8 +20,12 @@ async function createRoom(
       type: room.type,
       name: room.type === 'group' ? 'Padel crew' : null,
       created_by: room.created_by,
+      recipient_id:
+        room.type === 'direct'
+          ? room.members.find((m) => m.user_id !== room.created_by)!.user_id
+          : null,
       request_status: room.request_status ?? null,
-      is_archived: room.is_archived ?? false,
+      session_id: room.session_id ?? null,
     })
     .returning('id')
     .executeTakeFirstOrThrow();
@@ -208,9 +154,9 @@ describe('users repositories', () => {
       await send(trx, system, raka, after, 'system');
       // Not in the Messages tab: archived, declined, incoming request.
       const archived = await createRoom(trx, {
-        type: 'group',
+        type: 'session',
         created_by: raka,
-        is_archived: true,
+        session_id: await createSession(trx, raka, 'cancelled'),
         members: [{ user_id: me }, { user_id: raka }],
       });
       await send(trx, archived, raka, after);

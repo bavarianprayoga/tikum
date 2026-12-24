@@ -15,6 +15,34 @@ function hasMessage(viewerId: string) {
 }
 
 /**
+ * `true` when room `r` is the chat of a cancelled or rescheduled session: an
+ * archived, read-only room (chats.md § Room types and membership). Written
+ * this way it costs the chat list nothing measurable; an `exists` added
+ * 0.8 ms per page for a user with 80 rooms (24 December 2026).
+ */
+export const isArchived = sql<boolean>`(r.type = 'session' and (
+  select rs.status in ('cancelled', 'rescheduled') from sessions rs
+  where rs.id = r.session_id
+))`;
+
+/** The other person of direct room `r`, `null` in a room of another type. */
+export function otherUserId(viewerId: string) {
+  return sql<
+    string | null
+  >`case when r.created_by = ${viewerId}::uuid then r.recipient_id
+    when r.recipient_id is not null then r.created_by end`;
+}
+
+/** `true` when `r` is the direct room of `a` and `b`, through the unique (least, greatest) index. */
+export function isDirectRoomOf(a: string, b: string) {
+  return sql<boolean>`(
+    r.recipient_id is not null
+    and least(r.created_by, r.recipient_id) = least(${a}::uuid, ${b}::uuid)
+    and greatest(r.created_by, r.recipient_id) = greatest(${a}::uuid, ${b}::uuid)
+  )`;
+}
+
+/**
  * `true` when room `r` is one of the viewer's Messages, archived by them or
  * not: not an archived session chat, not a declined request, not an incoming
  * pending request, and not a direct room without messages that someone else
@@ -23,7 +51,7 @@ function hasMessage(viewerId: string) {
  */
 export function inMessages(viewerId: string) {
   return sql<boolean>`(
-    not r.is_archived
+    not ${isArchived}
     and r.request_status is distinct from 'declined'
     and (r.request_status is distinct from 'pending' or r.created_by = ${viewerId}::uuid)
     and (r.type <> 'direct' or r.created_by = ${viewerId}::uuid or ${hasMessage(viewerId)})
@@ -44,7 +72,7 @@ export function listedIn(filter: ChatsFilter, viewerId: string) {
       return sql<boolean>`(${inMessages(viewerId)} and m.archived_at is null)`;
     case 'archived':
       return sql<boolean>`(
-        r.is_archived or (m.archived_at is not null and ${inMessages(viewerId)})
+        ${isArchived} or (m.archived_at is not null and ${inMessages(viewerId)})
       )`;
     case 'requests':
       return sql<boolean>`(

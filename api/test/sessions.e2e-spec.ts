@@ -354,7 +354,7 @@ describe('Sessions (e2e)', () => {
       await expect(
         db
           .selectFrom('chat_rooms')
-          .select(['id', 'type', 'created_by', 'is_archived'])
+          .select(['id', 'type', 'created_by'])
           .where('session_id', '=', session.id)
           .execute(),
       ).resolves.toEqual([
@@ -362,7 +362,6 @@ describe('Sessions (e2e)', () => {
           id: session.chat_room_id,
           type: 'session',
           created_by: host.id,
-          is_archived: false,
         },
       ]);
       await expect(
@@ -925,13 +924,6 @@ describe('Sessions (e2e)', () => {
       ).resolves.toEqual([{ status: 'expired' }]);
       await expect(
         db
-          .selectFrom('chat_rooms')
-          .select('is_archived')
-          .where('id', '=', session.chat_room_id as string)
-          .executeTakeFirstOrThrow(),
-      ).resolves.toEqual({ is_archived: true });
-      await expect(
-        db
           .selectFrom('messages')
           .select(['sender_id', 'kind', 'event', 'content'])
           .where('chat_room_id', '=', session.chat_room_id as string)
@@ -1255,13 +1247,6 @@ describe('Sessions (e2e)', () => {
         status: 'cancelled',
         cancel_reason: 'under_minimum',
       });
-      await expect(
-        db
-          .selectFrom('chat_rooms')
-          .select('is_archived')
-          .where('id', '=', session.chat_room_id as string)
-          .executeTakeFirstOrThrow(),
-      ).resolves.toEqual({ is_archived: true });
       await expect(
         db
           .selectFrom('messages')

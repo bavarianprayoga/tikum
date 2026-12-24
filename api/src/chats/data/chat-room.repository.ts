@@ -9,7 +9,12 @@ import {
   type ChatRoomType,
   type RequestStatus,
 } from '../domain/chat-room.js';
-import { inMessages, listedIn } from '../../read-models/chat-list.js';
+import {
+  inMessages,
+  isArchived,
+  isDirectRoomOf,
+  listedIn,
+} from '../../read-models/chat-list.js';
 
 /** A room and the caller's membership of it. */
 export interface Membership {
@@ -68,46 +73,31 @@ export class ChatRoomRepository {
   }
 
   /**
-   * The blocks between `userId` and the other member of direct room
-   * `roomId`: `blocking` when `userId` blocked them, and `blockedBy`, the
-   * other member's id when they blocked `userId`, else `null`.
+   * The blocks between `userId` and the other member of a direct room:
+   * `blocking` when `userId` blocked them, and `blockedBy`, the other
+   * member's id when they blocked `userId`, else `null`. None in a room of
+   * another type.
    */
   async directBlock(
     db: Executor,
-    roomId: string,
+    room: ChatRoom,
     userId: string,
   ): Promise<{ blocking: boolean; blockedBy: string | null }> {
-    const row = await db
-      .selectFrom('chat_members as cm')
-      .select((eb) => [
-        'cm.user_id',
-        eb
-          .exists(
-            eb
-              .selectFrom('blocks as b')
-              .select('b.id')
-              .where('b.blocker_id', '=', userId)
-              .whereRef('b.blocked_id', '=', 'cm.user_id'),
-          )
-          .$castTo<boolean>()
-          .as('blocking'),
-        eb
-          .exists(
-            eb
-              .selectFrom('blocks as b')
-              .select('b.id')
-              .whereRef('b.blocker_id', '=', 'cm.user_id')
-              .where('b.blocked_id', '=', userId),
-          )
-          .$castTo<boolean>()
-          .as('blocked_by'),
-      ])
-      .where('cm.chat_room_id', '=', roomId)
-      .where('cm.user_id', '<>', userId)
-      .executeTakeFirstOrThrow();
+    const otherId = room.otherThan(userId);
+    if (otherId === null) return { blocking: false, blockedBy: null };
+    const rows = await db
+      .selectFrom('blocks')
+      .select('blocker_id')
+      .where((eb) =>
+        eb.or([
+          eb.and({ blocker_id: userId, blocked_id: otherId }),
+          eb.and({ blocker_id: otherId, blocked_id: userId }),
+        ]),
+      )
+      .execute();
     return {
-      blocking: row.blocking,
-      blockedBy: row.blocked_by ? row.user_id : null,
+      blocking: rows.some((r) => r.blocker_id === userId),
+      blockedBy: rows.some((r) => r.blocker_id === otherId) ? otherId : null,
     };
   }
 
@@ -136,21 +126,17 @@ export class ChatRoomRepository {
   async findDirect(db: Executor, a: string, b: string): Promise<string | null> {
     const row = await db
       .selectFrom('chat_rooms as r')
-      .innerJoin('chat_members as ma', 'ma.chat_room_id', 'r.id')
-      .innerJoin('chat_members as mb', 'mb.chat_room_id', 'r.id')
       .select('r.id')
-      .where('r.type', '=', 'direct')
-      .where('ma.user_id', '=', a)
-      .where('mb.user_id', '=', b)
+      .where(isDirectRoomOf(a, b))
       .executeTakeFirst();
     return row?.id ?? null;
   }
 
-  /** A direct room started by `createdBy`, with both members. */
+  /** A direct room `createdBy` starts with `recipientId`, and both as its members. */
   async insertDirect(
     db: Executor,
     createdBy: string,
-    otherId: string,
+    recipientId: string,
     requestStatus: RequestStatus | null,
   ): Promise<string> {
     const { id } = await db
@@ -158,6 +144,7 @@ export class ChatRoomRepository {
       .values({
         type: 'direct',
         created_by: createdBy,
+        recipient_id: recipientId,
         request_status: requestStatus,
       })
       .returning('id')
@@ -166,7 +153,7 @@ export class ChatRoomRepository {
       .insertInto('chat_members')
       .values([
         { chat_room_id: id, user_id: createdBy },
-        { chat_room_id: id, user_id: otherId },
+        { chat_room_id: id, user_id: recipientId },
       ])
       .execute();
     return id;
@@ -486,8 +473,9 @@ export class ChatRoomRepository {
         'r.type',
         'r.name',
         'r.request_status',
-        'r.is_archived',
+        isArchived.as('is_archived'),
         'r.created_by',
+        'r.recipient_id',
         'r.pinned_message_id',
         'm.is_muted',
         'm.last_read_at',
@@ -506,6 +494,7 @@ export class ChatRoomRepository {
         requestStatus: row.request_status as RequestStatus | null,
         isArchived: row.is_archived,
         createdBy: row.created_by,
+        recipientId: row.recipient_id,
         pinnedMessageId: row.pinned_message_id,
       }),
       member: ChatMember.fromPersistence({

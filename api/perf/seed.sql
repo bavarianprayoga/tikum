@@ -607,8 +607,9 @@ where id in (select r.id from room r join s on s.id = r.session_id
              and r.created_at < :'t0'::timestamptz - interval '20 days' order by r.id limit 2);
 update room set last_at = greatest(last_at, created_at + interval '30 minutes');
 
-insert into chat_rooms (id, type, session_id, name, request_status, is_archived, created_by, created_at)
-select id, type, session_id, name, request_status, is_archived, created_by, created_at from room;
+-- A direct room's members are the one who started it, then the other.
+insert into chat_rooms (id, type, session_id, name, request_status, created_by, recipient_id, created_at)
+select id, type, session_id, name, request_status, created_by, case when type = 'direct' then members[2] end, created_at from room;
 
 create temp table m as
 select r.id as room_id, r.kind, x.user_id, x.k,
