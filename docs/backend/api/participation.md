@@ -50,6 +50,8 @@ UC-02. No body.
 | 6 | Caller's participation isn't `rejected`; skipped with a `pending` invitation | `409 REQUEST_REJECTED` |
 | 7 | `available_slots > 0` | `409 SESSION_FULL` |
 
+The Session object gives the same answer beforehand in [`join_error`](objects.md#session), from the same function.
+
 **Outcome:**
 
 | Case | Result | Side effects |
@@ -203,7 +205,7 @@ UC-03. Only the invited user may change it (`404 NOT_FOUND` for anyone else).
 
 The body's `status` is one of the four invitation statuses; any other value is `400 VALIDATION_FAILED`, and `expired` answers by the table (`200` from `expired`, else `409 INVALID_TRANSITION`). The transition is checked before validity: accepting an expired invitation is `INVALID_TRANSITION`, not `INVITATION_EXPIRED`. The transaction commits the `expired` status first, and the `409` is answered after the commit.
 
-**Undo after a re-invitation.** The host may invite again after a decline, which creates a second, `pending` row. Undoing the old decline would then make two `pending` rows and violate the partial unique index. The undo asks for an open invitation, and one exists, so it answers `200` without a change: the old row stays `declined`, and the Session's `my_invitation`, the latest invitation by `sent_at`, is the newer `pending` one, which the app acts on from then on. Accepting the old declined invitation while a newer one is `pending` accepts both, as joining does ([`POST /sessions/{id}/join`](#post-sessionsidjoin)), so no `pending` invitation outlives the participation it led to.
+**Undo after a re-invitation.** The host may invite again after a decline, which creates a second, `pending` row. Undoing the old decline would then make two `pending` rows and violate the partial unique index. The undo asks for an open invitation, and one exists, so it answers `200` without a change: the old row stays `declined`, and the Session's `my_invitation` is the newer `pending` one, which the app acts on from then on. Accepting the old declined invitation while a newer one is `pending` accepts both, as joining does ([`POST /sessions/{id}/join`](#post-sessionsidjoin)), so no `pending` invitation outlives the participation it led to.
 
 Accepting while the caller is already `joined` (they joined directly after declining) sets the invitation `accepted` and changes nothing else, with no notification.
 

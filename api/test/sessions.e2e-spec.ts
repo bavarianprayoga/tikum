@@ -1855,38 +1855,40 @@ describe('Sessions (e2e)', () => {
           .expect(({ body }) =>
             expect(body).toMatchObject({
               my_participation_status: 'joined',
+              join_error: null,
               joined_count: 1,
             }),
           );
 
+        // The session says beforehand what the join answers.
+        const joinError = async () =>
+          (await as(guest).get(`/v1/sessions/${session.id}`).expect(200)).body
+            .join_error;
+        const refused = async (status: number, error: string) => {
+          expect(await joinError()).toBe(error);
+          await join(guest, session.id).expect(status).expect(code(error));
+        };
         const deadline = session.confirmation_deadline as string;
         await setSession(session.id, {
           status: 'cancelled',
           cancel_reason: 'Rain',
           confirmation_deadline: new Date(Date.now() - HOUR),
         });
-        await join(guest, session.id)
-          .expect(409)
-          .expect(code('SESSION_NOT_JOINABLE'));
+        await refused(409, 'SESSION_NOT_JOINABLE');
         await setSession(session.id, { status: 'open', cancel_reason: null });
-        await join(guest, session.id)
-          .expect(409)
-          .expect(code('DEADLINE_PASSED'));
+        await refused(409, 'DEADLINE_PASSED');
         await setSession(session.id, { confirmation_deadline: deadline });
-        await join(guest, session.id)
-          .expect(403)
-          .expect(code('NOT_FRIEND_OF_HOST'));
+        await refused(403, 'NOT_FRIEND_OF_HOST');
         await befriend(host, guest);
-        await join(guest, session.id)
-          .expect(409)
-          .expect(code('REQUEST_REJECTED'));
+        await refused(409, 'REQUEST_REJECTED');
         await db
           .deleteFrom('participations')
           .where('session_id', '=', session.id)
           .where('user_id', '=', guest.id)
           .execute();
-        await join(guest, session.id).expect(409).expect(code('SESSION_FULL'));
+        await refused(409, 'SESSION_FULL');
         await setSession(session.id, { reserved_slots: 0 });
+        expect(await joinError()).toBeNull();
         await join(guest, session.id)
           .expect(200)
           .expect(({ body }) =>
@@ -2007,6 +2009,10 @@ describe('Sessions (e2e)', () => {
           })
           .expect(201);
 
+        await as(guest)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200)
+          .expect(({ body }) => expect(body.join_error).toBeNull());
         await join(guest, session.id)
           .expect(200)
           .expect(({ body }) =>

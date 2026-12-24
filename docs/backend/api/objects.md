@@ -208,6 +208,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
   "distance_km": 3.2,
   "is_host": false,
   "my_participation_status": "joined",
+  "join_error": null,
   "my_invitation": null,
   "friends_going": [{ "id": "…", "username": "dimas", "name": "Dimas", "photo_path": null, "photo_url": null, "is_friend": true }],
   "friends_going_count": 1,
@@ -257,7 +258,8 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
 | `distance_km` | number? | From the request's `lat`/`lng`, else from the centre of the caller's home district, else `null`. `null` for ended, cancelled and rescheduled sessions. |
 | `is_host` | boolean | |
 | `my_participation_status` | `pending` \| `joined` \| `left` \| `rejected` \| `expired` \| null | The caller's `participations.status`. The host reads `joined`, except on a draft (`null`: drafts have no participations). |
-| `my_invitation` | Invitation? | The caller's latest invitation to this session (by `sent_at`), when it's `pending`, `declined` or `expired` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
+| `join_error` | code? | Why the caller can't join: the error [`POST /sessions/{id}/join`](participation.md#post-sessionsidjoin) would answer now, `SESSION_NOT_JOINABLE`, `DEADLINE_PASSED`, `NOT_FRIEND_OF_HOST`, `REQUEST_REJECTED` or `SESSION_FULL`. `null` when it wouldn't refuse, also for a caller who is `joined` or `pending`. A caller the session is now hidden from, in the response to their leave, also reads `null`: the join answers `404`. |
+| `my_invitation` | Invitation? | The caller's `pending` invitation to this session, else the latest by `sent_at`, when it's `pending`, `declined` or `expired` and the session is still joinable (`open` or `confirmed`, `now < start_time`). |
 | `friends_going` | ProfileSummary[] | Up to 3 of the caller's friends with status `joined` (the host included), by `joined_at`. |
 | `friends_going_count` | integer | All of them. |
 | `participants_preview` | ProfileSummary[] | Up to 6 joined participants for the avatar stack: the caller first when joined, then the host, then by `joined_at`. |
@@ -536,4 +538,4 @@ Table `notifications`.
 | `session` | SessionSummary? | From `session_id`. `null` while a block hides the session from the caller ([sessions.md § Visibility](sessions.md#visibility)). |
 | `actor` | ProfileSummary? | The user who caused it. From `actor_id`. |
 | `needs_action` | boolean | *Computed* on every read. The notification still asks for an answer: a pending valid invitation, a pending friend request, a pending join request before the deadline, or an under-minimum session the host hasn't rescheduled or cancelled and that hasn't started. The exact rules are in [notifications.md § GET /notifications](notifications.md#get-notifications). |
-| `refs` | object | *Computed.* Ids needed to act from the notification, only the keys that apply (`{}` otherwise): `requester_id` (join request), `invitation_id` (the recipient's latest invitation to the session), `friendship_id` (friend request or accepted, while the friendship exists). |
+| `refs` | object | *Computed.* Ids needed to act from the notification, only the keys that apply (`{}` otherwise): `requester_id` (join request), `invitation_id` (the recipient's `pending` invitation to the session, else the latest), `friendship_id` (friend request or accepted, while the friendship exists). |

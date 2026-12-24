@@ -379,6 +379,56 @@ export function availableSlots(s: {
   return Math.max(0, s.maxParticipants - s.joinedCount - s.reservedSlots);
 }
 
+/** `open` or `confirmed`, and not started. */
+function isBeforeStart(
+  s: { status: SessionStatus; startTime: Date | null },
+  now: Date,
+): boolean {
+  return (
+    (s.status === 'open' || s.status === 'confirmed') && now < s.startTime!
+  );
+}
+
+const JOIN_ERRORS = {
+  SESSION_NOT_JOINABLE: SessionNotJoinable,
+  DEADLINE_PASSED: DeadlinePassed,
+  NOT_FRIEND_OF_HOST: NotFriendOfHost,
+  REQUEST_REJECTED: RequestRejected,
+  SESSION_FULL: SessionFull,
+};
+export type JoinError = keyof typeof JOIN_ERRORS;
+
+/**
+ * Checks 2–7 of `POST /sessions/{id}/join` in order (participation.md): the
+ * error it answers, `null` when it doesn't refuse. An invited caller skips
+ * checks 5 and 6: the host chose the person.
+ */
+export function joinError(
+  session: Pick<
+    SessionState,
+    | 'status'
+    | 'startTime'
+    | 'confirmationDeadline'
+    | 'privacy'
+    | 'maxParticipants'
+    | 'joinedCount'
+    | 'reservedSlots'
+  >,
+  caller: JoinContext,
+  now: Date,
+): JoinError | null {
+  if (caller.participation === 'joined' || caller.participation === 'pending')
+    return null;
+  if (!isBeforeStart(session, now)) return 'SESSION_NOT_JOINABLE';
+  if (now >= session.confirmationDeadline!) return 'DEADLINE_PASSED';
+  if (!caller.invited) {
+    if (session.privacy === 'friend_only' && !caller.isFriendOfHost)
+      return 'NOT_FRIEND_OF_HOST';
+    if (caller.participation === 'rejected') return 'REQUEST_REJECTED';
+  }
+  return availableSlots(session) === 0 ? 'SESSION_FULL' : null;
+}
+
 /**
  * The per-person share (objects.md § Session): `split_total` shares are
  * rounded up, so they never add up to less than the total. `null` while a
@@ -522,21 +572,13 @@ export class Session {
   }
 
   /**
-   * `POST /sessions/{id}/join`, checks 3–7 in order (participation.md):
-   * joinable, before the deadline, a friend on `friend_only`, not rejected,
-   * a free spot. An invited caller skips checks 5 and 6 and joins directly,
-   * as `PATCH /invitations/{id}` does (participation.md). Returns the
-   * status the caller gets.
+   * `POST /sessions/{id}/join` by someone who isn't in it (`joinError`).
+   * An invited caller joins directly, as `PATCH /invitations/{id}` does.
+   * Returns the status the caller gets.
    */
   checkJoin(caller: JoinContext, now: Date): 'joined' | 'pending' {
-    if (!this.isBeforeStart(now)) throw new SessionNotJoinable();
-    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
-    if (!caller.invited) {
-      if (this.state.privacy === 'friend_only' && !caller.isFriendOfHost)
-        throw new NotFriendOfHost();
-      if (caller.participation === 'rejected') throw new RequestRejected();
-    }
-    if (availableSlots(this.state) === 0) throw new SessionFull();
+    const error = joinError(this.state, caller, now);
+    if (error) throw new JOIN_ERRORS[error]();
     return caller.invited || this.state.privacy !== 'request'
       ? 'joined'
       : 'pending';
@@ -854,10 +896,7 @@ export class Session {
 
   /** `open` or `confirmed`, and not started: the session can still be edited, cancelled or rescheduled. */
   isBeforeStart(now: Date): boolean {
-    return (
-      (this.state.status === 'open' || this.state.status === 'confirmed') &&
-      now < this.state.startTime!
-    );
+    return isBeforeStart(this.state, now);
   }
 
   private checkEditable(now: Date): void {

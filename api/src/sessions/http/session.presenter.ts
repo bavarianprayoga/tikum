@@ -14,8 +14,10 @@ import {
 import {
   availableSlots,
   feePerPerson,
+  joinError,
   type FeeType,
   type Privacy,
+  type SessionStatus,
 } from '../domain/session.js';
 
 /** [Invitation](docs/backend/api/objects.md#invitation). */
@@ -74,6 +76,15 @@ export const sessionSchema = sessionSummarySchema
     is_host: z.boolean(),
     my_participation_status: z
       .enum(['pending', 'joined', 'left', 'rejected', 'expired'])
+      .nullable(),
+    join_error: z
+      .enum([
+        'SESSION_NOT_JOINABLE',
+        'DEADLINE_PASSED',
+        'NOT_FRIEND_OF_HOST',
+        'REQUEST_REJECTED',
+        'SESSION_FULL',
+      ])
       .nullable(),
     my_invitation: invitationSchema.nullable(),
     friends_going: z.array(profileSummarySchema),
@@ -171,6 +182,21 @@ export function presentSession(
     my_participation_status: session.my_participation_status as z.infer<
       typeof sessionSchema
     >['my_participation_status'],
+    join_error: joinError(
+      {
+        ...counts,
+        status: session.status as SessionStatus,
+        startTime: session.start_time,
+        confirmationDeadline: session.confirmation_deadline,
+        privacy: session.privacy as Privacy | null,
+      },
+      {
+        invited: invitation?.status === 'pending',
+        isFriendOfHost: host.is_friend,
+        participation: session.my_participation_status,
+      },
+      new Date(),
+    ),
     my_invitation:
       invitation &&
       presentInvitation(invitation, session.confirmation_deadline, host),

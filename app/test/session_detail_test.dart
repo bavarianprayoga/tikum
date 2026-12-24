@@ -413,6 +413,33 @@ void main() {
     expect(find.text('Full'), findsOneWidget);
   });
 
+  testWidgets("a friends-only session of someone I'm not friends with", (
+    tester,
+  ) async {
+    final api = _editedApi((name, rows) {
+      if (name == 'sessions') _row(rows, 's26')['privacy'] = 'friend_only';
+    });
+    await _pumpDetail(tester, 's26', api: api);
+
+    expect(find.text("Only Nadia's friends can join"), findsOneWidget);
+    expect(find.widgetWithText(TikumActionBar, 'Friends only'), findsOneWidget);
+    expect(find.textContaining('Join for '), findsNothing);
+  });
+
+  testWidgets('a full session past its deadline says joining is closed', (
+    tester,
+  ) async {
+    final api = _editedApi((name, rows) {
+      if (name == 'sessions') {
+        _row(rows, 's4-full')['sample_now'] = '2025-11-16T05:30:00+07:00';
+      }
+    });
+    await _pumpDetail(tester, 's4-full', api: api);
+
+    expect(find.text('Joining is closed'), findsOneWidget);
+    expect(find.text('Full'), findsNothing);
+  });
+
   // BB-02-08 / UC-08 2a: the chat is for members only.
   group('cancelled or rescheduled session', () {
     testWidgets('a member sees View chat and the built-in reason', (

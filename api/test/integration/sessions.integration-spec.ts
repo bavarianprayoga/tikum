@@ -213,7 +213,7 @@ describe('SessionQuery', () => {
       });
     }));
 
-  it('returns the latest invitation while it is pending, declined or expired and the session joinable', () =>
+  it('returns the pending invitation, else the latest, while it is pending, declined or expired and the session joinable', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
       const host = await createUser(trx, 'host');
@@ -250,14 +250,24 @@ describe('SessionQuery', () => {
         source: 'friend',
       });
 
+      // An undone decline is pending again, before a later declined one: the
+      // join would accept it.
+      const later = await invite('declined', '2026-11-11T12:00:00Z');
+      const setStatus = (invitation: string, status: string) =>
+        trx
+          .updateTable('invitations')
+          .set({ status })
+          .where('id', '=', invitation)
+          .execute();
+      await setStatus(declined.id, 'pending');
+      await expect(latest()).resolves.toMatchObject({ id: declined.id });
+      await setStatus(declined.id, 'declined');
+      await expect(latest()).resolves.toMatchObject({ id: later.id });
+
       const pending = await invite('pending', '2026-11-12T00:00:00Z');
       await expect(latest()).resolves.toMatchObject({ id: pending.id });
 
-      await trx
-        .updateTable('invitations')
-        .set({ status: 'accepted' })
-        .where('id', '=', pending.id)
-        .execute();
+      await setStatus(pending.id, 'accepted');
       // The latest is accepted: the older declined one doesn't show.
       await expect(latest()).resolves.toBeNull();
 

@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/copy_feedback.dart';
 import '../../core/format.dart';
 import '../../core/haptics.dart';
-import '../../core/models/models.dart' show AttendanceRecord, Session;
+import '../../core/models/models.dart'
+    show AttendanceRecord, JoinError, Session;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -161,23 +162,18 @@ _View _viewOf(Session s) {
   if (s.isPending) return _View.requested;
   if (s.isInvited) return _View.invited;
   if (s.isRejected) return _View.rejected;
+  if (s.canJoin) return _View.canJoin;
   // An expired invitation takes over only when the session can't be joined
   // the normal way; otherwise Join stays, with a short notice.
-  final joinable = s.canJoin && (!s.isFriendOnly || s.host.isFriend);
-  if (s.hasExpiredInvitation && !joinable) {
-    return _View.invitationExpired;
-  }
-  if (s.isFull) return _View.full;
-  // A friends-only session lists on the host's profile for everyone, but
-  // only friends (or the invited, above) can join (sessions.md).
-  if (joinable) return _View.canJoin;
+  if (s.hasExpiredInvitation) return _View.invitationExpired;
+  if (s.joinError == JoinError.full) return _View.full;
   return _View.closed;
 }
 
-/// Closed to me only because it's friends-only and I'm not the host's
-/// friend.
+/// Closed to me because it's friends-only and I'm not the host's friend. The
+/// deadline, which may pass while the page is open, closes it to everyone.
 bool _friendsOnlyToMe(Session s) =>
-    s.canJoin && s.isFriendOnly && !s.host.isFriend;
+    s.joinError == JoinError.friendsOnly && !s.isPastDeadline;
 
 bool _invitedByReschedule(Session s) =>
     s.myInvitation != null &&

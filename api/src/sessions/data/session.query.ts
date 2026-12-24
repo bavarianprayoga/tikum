@@ -371,8 +371,8 @@ export class SessionQuery {
             .whereRef('mp.session_id', '=', 's.id')
             .where('mp.user_id', '=', userId)
             .as('my_participation_status'),
-          // The latest invitation, while it's pending, declined or expired
-          // and the session can still be joined.
+          // The pending invitation, else the latest, while it's pending,
+          // declined or expired and the session can still be joined.
           jsonObjectFrom(
             eb
               .selectFrom('invitations as i')
@@ -387,7 +387,7 @@ export class SessionQuery {
                 sql<boolean>`i.id = (
                 select li.id from invitations li
                 where li.session_id = s.id and li.user_id = ${userId}::uuid
-                order by li.sent_at desc, li.id desc
+                order by (li.status = 'pending') desc, li.sent_at desc, li.id desc
                 limit 1
               )`,
               )
