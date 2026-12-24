@@ -58,7 +58,7 @@ export class ParticipationRepository {
         sessionId: row.session_id,
         userId: row.user_id,
         status: 'joined',
-        joinedAt: row.joined_at!,
+        joinedAt: row.joined_at,
         leftAt: row.left_at,
         attended: row.attended,
       }),

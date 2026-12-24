@@ -131,7 +131,13 @@ describe('schema constraints', () => {
         await expect(
           trx
             .insertInto('chat_rooms')
-            .values({ type, name, created_by })
+            .values({
+              type,
+              name,
+              created_by,
+              recipient_id:
+                type === 'direct' ? await createUser(trx, 'recipient') : null,
+            })
             .execute(),
         ).rejects.toMatchObject({ constraint: 'chat_rooms_group_name_check' });
       }),

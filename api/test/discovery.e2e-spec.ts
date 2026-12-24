@@ -210,20 +210,35 @@ describe('Discovery (e2e)', () => {
       .values({ blocker_id: blocker.id, blocked_id: blocked.id })
       .execute();
 
-  const report = (
+  const report = async (
     reporter: TestUser,
     sessionId: string,
-    values: { hide_session: boolean; status?: string },
-  ) =>
-    db
+    values: { hide_session: boolean; reviewed?: boolean },
+  ) => {
+    const { host_id } = await db
+      .selectFrom('sessions')
+      .select('host_id')
+      .where('id', '=', sessionId)
+      .executeTakeFirstOrThrow();
+    const decision =
+      values.reviewed &&
+      (await db
+        .insertInto('moderation_decisions')
+        .values({ offender_id: host_id, decision: 'none', is_strike: false })
+        .returning('id')
+        .executeTakeFirstOrThrow());
+    await db
       .insertInto('reports')
       .values({
         reporter_id: reporter.id,
         session_id: sessionId,
+        offender_id: host_id,
         reason: 'spam',
-        ...values,
+        hide_session: values.hide_session,
+        ...(decision && { status: 'reviewed', decision_id: decision.id }),
       })
       .execute();
+  };
 
   /** `count` throwaway users joined to the session. */
   let extras: TestUser[] = [];
@@ -565,7 +580,7 @@ describe('Discovery (e2e)', () => {
       const hiddenReviewed = await session(host);
       await report(caller, hiddenReviewed.id, {
         hide_session: true,
-        status: 'reviewed',
+        reviewed: true,
       });
       await session(host, { privacy: 'friend_only' });
       await session(host, { status: 'draft' });

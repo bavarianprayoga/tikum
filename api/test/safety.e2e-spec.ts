@@ -7,7 +7,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import type { Database } from '../src/database/executor.js';
+import type { Database, Executor } from '../src/database/executor.js';
 import { SafetyService } from '../src/safety/safety.service.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
 import { UsersService } from '../src/users/users.service.js';
@@ -111,6 +111,33 @@ describe('Blocks and reports (e2e)', () => {
         status: 'pending',
         requested_at: new Date(),
       })
+      .execute();
+
+  /** Closes the report as a review that found nothing. */
+  const closeReport = (executor: Executor, id: string) =>
+    executor
+      .with('decision', (qb) =>
+        qb
+          .insertInto('moderation_decisions')
+          .columns(['offender_id', 'decision', 'is_strike'])
+          .expression((eb) =>
+            eb
+              .selectFrom('reports')
+              .select([
+                'offender_id',
+                sql.lit('none').as('decision'),
+                sql.lit(false).as('is_strike'),
+              ])
+              .where('id', '=', id),
+          )
+          .returning('id'),
+      )
+      .updateTable('reports')
+      .set((eb) => ({
+        status: 'reviewed',
+        decision_id: eb.selectFrom('decision').select('id'),
+      }))
+      .where('id', '=', id)
       .execute();
 
   const invite = (sessionId: string, user: TestUser) =>
@@ -656,11 +683,7 @@ describe('Blocks and reports (e2e)', () => {
       });
 
       // Once reviewed, the same target can be reported again.
-      await db
-        .updateTable('reports')
-        .set({ status: 'reviewed' })
-        .where('id', '=', body.id)
-        .execute();
+      await closeReport(db, body.id);
       const { body: next } = await as(caller)
         .post('/v1/reports', {
           session_id: session.id,
@@ -1481,11 +1504,7 @@ describe('Blocks and reports (e2e)', () => {
       const other = await db.startTransaction().execute();
       try {
         // The other review holds the report's lock until it commits.
-        await other
-          .updateTable('reports')
-          .set({ status: 'reviewed' })
-          .where('id', '=', id)
-          .execute();
+        await closeReport(other, id);
         const review = safety.reviewReport(id, { type: 'ban' });
         await expect
           .poll(async () => {
