@@ -190,14 +190,21 @@ void main() {
       expect(_when('Mon 17 Nov, 19:00'), findsOneWidget);
       expect(_deadlineField('24 hours before start'), findsOneWidget);
 
-      // The body Create sends: Save as draft posts the same fields.
       await tester.tap(find.bySemanticsLabel('Close'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save as draft'));
       await tester.pumpAndSettle();
       final body = transport.posts.single;
       expect(body['start_time'], '2025-11-17T19:00:00+07:00');
-      expect(body['confirmation_deadline'], '2025-11-16T19:00:00+07:00');
+      expect(body['confirmation_deadline'], isNull);
+
+      // Reopened, the draft still follows the default for its start.
+      GoRouter.of(tester.element(find.byType(Scaffold).first))
+          .go('/create/new?draft=${body['id']}');
+      await tester.pumpAndSettle();
+      expect(_deadlineField('24 hours before start'), findsOneWidget);
+      await _pickStartDay(tester, '16');
+      expect(_deadlineField('1 hour before start'), findsOneWidget);
     });
 
     testWidgets('is 1 hour for a start 47.5 hours away', (tester) async {

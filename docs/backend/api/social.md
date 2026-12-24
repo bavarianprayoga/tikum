@@ -37,7 +37,7 @@ Username prefix matches come first, by `username`, then the other name matches, 
 | --- | --- |
 | `limit` | Default 20, maximum 50. No cursor. |
 
-Only `joined` participations count, on both sides, in sessions of any status but `cancelled` (people from a cancelled session never met); the host's own participation is `joined`. Deleted accounts are excluded. Ordered by the number of shared sessions, then the most recent shared session's `start_time`, then user id. `last_shared_session` is that most recent shared session, by `start_time`.
+Only `joined` participations count, on both sides, in sessions of any status but `cancelled` (people from a cancelled session never met) and `rescheduled` (it's held as its replacement, which counts by itself); the host's own participation is `joined`. Deleted accounts are excluded. Ordered by the number of shared sessions, then the most recent shared session's `start_time`, then user id. `last_shared_session` is that most recent shared session, by `start_time`.
 
 ```json
 {

@@ -247,26 +247,6 @@ String _venueDetail(Session s) {
   return '${s.area.nameWithCity} · ${distanceLabel(km)}';
 }
 
-/// "Running" for "Morning Run 5K" (matched against the category's
-/// activities), else the category label.
-String _activityName(Session s) {
-  final activities = s.category.activities;
-  if (activities != null) {
-    final words = s.name
-        .toLowerCase()
-        .split(RegExp(r'[^a-z0-9]+'))
-        .where((w) => w.length >= 3)
-        .toList();
-    for (final raw in activities.split(',')) {
-      final activity = raw.trim().replaceAll('.', '');
-      if (activity.length < 3) continue;
-      final stem = activity.substring(0, 3).toLowerCase();
-      if (words.any((w) => w.startsWith(stem))) return activity;
-    }
-  }
-  return s.categoryLabel;
-}
-
 String _others(int n) => n == 1 ? '1 other' : '$n others';
 
 String _joinNames(List<String> names) {
@@ -749,7 +729,7 @@ class _SessionDetailBody extends ConsumerWidget {
         return [
           TikumNotice(
             title: '$host declined your request',
-            body: 'Look for another ${_activityName(s)} session',
+            body: 'Look for another ${s.categoryLabel} session',
           ),
         ];
       case _View.canJoin:
@@ -766,7 +746,7 @@ class _SessionDetailBody extends ConsumerWidget {
           TikumNotice(
             title: 'This session is full',
             body:
-                'Look for another ${_activityName(s)} session, or check back '
+                'Look for another ${s.categoryLabel} session, or check back '
                 'if '
                 'someone leaves',
           ),

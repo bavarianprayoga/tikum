@@ -405,6 +405,14 @@ describe('People and friends (e2e)', () => {
         .set({ status: 'cancelled', cancel_reason: 'Rain' })
         .where('id', '=', cancelled.id)
         .execute();
+      // Nor does a rescheduled one: its replacement counts instead.
+      const rescheduled = await create(caller, 144);
+      await join(rescheduled.id, both);
+      await db
+        .updateTable('sessions')
+        .set({ status: 'rescheduled' })
+        .where('id', '=', rescheduled.id)
+        .execute();
 
       // Excluded: a pending participant, requests either way, blocks either
       // way, a deleted profile, and the friend who hosts `later`.

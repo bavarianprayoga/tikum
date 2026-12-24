@@ -1368,8 +1368,9 @@ class SampleBackend {
     } else {
       row['fee_amount'] ??= 0;
     }
-    // A draft keeps them null, as on the API.
-    if (row['status'] != 'draft') {
+    // A draft keeps them null, and its deadline, as on the API.
+    final isDraft = row['status'] == 'draft';
+    if (!isDraft) {
       row['min_participants'] ??= 4;
       row['max_participants'] ??= 8;
     }
@@ -1389,9 +1390,11 @@ class SampleBackend {
     }
     final start = _t(row['start_time']);
     row['end_time'] ??= jakartaIso(start.add(const Duration(hours: 2)));
-    row['confirmation_deadline'] ??= jakartaIso(
-      start.subtract(const Duration(hours: 1)),
-    );
+    if (!isDraft) {
+      row['confirmation_deadline'] ??= jakartaIso(
+        start.subtract(const Duration(hours: 1)),
+      );
+    }
   }
 
   void _checkDeadline(_Row row) {
