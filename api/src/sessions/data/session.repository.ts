@@ -133,9 +133,6 @@ export class SessionRepository {
         sql<number>`(select count(*)::int from participations p where p.session_id = s.id and p.status = 'joined')`.as(
           'joined_count',
         ),
-        sql<number>`(select count(*)::int from participations p where p.session_id = s.id and p.status = 'left' and p.left_at >= s.confirmation_deadline)`.as(
-          'left_since_deadline',
-        ),
       ])
       .where('s.id', '=', id)
       .executeTakeFirst();
@@ -146,7 +143,6 @@ export class SessionRepository {
       status: row.status as SessionStatus,
       cancelReason: row.cancel_reason,
       joinedCount: row.joined_count,
-      leftSinceDeadline: row.left_since_deadline,
       deadlineOutcome: row.deadline_outcome as DeadlineOutcome | null,
       name: row.name,
       description: row.description,

@@ -610,7 +610,6 @@ describe('Session', () => {
       const old = stored({
         confirmationDeadline: at(-1),
         deadlineOutcome: 'under_minimum',
-        leftSinceDeadline: 1,
         minParticipants: 2,
       });
       const replacement = old.reschedule(NEW, times, null, RULES);
@@ -704,15 +703,18 @@ describe('Session', () => {
       expect(manual.status).toBe('open');
     });
 
-    it('counts back those who left since the deadline, so the outcome is the one at the deadline', () => {
-      // 5 at the deadline, 2 of them left before the job ran.
-      const left = { leftSinceDeadline: 2, autoCancel: true };
-      expect(stored({ joinedCount: 3, ...left }).resolveDeadline(at(47))).toBe(
-        'confirmed',
-      );
-      expect(stored({ joinedCount: 2, ...left }).resolveDeadline(at(47))).toBe(
+    it('is confirmed before a leave only past an undecided deadline, at its minimum', () => {
+      const before = (state: Partial<SessionState>, now: Date) => {
+        const session = stored(state);
+        return [session.confirmBeforeLeave(now), session.status];
+      };
+      expect(before({ joinedCount: 5 }, at(47))).toEqual([true, 'confirmed']);
+      expect(before({ joinedCount: 5 }, at(46))).toEqual([false, 'open']);
+      expect(before({ joinedCount: 4 }, at(47))).toEqual([false, 'open']);
+      expect(before({ joinedCount: 5, status: 'cancelled' }, at(47))).toEqual([
+        false,
         'cancelled',
-      );
+      ]);
     });
 
     it('decides nothing again once the deadline left the session under the minimum', () => {
@@ -749,13 +751,10 @@ describe('Session', () => {
       expect(confirmed.status).toBe('confirmed');
     });
 
-    it('confirms at its start a session whose deadline was never decided, at the minimum as of the deadline', () => {
+    it('confirms at its start a session whose deadline was never decided, at the minimum', () => {
       const reached = stored({ reservedSlots: 2 });
       expect(reached.resolveStart(at(48))).toBe('confirmed');
       expect(reached.status).toBe('confirmed');
-      expect(stored({ leftSinceDeadline: 2 }).resolveStart(at(48))).toBe(
-        'confirmed',
-      );
       // The deadline left it under the minimum: cancelled whatever the count.
       const decided = stored({
         reservedSlots: 2,
@@ -798,14 +797,6 @@ describe('Session', () => {
       ).toBe(true);
       expect(
         stored({ status: 'confirmed' }).isReminderDue(
-          'start_1h',
-          at(47),
-          at(47),
-        ),
-      ).toBe(true);
-      // It had its minimum at the deadline, and one left since: the job confirms it.
-      expect(
-        stored({ joinedCount: 4, leftSinceDeadline: 1 }).isReminderDue(
           'start_1h',
           at(47),
           at(47),
