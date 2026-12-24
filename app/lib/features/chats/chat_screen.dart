@@ -121,13 +121,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver, UndoToasts {
-  final TextEditingController _text = TextEditingController();
   final ScrollController _scroll = ScrollController();
-  final List<NewAttachment> _picked = [];
-
-  /// Live: device photos and compressed videos in the tray, uploaded when
-  /// the message is sent.
-  final List<PickedMedia> _devicePicked = [];
 
   /// Message ids (stored or in the outbox) that have been in the list.
   final Set<String> _listed = {};
@@ -144,9 +138,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool _compressing = false;
 
   /// Kept for [dispose], where `ref` can't be used.
-  late final MediaUploader? _uploader;
   late final ChatActions _actions;
-  late final ChatDrafts _drafts;
+
+  /// What the composer holds, shared with any other open page of the chat
+  /// (Message on the profile behind the header opens a second one).
+  late final ChatDraft _draft;
 
   /// Messages unsent on screen whose DELETE waits for the Undo toast to
   /// close, or is on its way (chats.md: unsending is final, so Undo delays
@@ -339,12 +335,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _onCovered(AnimationStatus status) {
-    if (status != AnimationStatus.dismissed) return;
-    _catchUpRead();
-    // Once the page that was over it is gone and has left its draft.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _takeDraftBack()) setState(() {});
-    });
+    if (status == AnimationStatus.dismissed) _catchUpRead();
   }
 
   @override
@@ -365,21 +356,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   final FocusNode _focus = FocusNode();
 
-  /// The message the composer replies to (swipe or "Reply").
-  MessageQuote? _replyTo;
-
-  /// My message the composer edits ("Edit"); exclusive with [_replyTo].
+  /// My message the composer edits ("Edit"), in a field of its own: the
+  /// draft waits as it is.
   ChatMessage? _editing;
-
-  /// What the field held before "Edit", put back when edit mode ends.
-  TextEditingValue _draft = TextEditingValue.empty;
+  final TextEditingController _edited = TextEditingController();
 
   /// The edit's PATCH is on its way: Save waits.
   bool _saving = false;
-
-  /// Mentions picked in the composer: user id to the name written after
-  /// "@" (chats.md § Mentions).
-  final Map<String, String> _mentioned = {};
 
   /// Members offered for the "@…" word at the cursor; empty when none.
   List<ProfileSummary> _suggestions = const [];
@@ -417,17 +400,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void initState() {
     super.initState();
-    _uploader = ref.read(mediaUploaderProvider);
     _actions = ref.read(chatActionsProvider);
-    _drafts = ref.read(chatDraftsProvider);
-    if (_drafts.take(widget.chatId) case final draft?) {
-      _useDraft(draft);
-    } else {
-      unawaited(_restoreDraft());
-    }
+    _draft = ref.read(chatDraftProvider(widget.chatId))
+      ..addListener(_onDraftChange);
+    _draft.text
+      ..addListener(_onComposerChange)
+      ..addListener(_onMentionChange);
     _scroll.addListener(_onScroll);
-    _text.addListener(_onComposerChange);
-    _text.addListener(_onMentionChange);
     _focus.addListener(_onComposerChange);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -528,75 +507,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     chatMessagesProvider(widget.chatId),
   ]);
 
-  // ------------------------------------------------------------ draft
-
-  /// What the composer holds, for the next visit. An edit isn't part of it:
-  /// Back asks first ([_leaveEdit]).
-  ChatDraft get _asDraft => ChatDraft(
-    text: _editing == null ? _text.text : _draft.text,
-    replyTo: _replyTo,
-    mentions: Map.of(_mentioned),
-    attachments: List.of(_picked),
-    device: List.of(_devicePicked),
-  );
-
-  /// The chat's draft is this page's: it was put in the composer or kept from
-  /// it. Until then an empty composer doesn't mean there is none: it's still
-  /// being read, or another page of the same chat has it.
-  bool _hasDraft = false;
-
-  /// The text the last draft came with.
-  String _draftText = '';
-
-  /// Keeps what the composer holds, with [leaving] as the page closes.
-  void _keepDraft({bool leaving = false}) {
-    final draft = _asDraft;
-    if (draft.isEmpty && !_hasDraft) return;
-    _hasDraft = true;
-    if (leaving) {
-      _drafts.leave(widget.chatId, draft);
-    } else {
-      _drafts.save(widget.chatId, draft);
-    }
-  }
-
-  void _useDraft(ChatDraft draft) {
-    _hasDraft = true;
-    _draftText = draft.text;
-    _text.value = TextEditingValue(
-      text: draft.text,
-      selection: TextSelection.collapsed(offset: draft.text.length),
-    );
-    _replyTo = draft.replyTo;
-    _mentioned
-      ..clear()
-      ..addAll(draft.mentions);
-    _picked.addAll(draft.attachments);
-    _devicePicked.addAll(draft.device);
-  }
-
-  /// The draft an earlier run of the app left, unless something is written
-  /// already.
-  Future<void> _restoreDraft() async {
-    final draft = await _drafts.read(widget.chatId);
-    if (draft == null || !mounted || !_asDraft.isEmpty || _editing != null) {
-      return;
-    }
-    setState(() => _useDraft(draft));
-  }
-
-  /// The same chat was open over this page (Message on the profile behind the
-  /// header): what its composer was left with goes on here, also when that is
-  /// nothing, as it was sent. Not when something else is written here already.
-  /// Returns whether the composer changed.
-  bool _takeDraftBack() {
-    final untouched = _text.text.isEmpty || _text.text == _draftText;
-    if (_editing != null || !untouched) return false;
-    final draft = _drafts.take(widget.chatId);
-    if (draft == null) return false;
-    _useDraft(draft);
-    return true;
-  }
+  /// The draft's reply or tray changed, here or on another page of the chat.
+  void _onDraftChange() => setState(() {});
 
   /// A direct chat's "online" / "last seen" follows the clock and the
   /// other person (me.md § Last seen): a minute after the room last loaded
@@ -629,8 +541,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _lastSeenTimer?.cancel();
         _lastSeenTimer = null;
         // Android may close the app from here on.
-        if (_takeDraftBack()) setState(() {});
-        _keepDraft();
+        _draft.keep();
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
@@ -657,7 +568,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         room.requestStatus == 'declined') {
       return;
     }
-    if (!_focus.hasFocus || _text.text.trim().isEmpty) {
+    if (!_focus.hasFocus || _draft.text.text.trim().isEmpty) {
       _stopTyping();
       return;
     }
@@ -758,8 +669,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _route?.secondaryAnimation?.removeStatusListener(_onCovered);
-    _text.removeListener(_onComposerChange);
-    _text.removeListener(_onMentionChange);
+    _draft
+      ..removeListener(_onDraftChange)
+      ..text.removeListener(_onComposerChange)
+      ..text.removeListener(_onMentionChange)
+      ..keep();
     _focus.removeListener(_onComposerChange);
     _stopTyping();
     _typingThrottle?.cancel();
@@ -773,10 +687,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _highlightTimer?.cancel();
     _scrollIdle?.cancel();
     _focus.dispose();
-    _takeDraftBack();
-    _keepDraft(leaving: true);
     _listFade.dispose();
-    _text.dispose();
+    _edited.dispose();
     _scroll.dispose();
     _scrolledUp.dispose();
     _arrivals.dispose();
@@ -917,9 +829,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       unawaited(_saveEdit());
       return;
     }
-    final text = _text.text.trim();
-    if (text.isEmpty && _picked.isEmpty && _devicePicked.isEmpty) return;
-    if (_picked.length + _devicePicked.length > maxAttachmentsPerMessage) {
+    final text = _draft.text.text.trim();
+    if (text.isEmpty && _draft.attachmentCount == 0) return;
+    if (_draft.attachmentCount > maxAttachmentsPerMessage) {
       showTikumToast(context, tooManyAttachmentsMessage);
       return;
     }
@@ -927,7 +839,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final mentions = room == null || room.isDirect
         ? const <MentionRange>[]
         : findMentions(text, {
-            for (final MapEntry(:key, :value) in _mentioned.entries)
+            for (final MapEntry(:key, :value) in _draft.mentions.entries)
               key: [value],
           });
     // Like WhatsApp, sending jumps straight to the newest message, so the
@@ -939,48 +851,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         .read(chatOutboxProvider(widget.chatId).notifier)
         .send(
           text,
-          attachments: List.of(_picked),
-          device: List.of(_devicePicked),
-          replyTo: _replyTo,
+          attachments: List.of(_draft.samples),
+          device: List.of(_draft.device),
+          replyTo: _draft.replyTo,
           mentions: mentions,
         );
-    _mentioned.clear();
-    _text.clear();
-    setState(() {
-      _picked.clear();
-      _devicePicked.clear();
-      _replyTo = null;
-    });
-    _keepDraft();
+    _draft.sent();
     _scrollToBottom();
   }
 
   // ------------------------------------------------------------ editing
 
   /// "Edit": the composer holds [m]'s text, focused, with the edit bar in
-  /// place of a reply. The field's draft waits in [_draft], and the reply
-  /// with it.
+  /// place of a reply.
   void _startEdit(ChatMessage m) {
     final text = m.content ?? '';
-    if (_editing == null) _draft = _text.value;
+    _edited.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
     setState(() {
       _editing = m;
       _suggestions = const [];
       _mentionWord = null;
     });
-    _text.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
+    _stopTyping();
     _focus.requestFocus();
   }
 
-  /// Leaves edit mode and puts the draft back in the field.
+  /// Leaves edit mode: the field shows the draft again.
   void _cancelEdit() {
     if (_editing == null) return;
     setState(() => _editing = null);
-    _text.value = _draft;
-    _draft = TextEditingValue.empty;
+    _onComposerChange();
+    _onMentionChange();
   }
 
   /// Back while editing: a changed text asks first, since it can't be kept
@@ -989,7 +893,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final m = _editing;
     if (m == null) return;
     final nav = Navigator.of(context);
-    if (_text.text.trim() != (m.content ?? '').trim()) {
+    if (_edited.text.trim() != (m.content ?? '').trim()) {
       final discard = await showTikumDialog<bool>(
         context,
         builder: (dialogContext) => TikumDialog(
@@ -1012,7 +916,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _saveEdit() async {
     final m = _editing;
     if (m == null || _saving) return;
-    final text = _text.text.trim();
+    final text = _edited.text.trim();
     if (text == (m.content ?? '').trim()) {
       _cancelEdit();
       return;
@@ -1061,7 +965,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// and what follows the "@". Null elsewhere, while editing, and when the
   /// text after "@" has a space.
   (TextRange, String)? _mentionQuery() {
-    final value = _text.value;
+    final value = _draft.text.value;
     final selection = value.selection;
     if (!selection.isValid || !selection.isCollapsed) return null;
     final text = value.text;
@@ -1125,7 +1029,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _pickMention(ProfileSummary p) {
     final word = _mentionWord;
     if (word == null) return;
-    final text = _text.text;
+    final text = _draft.text.text;
     if (word.end > text.length) return;
     final shared = ref
         .read(chatProvider(widget.chatId))
@@ -1137,8 +1041,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final end = word.end < text.length && text[word.end] == ' '
         ? word.end + 1
         : word.end;
-    _mentioned[p.id] = name;
-    _text.value = TextEditingValue(
+    _draft.mentions[p.id] = name;
+    _draft.text.value = TextEditingValue(
       text: text.replaceRange(word.start, end, insert),
       selection: TextSelection.collapsed(offset: word.start + insert.length),
     );
@@ -1226,8 +1130,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
     ref
         .read(chatOutboxProvider(widget.chatId).notifier)
-        .send(picked.caption, replyTo: _replyTo, location: picked.location);
-    setState(() => _replyTo = null);
+        .send(
+          picked.caption,
+          replyTo: _draft.replyTo,
+          location: picked.location,
+        );
+    _draft.replyTo = null;
     _scrollToBottom();
   }
 
@@ -1258,8 +1166,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final uploader = ref.read(mediaUploaderProvider);
     if (uploader != null) {
       // Live: device photos and videos go to the tray; Send uploads them.
-      final room =
-          maxAttachmentsPerMessage - _picked.length - _devicePicked.length;
+      final room = maxAttachmentsPerMessage - _draft.attachmentCount;
       if (room <= 0) {
         showTikumToast(context, tooManyAttachmentsMessage);
         return;
@@ -1273,7 +1180,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           PickedImage() => media,
           PickedVideo() => await _compress(uploader, media),
         };
-        if (ready != null && mounted) setState(() => _devicePicked.add(ready));
+        if (ready != null && mounted) _draft.addDevice(ready);
       }
       return;
     }
@@ -1282,8 +1189,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       builder: (_) => const SampleMediaPickerSheet(),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
-    setState(() => _picked.addAll(picked));
-    if (_picked.length > maxAttachmentsPerMessage) {
+    _draft.addSamples(picked);
+    if (_draft.attachmentCount > maxAttachmentsPerMessage) {
       showTikumToast(context, tooManyAttachmentsMessage);
     }
   }
@@ -1355,21 +1262,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       height: compressed.height,
       sizeBytes: compressed.sizeBytes,
     );
-  }
-
-  /// Deletes a compressed video's file once it leaves the tray.
-  void _discard(PickedMedia media) {
-    if (media is PickedVideo) _uploader?.discard(media);
-  }
-
-  /// [index] counts the tray: sample picks first, then device media.
-  void _removePicked(int index) {
-    if (index < 0) return;
-    if (index < _picked.length) {
-      setState(() => _picked.removeAt(index));
-    } else if (index - _picked.length < _devicePicked.length) {
-      setState(() => _discard(_devicePicked.removeAt(index - _picked.length)));
-    }
   }
 
   // ------------------------------------------------------------ message sheets
@@ -1486,10 +1378,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Swipe or "Reply": the composer quotes [m] and takes the focus. A reply
-  /// leaves edit mode, with the draft back in the field.
+  /// leaves edit mode.
   void _startReply(ChatMessage m) {
     _cancelEdit();
-    setState(() => _replyTo = MessageQuote.of(m));
+    _draft.replyTo = MessageQuote.of(m);
     _focus.requestFocus();
   }
 
@@ -3283,6 +3175,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final session = room?.session;
     final editing = _editing;
+    final replyTo = _draft.replyTo;
 
     // Someone typing rebuilds the header only.
     final header = ValueListenableBuilder<Set<String>>(
@@ -3350,12 +3243,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               final upload = ref.watch(chatUploadProvider(widget.chatId));
               return TikumComposer(
                 compact: compact,
-                controller: _text,
+                controller: editing == null ? _draft.text : _edited,
                 focusNode: _focus,
-                replyTo: _replyTo == null || editing != null
+                replyTo: replyTo == null || editing != null
                     ? null
-                    : _quote(_replyTo!, meId, jump: false),
-                onCancelReply: () => setState(() => _replyTo = null),
+                    : _quote(replyTo, meId, jump: false),
+                onCancelReply: () => _draft.replyTo = null,
                 editing: editing == null ? null : editing.content ?? '',
                 onCancelEdit: _cancelEdit,
                 editCanBeEmpty:
@@ -3371,15 +3264,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 attachments: editing != null
                     ? const []
                     : [
-                        for (final a in _picked) _pickedItem(a),
-                        for (final d in _devicePicked) _deviceItem(d),
+                        for (final a in _draft.samples) _pickedItem(a),
+                        for (final d in _draft.device) _deviceItem(d),
                       ],
-                onRemove: _removePicked,
+                onRemove: _draft.removeAttachment,
                 preparing: _compressing,
                 onAddMore:
                     _compressing ||
                         editing != null ||
-                        (_picked.isEmpty && _devicePicked.isEmpty)
+                        _draft.attachmentCount == 0
                     ? null
                     : _openPicker,
                 maxAttachments: maxAttachmentsPerMessage,
@@ -3410,7 +3303,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           list: list,
           mentions: mentions,
           composer: composer,
-          quoting: _short && (_replyTo != null || editing != null),
+          quoting: _short && (replyTo != null || editing != null),
         ),
       ),
     );

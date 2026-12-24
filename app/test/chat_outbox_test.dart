@@ -251,9 +251,9 @@ void main() {
     server.offline = true;
     final first = run();
     first.read(outbox.notifier).send('See you there');
-    first
-        .read(chatDraftsProvider)
-        .leave(ChatServer.room, const ChatDraft(text: 'And'));
+    first.read(chatDraftProvider(ChatServer.room))
+      ..text.text = 'And'
+      ..keep();
     await until(
       () => files('chat_outbox').isNotEmpty && files('chat_draft').isNotEmpty,
     );
@@ -266,8 +266,9 @@ void main() {
     final second = run();
     await until(() => second.read(outbox).isNotEmpty);
     expect(second.read(outbox).single.text, 'See you there');
-    final draft = await second.read(chatDraftsProvider).read(ChatServer.room);
-    expect(draft?.text, 'And');
+    final draft = second.read(chatDraftProvider(ChatServer.room));
+    await until(() => draft.text.text.isNotEmpty);
+    expect(draft.text.text, 'And');
 
     await second.read(authProvider.notifier).signOut();
     await until(() => !kept.existsSync() && !cache.existsSync());

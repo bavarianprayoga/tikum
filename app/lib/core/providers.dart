@@ -4,7 +4,13 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
-import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:material_ui/material_ui.dart'
+    show
+        ChangeNotifier,
+        TextEditingController,
+        TextEditingValue,
+        TextSelection,
+        ThemeMode;
 import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart'
     show SharedPreferencesWithCache;
@@ -2105,110 +2111,141 @@ final chatOutboxProvider =
       ChatOutbox.new,
     );
 
-/// What a chat's composer holds, kept when the chat is left.
-class ChatDraft {
-  const ChatDraft({
-    this.text = '',
-    this.replyTo,
-    this.mentions = const {},
-    this.attachments = const [],
-    this.device = const [],
-  });
+/// What a chat's composer holds: one per chat, written by every page of it
+/// that is open. The text, the reply and the mentions are kept on the device
+/// too ([keep]), so they outlive the app; the tray's photos and videos stay
+/// until the app closes. Signing out drops it.
+class ChatDraft extends ChangeNotifier {
+  ChatDraft(String chatId, this._store, this._uploader)
+    : _key = 'chat_draft/$chatId' {
+    unawaited(_restore());
+  }
 
-  final String text;
-
-  /// The message it replies to.
-  final MessageQuote? replyTo;
-
-  /// The mentions picked in [text]: user id to the name after "@".
-  final Map<String, String> mentions;
-
-  /// The tray: sample-mode picks, and device photos and compressed videos.
-  final List<NewAttachment> attachments;
-  final List<PickedMedia> device;
-
-  bool get _hasText => text.trim().isNotEmpty || replyTo != null;
-  bool get isEmpty => !_hasText && attachments.isEmpty && device.isEmpty;
-}
-
-/// The draft each chat was left with. The text, the reply and
-/// the mentions are kept on the device too, so they outlive the app; the
-/// tray's photos and videos stay until the app closes. Signing out drops
-/// them all.
-class ChatDrafts {
-  ChatDrafts(this._store, this._uploader);
-
+  final String _key;
   final LocalStore? _store;
   final MediaUploader? _uploader;
-  final _left = <String, ChatDraft>{};
+
+  final text = TextEditingController();
+
+  /// The mentions picked in [text]: user id to the name after "@".
+  final mentions = <String, String>{};
+
+  final _samples = <NewAttachment>[];
+  final _device = <PickedMedia>[];
+  MessageQuote? _replyTo;
+
+  /// What the device has is this draft's: it was read, or written over.
+  bool _known = false;
   bool _closed = false;
 
-  static String _key(String chatId) => 'chat_draft/$chatId';
+  /// The message it replies to.
+  MessageQuote? get replyTo => _replyTo;
+  set replyTo(MessageQuote? quote) {
+    _replyTo = quote;
+    notifyListeners();
+  }
 
-  /// The draft [chatId] was left with in this run of the app: an empty one
-  /// when it was sent or deleted. It's the caller's from now on.
-  ChatDraft? take(String chatId) => _left.remove(chatId);
+  /// The tray: sample-mode picks, then device photos and compressed videos.
+  List<NewAttachment> get samples => List.unmodifiable(_samples);
+  List<PickedMedia> get device => List.unmodifiable(_device);
+  int get attachmentCount => _samples.length + _device.length;
 
-  /// The draft of [chatId] kept on the device.
-  Future<ChatDraft?> read(String chatId) async {
-    final json = await _store?.read(_key(chatId));
-    if (json == null) return null;
+  bool get _hasText => text.text.trim().isNotEmpty || _replyTo != null;
+  bool get _isEmpty => !_hasText && attachmentCount == 0;
+
+  void addSamples(List<NewAttachment> picked) {
+    _samples.addAll(picked);
+    notifyListeners();
+  }
+
+  void addDevice(PickedMedia picked) {
+    _device.add(picked);
+    notifyListeners();
+  }
+
+  /// [index] counts the tray. A second tap can come before the tray has
+  /// redrawn.
+  void removeAttachment(int index) {
+    if (index >= attachmentCount) return;
+    if (index < _samples.length) {
+      _samples.removeAt(index);
+    } else {
+      _discard(_device.removeAt(index - _samples.length));
+    }
+    notifyListeners();
+  }
+
+  /// It was sent: its attachments are the message's now.
+  void sent() {
+    text.clear();
+    mentions.clear();
+    _samples.clear();
+    _device.clear();
+    _replyTo = null;
+    notifyListeners();
+    keep();
+  }
+
+  /// Keeps the text, the reply and the mentions on the device.
+  void keep() {
+    if (_closed || (!_hasText && !_known)) return;
+    _known = true;
+    unawaited(
+      _hasText
+          ? _store?.write(_key, {
+              'text': text.text,
+              'reply_to': _replyTo?.toJson(),
+              'mentions': {...mentions},
+            })
+          : _store?.delete(_key),
+    );
+  }
+
+  /// The draft an earlier run of the app left, unless something is written
+  /// already.
+  Future<void> _restore() async {
+    final json = await _store?.read(_key);
+    if (_closed || _known) return;
+    _known = true;
+    if (json == null || !_isEmpty) return;
     try {
       final draft = asJson(json);
       final quote = draft['reply_to'];
-      return ChatDraft(
-        text: draft['text'] as String,
-        replyTo: quote == null ? null : MessageQuote.fromJson(asJson(quote)),
-        mentions: asJson(draft['mentions']).cast<String, String>(),
+      final written = draft['text'] as String;
+      _replyTo = quote == null ? null : MessageQuote.fromJson(asJson(quote));
+      mentions.addAll(asJson(draft['mentions']).cast<String, String>());
+      text.value = TextEditingValue(
+        text: written,
+        selection: TextSelection.collapsed(offset: written.length),
       );
+      notifyListeners();
     } on Object catch (_) {
       // Another version of the app wrote it.
-      return null;
     }
   }
 
-  /// Keeps [draft]'s text on the device, while the chat is still open.
-  void save(String chatId, ChatDraft draft) => unawaited(
-    draft._hasText
-        ? _store?.write(_key(chatId), {
-            'text': draft.text,
-            'reply_to': draft.replyTo?.toJson(),
-            'mentions': draft.mentions,
-          })
-        : _store?.delete(_key(chatId)),
-  );
-
-  /// The chat was left with [draft].
-  void leave(String chatId, ChatDraft draft) {
-    // The same chat, left on another page of it.
-    _discard(_left.remove(chatId));
-    if (_closed) return _discard(draft);
-    _left[chatId] = draft;
-    save(chatId, draft);
-  }
-
   /// The user signed out.
-  void close() {
+  void _close() {
     _closed = true;
-    _left.values.forEach(_discard);
-    _left.clear();
+    _device.forEach(_discard);
   }
 
   /// A compressed video's file is only needed for its message
   /// (architecture.md § Uploads).
-  void _discard(ChatDraft? draft) => draft?.device
-      .whereType<PickedVideo>()
-      .forEach((video) => _uploader?.discard(video));
+  void _discard(PickedMedia media) {
+    if (media is PickedVideo) _uploader?.discard(media);
+  }
 }
 
-final chatDraftsProvider = Provider<ChatDrafts>((ref) {
+final chatDraftProvider = Provider.family<ChatDraft, String>((ref, chatId) {
   ref.watch(apiProvider); // one per account
-  final drafts = ChatDrafts(
+  final draft = ChatDraft(
+    chatId,
     ref.watch(unsentStoreProvider),
     ref.watch(mediaUploaderProvider),
   );
-  ref.onDispose(drafts.close);
-  return drafts;
+  ref.onDispose(draft._close);
+  return draft;
 });
 
 /// How far a chat's [ChatOutbox] is with uploading the device media of the

@@ -232,6 +232,31 @@ void main() {
       await back(tester);
       expect(_written(tester), 'See you at the gate');
     });
+
+    // The page under it had put the draft aside for the edit, and brought it
+    // back after it was sent.
+    testWidgets('a draft sent on top stays gone when the one under it was '
+        'editing', (tester) async {
+      final server = ChatServer(3)..write('u-alvin', 'Seee you');
+      server.readBy('u-alvin');
+      debugTikumNowOverride = DateTime.utc(2025, 11, 1, 0, 4);
+      addTearDown(() => debugTikumNowOverride = null);
+      await open(tester, server);
+      await tester.enterText(_field, 'A draft');
+      await tester.longPress(find.text('Seee you'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await openTwice(tester);
+      expect(_written(tester), 'A draft');
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pumpAndSettle();
+      await back(tester);
+      expect(_written(tester), 'Seee you');
+      await tester.tap(find.bySemanticsLabel('Cancel edit'));
+      await tester.pumpAndSettle();
+      expect(_written(tester), '');
+    });
   });
 
   // The page underneath still had the draft, and kept it again as it closed.
