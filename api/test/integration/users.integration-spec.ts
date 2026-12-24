@@ -30,7 +30,6 @@ async function createSession(
       name: 'Kelurahan Uji',
       district: 'Kecamatan Uji',
       city: 'Kota Uji',
-      center,
       boundary: sql<string>`extensions.st_multi(extensions.st_expand(${center}::extensions.geometry, 0.01))`,
     })
     .onConflict((oc) =>

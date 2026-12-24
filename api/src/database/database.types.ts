@@ -26,7 +26,6 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface Areas {
   boundary: string;
-  center: string;
   city: string;
   code: string;
   district: string;
