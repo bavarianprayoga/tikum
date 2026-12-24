@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { Unauthenticated } from '../auth/jwt-auth.guard.js';
+import { AccountSuspended } from '../auth/profile.guard.js';
 import { ValidationFailed } from '../common/domain-error.js';
 import type { Database, Executor } from '../database/executor.js';
+import { lockProfiles } from '../database/profile-lock.js';
 import { FriendshipRepository } from '../friends/data/friendship.repository.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { SessionView } from '../sessions/data/session.query.js';
@@ -38,9 +41,10 @@ const viewer = (userId: string) => ({ userId, origin: null });
 /**
  * Participation and invitation use cases: docs/backend/api/participation.md
  * (UC-02, UC-03, UC-05, Fungsi 4, 11, 12). Every operation that can add a
- * `joined` participation locks the session first, then counts, checks and
- * writes, in lock order session → participations → chat room
- * (conventions.md § Concurrency). Notifications are written in the same
+ * `joined` participation locks the user's profile and then the session,
+ * and counts, checks and writes after that, in lock order profile → session
+ * → participations → chat room (conventions.md § Concurrency). Notifications
+ * are written in the same
  * transaction (architecture.md § Side effects).
  */
 @Injectable()
@@ -64,6 +68,7 @@ export class ParticipantsService {
    */
   join(userId: string, id: string): Promise<SessionView> {
     return this.db.transaction().execute(async (trx) => {
+      await this.lockCaller(trx, userId);
       const session = await this.sessionsService.lockVisible(trx, userId, id);
       const participation = await this.participations.status(trx, id, userId);
       if (participation === 'joined' || participation === 'pending')
@@ -227,7 +232,11 @@ export class ParticipantsService {
     return { session, joined, requests, invited };
   }
 
-  /** `PATCH /sessions/{id}/participants/{user_id}` (UC-05): approve or reject a request. */
+  /**
+   * `PATCH /sessions/{id}/participants/{user_id}` (UC-05): approve or reject
+   * a request. One whose requester's `DELETE /me` or suspension this waited
+   * for is withdrawn: `404 NOT_FOUND`.
+   */
   decide(
     hostId: string,
     id: string,
@@ -235,6 +244,7 @@ export class ParticipantsService {
     status: 'joined' | 'rejected',
   ): Promise<ParticipantView> {
     return this.db.transaction().execute(async (trx) => {
+      await lockProfiles(trx, [userId]);
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       const request = await this.joinRequests.find(trx, id, userId);
       if (!request)
@@ -310,12 +320,12 @@ export class ParticipantsService {
   /**
    * `POST /sessions/{id}/invitations` (Fungsi 12): friends already joined,
    * pending, or with a pending invitation are skipped; the others get a
-   * friend invitation and an `invitation` notification. A friend whose
-   * `DELETE /me` committed while the insert waited for it isn't invited,
-   * and is no friend any more: `403 NOT_FRIENDS`, as after the deletion.
+   * friend invitation and an `invitation` notification. A user whose
+   * `DELETE /me` this waited for is no friend any more: `403 NOT_FRIENDS`.
    */
   invite(hostId: string, id: string, userIds: readonly string[]) {
     return this.db.transaction().execute(async (trx) => {
+      await lockProfiles(trx, userIds);
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       session.checkInvite(new Date());
       const friends = new Set(
@@ -336,9 +346,6 @@ export class ParticipantsService {
               'friend',
               invitees,
             );
-      const invited = new Set(created.map((i) => i.user_id));
-      const deleted = invitees.filter((u) => !invited.has(u));
-      if (deleted.length > 0) throw new NotFriends(deleted);
       await this.notifications.notify(
         trx,
         {
@@ -367,6 +374,7 @@ export class ParticipantsService {
     to: InvitationStatus,
   ): Promise<SessionView> {
     const result = await this.db.transaction().execute(async (trx) => {
+      await this.lockCaller(trx, userId);
       const unlocked = await this.invitations.find(trx, invitationId);
       if (unlocked?.userId !== userId) throw new InvitationNotFound();
       const id = unlocked.sessionId;
@@ -395,6 +403,19 @@ export class ParticipantsService {
     });
     if (result === null) throw new InvitationExpired();
     return result;
+  }
+
+  /**
+   * Locks the caller's own profile, before the session. A `DELETE /me`, a
+   * suspension or a ban that this waited for is answered as `ProfileGuard`
+   * does: it already withdrew the caller from their sessions, so a spot
+   * taken now would stay.
+   */
+  private async lockCaller(trx: Executor, userId: string): Promise<void> {
+    const [profile] = await lockProfiles(trx, [userId]);
+    if (profile.deleted_at) throw new Unauthenticated();
+    if (profile.suspended_until)
+      throw new AccountSuspended(profile.suspended_until);
   }
 
   /**

@@ -319,7 +319,7 @@ export class ReportRepository {
   /**
    * Whether the reporter may see the user, as on `GET /users/{id}`: a live
    * profile that hasn't blocked the reporter. A user the reporter blocked
-   * can still be reported. The profile is locked `FOR KEY SHARE`, so a
+   * can still be reported. The profile is locked `FOR SHARE`, so a
    * check that waited for a concurrent `DELETE /me` reads `deleted_at` again
    * after it, and `block_user` leaves no block next to the deleted account.
    */
@@ -339,7 +339,7 @@ export class ReportRepository {
           where b.blocker_id = u.id and b.blocked_id = ${reporterId}::uuid
         )`,
       )
-      .forKeyShare('u')
+      .forShare('u')
       .executeTakeFirst();
     return row !== undefined;
   }

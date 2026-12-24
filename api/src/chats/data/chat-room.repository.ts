@@ -111,7 +111,7 @@ export class ChatRoomRepository {
    * relates to them: a live profile's `message_permission`, friendship
    * and blocks either way. `undefined` for an unknown or deleted user, also
    * one whose `DELETE /me` committed while this waited for its lock: the
-   * profile is locked `FOR KEY SHARE`, so `deleted_at` is read again.
+   * profile is locked `FOR SHARE`, so `deleted_at` is read again.
    */
   directRecipient(db: Executor, senderId: string, userId: string) {
     return db
@@ -123,7 +123,7 @@ export class ChatRoomRepository {
       ])
       .where('u.id', '=', userId)
       .where('u.deleted_at', 'is', null)
-      .forKeyShare('u')
+      .forShare('u')
       .executeTakeFirst();
   }
 
@@ -167,9 +167,10 @@ export class ChatRoomRepository {
   /**
    * A group of `createdBy` and those of `memberIds` whose account isn't
    * deleted, with its `group_created` message from the creator; `members`
-   * are the ids inserted. The profiles are locked `FOR KEY SHARE`, as in
-   * `addMembers`. The creator is inserted whatever `deleted_at` says: their
-   * own concurrent `DELETE /me` isn't covered.
+   * are the ids inserted. The profiles are locked `FOR SHARE`, so an insert
+   * that waited for a concurrent `DELETE /me` reads `deleted_at` again after
+   * it and leaves that user out. The creator is inserted whatever
+   * `deleted_at` says: their own concurrent `DELETE /me` isn't covered.
    */
   async insertGroup(
     db: Executor,
@@ -189,7 +190,7 @@ export class ChatRoomRepository {
         sql`select ${id}::uuid, p.id from profiles p
           where p.id = any(${[createdBy, ...memberIds]}::uuid[])
             and (p.deleted_at is null or p.id = ${createdBy}::uuid)
-          for key share`,
+          for share`,
       )
       .returning('user_id')
       .execute();
@@ -216,39 +217,25 @@ export class ChatRoomRepository {
   }
 
   /**
-   * Adds those of `userIds` whose account isn't deleted to the room, each
-   * with a `member_added` message from the adder, in the order of
-   * `userIds`, and returns their ids. Callers hold the room lock. Their
-   * profiles are locked `FOR KEY SHARE`, the lock the foreign key check
-   * takes anyway: an insert that waited for a concurrent `DELETE /me` reads
-   * `deleted_at` again after it and leaves that user out, where the foreign
-   * key check alone would pass on the anonymised row (me.md § DELETE /me).
+   * Adds `userIds` to the room, each with a `member_added` message from the
+   * adder, in the order of `userIds`. Callers hold their profiles' locks
+   * (`lockProfiles`) and the room's.
    */
   async addMembers(
     db: Executor,
     roomId: string,
     addedBy: string,
     userIds: readonly string[],
-  ): Promise<string[]> {
-    if (userIds.length === 0) return [];
-    const rows = await db
+  ): Promise<void> {
+    if (userIds.length === 0) return;
+    await db
       .insertInto('chat_members')
-      .columns(['chat_room_id', 'user_id'])
-      .expression(
-        sql`select ${roomId}::uuid, p.id
-          from unnest(${userIds}::uuid[]) with ordinality as u(id, n)
-          join profiles p on p.id = u.id
-          where p.deleted_at is null
-          order by u.n
-          for key share of p`,
-      )
-      .returning('user_id')
+      .values(userIds.map((user_id) => ({ chat_room_id: roomId, user_id })))
       .execute();
-    if (rows.length === 0) return [];
     await db
       .insertInto('messages')
       .values(
-        rows.map(({ user_id }) => ({
+        userIds.map((user_id) => ({
           chat_room_id: roomId,
           sender_id: addedBy,
           kind: 'system',
@@ -257,7 +244,6 @@ export class ChatRoomRepository {
         })),
       )
       .execute();
-    return rows.map((r) => r.user_id);
   }
 
   /** Leaving a group: the membership is deleted and a `left_group` message sent by the member. Callers hold the room lock. */

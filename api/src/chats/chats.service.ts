@@ -4,6 +4,7 @@ import { ValidationFailed } from '../common/domain-error.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
+import { lockProfiles } from '../database/profile-lock.js';
 import { FriendshipRepository } from '../friends/data/friendship.repository.js';
 import {
   JobScheduler,
@@ -72,7 +73,7 @@ export interface MessagesPage {
 }
 
 /**
- * `403 NOT_FRIENDS` naming those of `userIds` that a group insert left out
+ * `403 NOT_FRIENDS` naming those of `userIds` that a new group left out
  * (`inserted` lacks them): their `DELETE /me` committed while the insert
  * waited for it, and removed the friendship too.
  */
@@ -174,7 +175,8 @@ export class ChatsService implements OnApplicationBootstrap {
   /**
    * `POST /chats/{id}/members`: friends of the caller join a group, one
    * `member_added` message each. Existing members are skipped; the total
-   * is checked under the room lock.
+   * is checked under the room lock. A user whose `DELETE /me` this waited
+   * for is no friend any more: `403 NOT_FRIENDS`.
    */
   addMembers(
     callerId: string,
@@ -182,6 +184,7 @@ export class ChatsService implements OnApplicationBootstrap {
     userIds: string[],
   ): Promise<ChatRoomDetailView> {
     return this.db.transaction().execute(async (trx) => {
+      await lockProfiles(trx, userIds);
       const { room } = await this.lock(trx, id, callerId);
       if (userIds.includes(callerId))
         throw new ValidationFailed([
@@ -195,7 +198,7 @@ export class ChatsService implements OnApplicationBootstrap {
       const added = userIds.filter((userId) => !members.has(userId));
       room.checkAddMembers(members.size, added.length);
       await this.checkFriends(trx, callerId, userIds);
-      checkLive(added, await this.rooms.addMembers(trx, id, callerId, added));
+      await this.rooms.addMembers(trx, id, callerId, added);
       return this.view(trx, callerId, id);
     });
   }

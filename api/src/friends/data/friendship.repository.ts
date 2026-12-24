@@ -75,7 +75,7 @@ export class FriendshipRepository {
   /**
    * Whether `viewerId` may send `userId` a friend request: the profile
    * exists, isn't deleted, and neither blocked the other (social.md § Blocks
-   * apply everywhere). The profile is locked `FOR KEY SHARE`, so a check
+   * apply everywhere). The profile is locked `FOR SHARE`, so a check
    * that waited for a concurrent `DELETE /me` reads `deleted_at` again
    * after it, and the request's foreign key check can't pass on the
    * anonymised row.
@@ -91,7 +91,7 @@ export class FriendshipRepository {
       .where('u.id', '=', userId)
       .where('u.deleted_at', 'is', null)
       .where((eb) => eb.not(blockedEitherWay('u.id', viewerId)))
-      .forKeyShare('u')
+      .forShare('u')
       .executeTakeFirst();
     return row !== undefined;
   }

@@ -247,14 +247,16 @@ export class UsersService implements OnApplicationBootstrap {
    * changes the password, so the app reports it; a repeat call adds another.
    * Push stops on every device but the one holding `deviceToken` (`null`: it
    * has none); `undefined`, from an app version that doesn't send it, leaves
-   * the tokens. The notice comes first: its foreign key locks the profile,
-   * which `DELETE /me` locks before the tokens.
+   * the tokens. The profile is locked first, as `DELETE /me` locks it before
+   * the tokens.
    */
   async passwordChanged(
     userId: string,
     deviceToken: string | null | undefined,
   ): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
+      if (!(await this.profiles.findForUpdate(trx, userId)))
+        throw new Unauthenticated();
       await this.notifications.notify(
         trx,
         { type: 'password_changed', actorId: null },

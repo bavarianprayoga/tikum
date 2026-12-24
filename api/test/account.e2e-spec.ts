@@ -112,8 +112,8 @@ describe('Account (e2e)', () => {
   }
 
   /**
-   * Holds the user's profile row lock in a transaction on another
-   * connection, starts `send`, waits until it's blocked on that
+   * Holds the lock `DELETE /me` takes on the user's profile in a transaction
+   * on another connection, starts `send`, waits until it's blocked on that
    * transaction, then runs `change` in it and commits. `send`'s response.
    */
   async function behindProfileLock(
@@ -127,7 +127,7 @@ describe('Account (e2e)', () => {
         .selectFrom('profiles')
         .select('id')
         .where('id', '=', userId)
-        .forUpdate()
+        .forNoKeyUpdate()
         .execute();
       const { rows } = await sql<{
         pid: number;
@@ -143,6 +143,65 @@ describe('Account (e2e)', () => {
       await change(trx);
     });
     return response;
+  }
+
+  /**
+   * Holds the session's row lock on another connection, starts `sends` one
+   * by one, each once the ones before it wait behind that lock, directly or
+   * for each other, then lets go. Their responses, in the order sent.
+   */
+  async function behindSessionLock(
+    sessionId: string,
+    sends: (() => request.Test)[],
+  ): Promise<request.Response[]> {
+    const responses: Promise<request.Response>[] = [];
+    await db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('sessions')
+        .select('id')
+        .where('id', '=', sessionId)
+        .forUpdate()
+        .execute();
+      const { rows } = await sql<{
+        pid: number;
+      }>`select pg_backend_pid() as pid`.execute(trx);
+      for (const send of sends) {
+        responses.push(send().then((r) => r));
+        await vi.waitFor(async () => {
+          const { rows: waiting } = await sql`with recursive waiting as (
+              select pid from pg_stat_activity
+              where ${rows[0].pid} = any(pg_blocking_pids(pid))
+              union
+              select a.pid from pg_stat_activity a
+              join waiting w on w.pid = any(pg_blocking_pids(a.pid))
+            ) select pid from waiting`.execute(db);
+          expect(waiting).toHaveLength(responses.length);
+        });
+      }
+    });
+    return Promise.all(responses);
+  }
+
+  /**
+   * What the user still has in upcoming sessions, which `DELETE /me` leaves:
+   * `joined` participations, requests, pending invitations and chats.
+   */
+  async function leftOf(user: TestUser): Promise<number> {
+    const { rows } = await sql<{ n: number }>`select count(*)::int as n from (
+        select session_id from participations
+        where user_id = ${user.id} and status = 'joined'
+        union all
+        select session_id from join_requests where user_id = ${user.id}
+        union all
+        select session_id from invitations
+        where user_id = ${user.id} and status = 'pending'
+        union all
+        select r.session_id from chat_members m
+        join chat_rooms r on r.id = m.chat_room_id
+        where m.user_id = ${user.id}
+      ) l join sessions s on s.id = l.session_id
+      where s.status in ('open', 'confirmed')`.execute(db);
+    return rows[0].n;
   }
 
   async function uploadAvatar(caller: TestUser): Promise<string> {
@@ -954,9 +1013,15 @@ describe('Account (e2e)', () => {
         (caller: TestUser) => as(caller).patch('/v1/me', { name: 'Back' }),
       ],
       ['DELETE /me', (caller: TestUser) => as(caller).delete('/v1/me')],
+      [
+        'POST /sessions/{id}/join',
+        (caller: TestUser, session: string) =>
+          as(caller).post(`/v1/sessions/${session}/join`),
+      ],
     ])(
       'answers 401 to a %s that passed ProfileGuard before a deletion committed',
       async (_route, send) => {
+        const session = await publish(await onboarded());
         const caller = await onboarded();
         // ProfileGuard doesn't wait for the row lock when last_seen_at is fresh.
         await db
@@ -975,7 +1040,7 @@ describe('Account (e2e)', () => {
           const { rows } = await sql<{
             pid: number;
           }>`select pg_backend_pid() as pid`.execute(trx);
-          response = send(caller).then((r) => r);
+          response = send(caller, session).then((r) => r);
           await vi.waitFor(async () => {
             const { rows: waiting } =
               await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
@@ -999,6 +1064,7 @@ describe('Account (e2e)', () => {
           .where('id', '=', caller.id)
           .executeTakeFirstOrThrow();
         expect(profile.name).toBe('Deleted user');
+        expect(await leftOf(caller)).toBe(0);
       },
     );
   });
@@ -1137,6 +1203,108 @@ describe('Account (e2e)', () => {
         expect(left).toEqual([0, 0, 0, 0]);
       },
     );
+  });
+
+  /**
+   * The deletion waits for the session behind a request that writes to it,
+   * or the request waits behind the deletion. Either way both end, without a
+   * deadlock, and the deleted account is out of the session.
+   */
+  describe('DELETE /me at the same time as a request to a session the user is in', () => {
+    const remove = (user: TestUser) => () => as(user).delete('/v1/me');
+
+    async function requested(host: TestUser, user: TestUser) {
+      const id = await publish(host, 'request');
+      await as(user).post(`/v1/sessions/${id}/join`).expect(200);
+      return id;
+    }
+
+    async function joined(host: TestUser, user: TestUser) {
+      const id = await publish(host);
+      await as(user).post(`/v1/sessions/${id}/join`).expect(200);
+      return id;
+    }
+
+    async function invited(host: TestUser, user: TestUser) {
+      const id = await publish(host);
+      await db
+        .insertInto('invitations')
+        .values({
+          session_id: id,
+          user_id: user.id,
+          source: 'friend',
+          status: 'pending',
+        })
+        .execute();
+      return id;
+    }
+
+    const approve = (host: TestUser, user: TestUser, id: string) => () =>
+      as(host).patch(`/v1/sessions/${id}/participants/${user.id}`, {
+        status: 'joined',
+      });
+    const join = (_host: TestUser, user: TestUser, id: string) => () =>
+      as(user).post(`/v1/sessions/${id}/join`);
+    const cancel = (host: TestUser, _user: TestUser, id: string) => () =>
+      as(host).post(`/v1/sessions/${id}/cancel`, { reason: 'Rain' });
+    const reschedule = (host: TestUser, _user: TestUser, id: string) => () =>
+      as(host).post(`/v1/sessions/${id}/reschedule`, {
+        start_time: new Date(Date.now() + 96 * HOUR).toISOString(),
+        end_time: new Date(Date.now() + 98 * HOUR).toISOString(),
+      });
+
+    it.each([
+      ['the host approving', requested, approve, 200],
+      ['the user joining', (host: TestUser) => publish(host), join, 200],
+      ['the user joining with an invitation', invited, join, 200],
+      ['the host cancelling', joined, cancel, 200],
+      ['the host rescheduling', joined, reschedule, 201],
+    ] as const)('%s before it', async (_what, prepare, action, expected) => {
+      const host = await onboarded();
+      const user = await onboarded();
+      const id = await prepare(host, user);
+      const responses = await behindSessionLock(id, [
+        action(host, user, id),
+        remove(user),
+      ]);
+      expect(responses.map((r) => r.status)).toEqual([expected, 204]);
+      expect(await leftOf(user)).toBe(0);
+    });
+
+    // The deletion waits only for sessions the user is in already.
+    it.each([
+      ['the host approving', requested, approve, 404],
+      ['the host cancelling', joined, cancel, 200],
+      ['the host rescheduling', joined, reschedule, 201],
+    ] as const)('%s after it', async (_what, prepare, action, expected) => {
+      const host = await onboarded();
+      const user = await onboarded();
+      const id = await prepare(host, user);
+      const responses = await behindSessionLock(id, [
+        remove(user),
+        action(host, user, id),
+      ]);
+      expect(responses.map((r) => r.status)).toEqual([204, expected]);
+      expect(await leftOf(user)).toBe(0);
+    });
+
+    it('refuses a join that waited for a suspension', async () => {
+      const id = await publish(await onboarded());
+      const user = await onboarded();
+      const { status, body } = await behindProfileLock(
+        user.id,
+        () => as(user).post(`/v1/sessions/${id}/join`),
+        (trx) =>
+          trx
+            .updateTable('profiles')
+            .set({ suspended_until: new Date(Date.now() + 24 * HOUR) })
+            .where('id', '=', user.id)
+            .execute(),
+      );
+      expect(status).toBe(403);
+      expect(body.code).toBe('ACCOUNT_SUSPENDED');
+      expect(await leftOf(user)).toBe(0);
+    });
   });
 
   // Last in the file: the rate limit test uses up this address's requests.

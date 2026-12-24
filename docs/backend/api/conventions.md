@@ -212,7 +212,7 @@ Mobile networks drop responses, so the app retries. The rules below make retries
 
 ## Concurrency
 
-Operations that check a limit and then write lock the row that holds the limit (`SELECT … FOR UPDATE`) inside one transaction. Two simultaneous joins for the last spot can't both succeed (thesis §3.3.4c). Locks are always taken in the order session → participations → chat room, which rules out deadlocks between endpoints.
+Operations that check a limit and then write lock the row that holds the limit (`SELECT … FOR UPDATE`) inside one transaction. Two simultaneous joins for the last spot can't both succeed (thesis §3.3.4c). Locks are always taken in the order profile → session → participations → chat room, which rules out deadlocks between endpoints. The profile is that of a user who gets a row in the session or the group: it's locked `FOR SHARE`, so a concurrent `DELETE /me` or suspension of that user ends first ([me.md § DELETE /me](me.md#delete-me)). A foreign key check on `profiles` isn't part of the order, because nothing locks a profile `FOR UPDATE` and the weaker locks don't block it.
 
 ## Health check
 

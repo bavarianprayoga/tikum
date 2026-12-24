@@ -42,11 +42,11 @@ export class InvitationRepository {
 
   /**
    * `pending` invitations of `source` for those of `userIds` whose account
-   * isn't deleted, as created, in the order of `userIds`. Their profiles are
-   * locked `FOR KEY SHARE`, the lock the foreign key check takes anyway: an
-   * invitation that waited for a concurrent `DELETE /me` reads `deleted_at`
-   * again after it and leaves that user out, where the foreign key check
-   * alone would pass on the anonymised row (me.md § DELETE /me).
+   * isn't deleted, as created, in the order of `userIds`. A concurrent
+   * `DELETE /me` can't leave one behind: a friend's profile is locked
+   * (`lockProfiles`), and the deletion of someone who joined the session a
+   * reschedule replaces waits for that session, then expires the invitation
+   * (me.md § DELETE /me).
    */
   insertInvitations(
     db: Executor,
@@ -62,8 +62,7 @@ export class InvitationRepository {
           from unnest(${userIds}::uuid[]) with ordinality as u(id, n)
           join profiles p on p.id = u.id
           where p.deleted_at is null
-          order by u.n
-          for key share of p`,
+          order by u.n`,
       )
       .returning(['id', 'session_id', 'user_id', 'source', 'status', 'sent_at'])
       .execute();
