@@ -492,7 +492,7 @@ List<TikumMenuAction> _optionItems(
     ),
   if (!s.isFriendOnly) ...[
     TikumMenuItem(
-      icon: TikumIcons.link,
+      icon: TikumIcons.share,
       label: 'Share link',
       value: () => shareSessionInvite(context, s),
     ),

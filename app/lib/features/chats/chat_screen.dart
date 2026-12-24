@@ -2617,15 +2617,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _upToDate = _opened;
   }
 
-  /// An invite link opens the session here; any other address opens in
-  /// the browser (or the app Android picks for it).
+  /// An invite or profile link opens the session or profile here; any other
+  /// address opens in the browser (or the app Android picks for it).
   void _openLink(Uri uri) {
-    final id = inviteLinkSessionId(uri);
-    if (id != null) {
+    if (inviteLinkSessionId(uri) case final id?) {
       context.push('/session/$id');
-      return;
+    } else if (profileLinkUserId(uri) case final id?) {
+      context.push('/user/$id');
+    } else {
+      unawaited(_launch(uri));
     }
-    unawaited(_launch(uri));
   }
 
   Future<void> _launch(Uri uri) async {

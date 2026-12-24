@@ -11,11 +11,20 @@ import 'models/session.dart';
 /// serves the page behind it (architecture.md § Invite links and deep links).
 String inviteLink(Session session) => '$_inviteOrigin/s/${session.id}';
 
+/// The link to a person's profile, on the same host as [inviteLink].
+String profileLink(String userId) => '$_inviteOrigin/u/$userId';
+
 String get _inviteOrigin => Env.live ? Env.apiUrl : 'https://tikum.app';
 
 /// The session id in an [inviteLink], or null when [uri] is any other
 /// address (another host or port, or another path).
-String? inviteLinkSessionId(Uri uri) {
+String? inviteLinkSessionId(Uri uri) => _linkId(uri, 's');
+
+/// The user id in a [profileLink], or null when [uri] is any other address.
+String? profileLinkUserId(Uri uri) => _linkId(uri, 'u');
+
+/// The id in `<origin>/<kind>/<id>`.
+String? _linkId(Uri uri, String kind) {
   final origin = Uri.parse(_inviteOrigin);
   if (uri.scheme != origin.scheme ||
       uri.host.toLowerCase() != origin.host.toLowerCase() ||
@@ -28,7 +37,7 @@ String? inviteLinkSessionId(Uri uri) {
   ];
   final base = parts(origin);
   final path = parts(uri);
-  if (path.length != base.length + 2 || path[base.length] != 's') return null;
+  if (path.length != base.length + 2 || path[base.length] != kind) return null;
   for (var i = 0; i < base.length; i++) {
     if (path[i] != base[i]) return null;
   }

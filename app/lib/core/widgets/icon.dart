@@ -65,6 +65,7 @@ enum TikumIcons {
   sessions('sessions'),
   sessionsSolid('sessions-solid'),
   settings('settings'),
+  share('share'),
   shield('shield'),
   shieldCheck('shield-check'),
   shieldX('shield-x'),

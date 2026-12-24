@@ -82,7 +82,7 @@ Future<_RecordingTransport> _openReport(
   await tester.pumpAndSettle();
   GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/user/u-raka');
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Report Raka'));
+  await tester.tap(find.bySemanticsLabel('More options'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Report Raka'));
   await tester.pumpAndSettle();

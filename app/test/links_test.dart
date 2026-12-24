@@ -69,4 +69,11 @@ void main() {
       }
     });
   });
+
+  test('a profile link and an invite link are told apart', () {
+    final profile = Uri.parse(profileLink('u-raka'));
+    expect(profileLinkUserId(profile), 'u-raka');
+    expect(inviteLinkSessionId(profile), isNull);
+    expect(profileLinkUserId(Uri.parse('https://tikum.app/s/s11')), isNull);
+  });
 }

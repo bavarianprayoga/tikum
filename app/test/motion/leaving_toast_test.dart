@@ -63,14 +63,9 @@ Future<void> _showsAfter(WidgetTester tester, Type page, String message) async {
 }
 
 Future<void> _block(WidgetTester tester) async {
-  final block = find.text('Block Raka');
-  await tester.scrollUntilVisible(
-    block,
-    200,
-    scrollable: find.byType(Scrollable).last,
-  );
+  await tester.tap(find.bySemanticsLabel('More options'));
   await tester.pumpAndSettle();
-  await tester.tap(block);
+  await tester.tap(find.text('Block Raka'));
   await tester.pumpAndSettle();
   await tester.tap(
     find.descendant(of: find.byType(TikumDialog), matching: find.text('Block')),

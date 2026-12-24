@@ -48,8 +48,8 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- tikum://app/s/<id>: the "Open in Tikum" button on the API's /s/<id>
-                 page. Invite links open in the browser first: they aren't App Links,
+            <!-- tikum://app/s/<id> and tikum://app/u/<id>: the "Open in Tikum" button on
+                 the API's /s/<id> (session) and /u/<id> (profile) pages. The links open in the browser first: they aren't App Links,
                  because Android can't verify the API's host (docs/frontend/architecture.md
                  § Invite links and deep links). -->
             <intent-filter>
@@ -57,6 +57,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="tikum" android:host="app" android:pathPrefix="/s/"/>
+                <data android:scheme="tikum" android:host="app" android:pathPrefix="/u/"/>
             </intent-filter>
             <!-- tikum://auth-callback: password reset links. supabase_flutter reads
                  them, and the router shows Set new password or the expired link

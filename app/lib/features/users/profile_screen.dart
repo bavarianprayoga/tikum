@@ -79,6 +79,12 @@ class _ProfileBody extends ConsumerWidget {
             name: me.name,
             username: '@${me.username}',
             onEditProfile: onEdit,
+            onShareProfile: () => shareProfile(
+              context,
+              id: me.id,
+              name: me.name,
+              username: me.username,
+            ),
             stats: [
               (
                 '${me.attendedCount ?? 0} of ${me.attendanceRecordedCount ?? 0}',

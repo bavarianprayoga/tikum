@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
 import '../../core/format.dart';
 import '../../core/models/models.dart' show ProfileSummary, SessionSummary;
@@ -180,4 +181,36 @@ Future<bool> confirmCancelFriendRequest(
     ),
   );
   return result == true;
+}
+
+/// "Unfriend $name?" (Cancel / Unfriend). Returns true to unfriend.
+Future<bool> confirmUnfriend(BuildContext context, String name) async {
+  final result = await showTikumDialog<bool>(
+    context,
+    builder: (dialogContext) => TikumDialog(
+      title: 'Unfriend $name?',
+      body: "They won't be notified",
+      confirmLabel: 'Unfriend',
+      onConfirm: () => Navigator.of(dialogContext).pop(true),
+    ),
+  );
+  return result == true;
+}
+
+/// Opens the share sheet with a person's name, username and profile link:
+/// "Share profile" on my profile and in the ⋯ menu of someone else's.
+Future<void> shareProfile(
+  BuildContext context, {
+  required String id,
+  required String name,
+  required String username,
+}) async {
+  final text = '$name (@$username) on Tikum\n${profileLink(id)}';
+  try {
+    await SharePlus.instance.share(ShareParams(text: text));
+  } catch (_) {
+    if (context.mounted) {
+      showTikumToast(context, "Couldn't share the profile. Try again.");
+    }
+  }
 }

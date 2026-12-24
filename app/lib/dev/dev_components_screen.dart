@@ -1538,6 +1538,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         name: 'Alvin Wijaya',
         username: '@alvin',
         onEditProfile: () => _toast('Edit profile tapped'),
+        onShareProfile: () => _toast('Share profile tapped'),
         stats: const [
           ('24 of 24', 'attended'),
           ('3', 'hosted'),
