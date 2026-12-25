@@ -1,0 +1,11 @@
+# User unit: see README.md § Backups.
+[Unit]
+Description=Back up the hosted Tikum project every night
+
+[Timer]
+# deploy/backup.sh tells Sentry the same time.
+OnCalendar=*-*-* 03:30 Asia/Jakarta
+Persistent=true
+
+[Install]
+WantedBy=timers.target

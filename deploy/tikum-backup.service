@@ -1,0 +1,7 @@
+# User unit: see README.md § Backups. Logs: journalctl --user -u tikum-backup
+[Unit]
+Description=Back up the hosted Tikum database and files
+
+[Service]
+Type=oneshot
+ExecStart=%h/tikum-deploy/deploy/backup.sh
