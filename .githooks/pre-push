@@ -45,7 +45,8 @@ fi
 if grep -q '^app/' <<<"$changed"; then
   check app 'app import layers' tool/check-imports.sh
   if command -v flutter >/dev/null; then
-    check app 'app format (fix: cd app && dart format .)' dart format --output=none --set-exit-if-changed .
+    # Not `.`: on Windows, dart format crashes on the long paths an APK build leaves in app/build.
+    check app 'app format (fix: cd app && dart format lib test)' dart format --output=none --set-exit-if-changed lib test
     check app 'app analyze' flutter analyze
   else
     echo "pre-push: flutter isn't on PATH, so only CI checks the app's format and analysis"
