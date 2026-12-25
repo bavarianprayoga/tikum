@@ -14,6 +14,8 @@ import 'package:tikum/core/api/tikum_api.dart'
 import 'package:tikum/core/auth/auth_gateway.dart';
 import 'package:tikum/core/auth/auth_state.dart';
 
+import 'real_http.dart';
+
 /// Supabase Auth stand-in: fails with [failure] when set.
 class FakeGateway implements AuthGateway {
   AuthFailure? failure;
@@ -564,6 +566,7 @@ void main() {
     test(
       'a sign-out that fails late leaves the next account signed in',
       () async {
+        useRealHttp();
         final loggingOut = Completer<void>();
         final failLogout = Completer<void>();
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
