@@ -1326,20 +1326,24 @@ describe('Sessions (e2e)', () => {
       ]);
     });
 
-    it('decides on the participants as of the deadline, counting back a leave before the job ran', async () => {
-      const { host, joined, session, data } = await pastDeadline({
+    it('confirms a session at its minimum when someone leaves between the deadline and its job', async () => {
+      const { host, joined, requester, session, data } = await pastDeadline({
         min_participants: 2,
         auto_cancel: true,
       });
       await as(joined)
         .post(`/v1/sessions/${session.id}/leave`, { reason: 'Sick' })
-        .expect(200);
+        .expect(200)
+        .expect(({ body }) => expect(body.status).toBe('confirmed'));
       await jobs.confirmationDeadline(data);
 
       await expect(statusOf(session.id)).resolves.toEqual({
         status: 'confirmed',
         cancel_reason: null,
       });
+      await expect(joinRequestsOf(session.id)).resolves.toEqual([
+        { user_id: requester.id, status: 'expired' },
+      ]);
       await expect(
         notificationsOf(session.id).then((rows) =>
           rows.filter((n) => n.type === 'session_updated'),
@@ -1347,6 +1351,26 @@ describe('Sessions (e2e)', () => {
       ).resolves.toEqual([
         expect.objectContaining({ user_id: host.id, type: 'session_updated' }),
       ]);
+    });
+
+    it('counts a spot once when the host reserves the one a late leaver had, before the deadline job ran', async () => {
+      // 2 of 3 at the deadline, and still 2 after both.
+      const { host, joined, session, data } = await pastDeadline({
+        min_participants: 3,
+        auto_cancel: true,
+      });
+      await as(joined)
+        .post(`/v1/sessions/${session.id}/leave`, { reason: 'Sick' })
+        .expect(200);
+      await as(host)
+        .patch(`/v1/sessions/${session.id}`, { reserved_slots: 1 })
+        .expect(200);
+      await jobs.confirmationDeadline(data);
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'cancelled',
+        cancel_reason: 'under_minimum',
+      });
     });
 
     it('doesn’t count back who left before the deadline', async () => {
@@ -1407,6 +1431,29 @@ describe('Sessions (e2e)', () => {
       await expect(statusOf(session.id)).resolves.toMatchObject({
         status: 'finished',
       });
+    });
+
+    it('finishes a session whose end runs before its start and deadline, as after an outage', async () => {
+      const { requester, session, data } = await pastDeadline({
+        min_participants: 2,
+      });
+      await jobs.end({
+        session_id: session.id,
+        expected_at: session.end_time as string,
+      });
+      await jobs.confirmationDeadline(data);
+      await jobs.start({
+        session_id: session.id,
+        expected_at: session.start_time as string,
+      });
+
+      await expect(statusOf(session.id)).resolves.toEqual({
+        status: 'finished',
+        cancel_reason: null,
+      });
+      await expect(joinRequestsOf(session.id)).resolves.toEqual([
+        { user_id: requester.id, status: 'expired' },
+      ]);
     });
 
     it('cancels a session still open at its start without a system message, and leaves a cancelled one', async () => {

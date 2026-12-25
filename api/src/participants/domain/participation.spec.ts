@@ -17,7 +17,6 @@ function session(overrides: Partial<SessionState> = {}): Session {
     status: 'open',
     cancelReason: null,
     joinedCount: 6,
-    leftSinceDeadline: 0,
     deadlineOutcome: null,
     name: 'Badminton Doubles',
     description: null,
@@ -122,14 +121,13 @@ describe('Participation', () => {
     expect(open.toState().joinedCount).toBe(5);
     // After the deadline too, until the start. The attendance is the host's to mark.
     const late = joined();
-    const decided = session({ joinedCount: 5, confirmationDeadline: at(-1) });
-    expect(late.leave(decided, NOW, 'Got sick')).toBe(false);
+    const past = session({ joinedCount: 5, confirmationDeadline: at(-1) });
+    expect(late.leave(past, NOW, 'Got sick')).toBe(false);
     expect(late.toState()).toMatchObject({
       status: 'left',
       leftAt: NOW,
       attended: null,
     });
-    expect(decided.toState().leftSinceDeadline).toBe(1);
 
     const staying = joined();
     expect(codeOf(() => staying.leave(session(), NOW, undefined))).toBe(
@@ -151,11 +149,8 @@ describe('Participation', () => {
     const late = session({ joinedCount: 6, confirmationDeadline: at(-1) });
     const deleted = joined();
     expect(deleted.leaveDeletedAccount(late)).toBe(true);
-    // Not an absence, nor counted at the deadline: a suspension ends.
+    // Not an absence: a suspension ends.
     expect(deleted.toState()).toMatchObject({ status: 'left', leftAt: null });
-    expect(late.toState()).toMatchObject({
-      joinedCount: 5,
-      leftSinceDeadline: 0,
-    });
+    expect(late.toState().joinedCount).toBe(5);
   });
 });

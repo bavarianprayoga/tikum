@@ -50,8 +50,9 @@ export class SessionJobsService implements OnApplicationBootstrap {
 
   /**
    * `session-confirmation-deadline`: pending requests expire first, so the
-   * minimum is checked on the final participants, counting back those who
-   * left since the deadline (jobs.md § session-confirmation-deadline).
+   * minimum is checked on the final participants. A leave since the deadline
+   * has confirmed a session at its minimum already
+   * (jobs.md § session-confirmation-deadline).
    */
   confirmationDeadline(data: SessionJobData): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
@@ -88,36 +89,30 @@ export class SessionJobsService implements OnApplicationBootstrap {
     });
   }
 
-  /**
-   * `session-start`: a session still `open` either missed its deadline job
-   * and had its minimum then, and is confirmed as the deadline would have,
-   * or is under the minimum and is cancelled (jobs.md § session-start).
-   */
+  /** `session-start` (jobs.md § session-start). */
   start(data: SessionJobData): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = (await this.sessions.findForUpdate(
         trx,
         data.session_id,
       ))!;
-      const outcome = session.resolveStart(new Date(data.expected_at));
-      if (outcome === null) return;
-      await this.sessions.update(trx, session);
-      if (outcome === 'cancelled') {
-        await this.cancelBySystem(trx, session, []);
-        return;
-      }
-      await this.expirePending(trx, session);
-      await this.notifyConfirmed(trx, session);
+      await this.resolveStart(trx, session, new Date(data.expected_at));
     });
   }
 
-  /** `session-end`: `confirmed` → `finished`, without a notification. */
+  /**
+   * `session-end`: `confirmed` → `finished`, without a notification. Each
+   * queue has its own worker, so after an outage past the end this can run
+   * before `session-start`: a session still `open` goes through its start
+   * first, and that job then finds nothing to do.
+   */
   end(data: SessionJobData): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = (await this.sessions.findForUpdate(
         trx,
         data.session_id,
       ))!;
+      await this.resolveStart(trx, session, session.toState().startTime!);
       if (!session.finish(new Date(data.expected_at))) return;
       await this.sessions.update(trx, session);
     });
@@ -167,6 +162,27 @@ export class SessionJobsService implements OnApplicationBootstrap {
           : await this.sessions.participantIds(trx, session.id),
       );
     });
+  }
+
+  /**
+   * The start's transition: a session still `open` either missed its
+   * deadline job and has its minimum, and is confirmed as the deadline would
+   * have, or is under the minimum and is cancelled.
+   */
+  private async resolveStart(
+    trx: Executor,
+    session: Session,
+    expectedAt: Date,
+  ): Promise<void> {
+    const outcome = session.resolveStart(expectedAt);
+    if (outcome === null) return;
+    await this.sessions.update(trx, session);
+    if (outcome === 'cancelled') {
+      await this.cancelBySystem(trx, session, []);
+      return;
+    }
+    await this.expirePending(trx, session);
+    await this.notifyConfirmed(trx, session);
   }
 
   /**
