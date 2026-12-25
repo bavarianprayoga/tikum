@@ -295,7 +295,7 @@ The local stack signs with the legacy HS256 secret unless it's given a key, and 
 ```bash
 echo '[]' > supabase/signing_keys.json
 pnpm exec supabase gen signing-key --algorithm ES256 --append
-pnpm exec supabase stop && pnpm exec supabase start
+pnpm exec supabase stop && pnpm supabase:start
 ```
 
 With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of printing it: it fails when the file is missing, and without `--append` it overwrites the existing keys (a non-interactive shell accepts the prompt). The file therefore starts as an empty JSON array. `supabase/signing_keys.json` is gitignored: each developer generates their own, and CI generates a throwaway one per run. With it, `{SUPABASE_URL}/auth/v1/.well-known/jwks.json` serves the public key and `JwtAuthGuard` verifies local tokens exactly as hosted ones. The step is part of the README's local setup.

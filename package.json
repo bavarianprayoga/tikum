@@ -6,6 +6,9 @@
     "node": ">=24",
     "pnpm": ">=12"
   },
+  "scripts": {
+    "supabase:start": "supabase start -x studio,postgres-meta,postgrest,edge-runtime"
+  },
   "devDependencies": {
     "supabase": "^3.4.0"
   }

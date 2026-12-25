@@ -57,7 +57,7 @@ There are two ways. Ask the team which one to use.
 | No push notifications | Push works on Android only, and the API needs `FIREBASE_SERVICE_ACCOUNT`. Allow notifications when Android 13+ asks. Without it, check the in-app Notifications screen instead. |
 | Sign-up code never arrives | Local email confirmation is off, so Create a password signs you in straight away, with no code page. On the deployed backend the code comes from the team's Gmail account, so check spam; Resend code works once a minute. |
 | Password reset email | Locally it lands in the mail testing UI (`http://127.0.0.1:54324`), not in a real inbox. The link has to open on the phone that asked for it: run `adb reverse tcp:54321 tcp:54321` and `adb reverse tcp:54324 tcp:54324`, then open `http://127.0.0.1:54324` in the phone's browser and tap the link there. On the deployed backend the email comes from the team's Gmail account, so check spam. |
-| The reset link opens a web page instead of the app | The local stack reads the allowed redirect (`tikum://auth-callback`) when it starts. Run `pnpm exec supabase stop`, then `pnpm exec supabase start`, and send a new link. |
+| The reset link opens a web page instead of the app | The local stack reads the allowed redirect (`tikum://auth-callback`) when it starts. Run `pnpm exec supabase stop`, then `pnpm supabase:start`, and send a new link. |
 | You want a clean start | `pnpm exec supabase db reset` wipes the local database and reapplies the migrations and seed data. |
 
 ### Test accounts
