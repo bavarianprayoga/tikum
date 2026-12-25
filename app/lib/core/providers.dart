@@ -2178,7 +2178,10 @@ class ChatDraft extends ChangeNotifier {
   /// What the device has is this draft's: it was read, or written over.
   bool _known = false;
   bool _closed = false;
-  bool _preparing = false;
+
+  /// How many videos are being compressed: a second pick can start before the
+  /// first one's.
+  int _preparing = 0;
 
   /// The message it replies to.
   MessageQuote? get replyTo => _replyTo;
@@ -2201,7 +2204,7 @@ class ChatDraft extends ChangeNotifier {
   }
 
   /// A picked video is being compressed; Send waits for it.
-  bool get preparing => _preparing;
+  bool get preparing => _preparing > 0;
 
   /// Adds device [picked] to the tray in order, each video once it's
   /// compressed, also after the chat is closed. [onRefused] gets what to say
@@ -2233,13 +2236,13 @@ class ChatDraft extends ChangeNotifier {
       onRefused('Choose a video up to 1 minute long');
       return null;
     }
-    _preparing = true;
+    _preparing++;
     notifyListeners();
     final PickedVideo? compressed;
     try {
       compressed = await _uploader!.compressVideo(video);
     } finally {
-      _preparing = false;
+      _preparing--;
       notifyListeners();
     }
     if (compressed == null) {

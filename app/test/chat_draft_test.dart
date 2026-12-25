@@ -29,21 +29,20 @@ class _Uploader extends Fake implements MediaUploader {
     'image/png',
   );
 
+  static final video = PickedVideo(
+    path: 'clip.mp4',
+    thumbnail: _photo,
+    durationMs: 9000,
+    width: 720,
+    height: 1280,
+    sizeBytes: 10,
+  );
+
   @override
   Future<List<PickedMedia>> pickMedia(
     MediaSource source, {
     required int limit,
-  }) async => [
-    _photo,
-    PickedVideo(
-      path: 'clip.mp4',
-      thumbnail: _photo,
-      durationMs: 9000,
-      width: 720,
-      height: 1280,
-      sizeBytes: 10,
-    ),
-  ];
+  }) async => [_photo, video];
 
   @override
   Future<PickedVideo?> compressVideo(PickedVideo video) async {
@@ -152,6 +151,24 @@ void main() {
     expect(composer().onSend, isNotNull);
     expect(find.bySemanticsLabel(RegExp('^Remove item')), findsNWidgets(2));
     expect(uploader.discarded, isEmpty);
+  });
+
+  // A second pick can start while the first one's videos are still read: the
+  // first to be ready let the message go without the other.
+  test('Send waits for the videos of both of two picks', () async {
+    final draft = ChatDraft('c-dm-tika', store, uploader);
+    Future<void> pick() => draft.addDevice([_Uploader.video], onRefused: fail);
+    final one = uploader.hold = Completer<void>();
+    final first = pick();
+    final two = uploader.hold = Completer<void>();
+    final second = pick();
+
+    one.complete();
+    await first;
+    expect((draft.attachmentCount, draft.preparing), (1, true));
+    two.complete();
+    await second;
+    expect((draft.attachmentCount, draft.preparing), (2, false));
   });
 
   testWidgets('a reply being written outlives the app, until it is sent', (
