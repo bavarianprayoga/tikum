@@ -190,6 +190,8 @@ cd app && flutter analyze && flutter test
 
 The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
 
+Every `flutter test` run also writes its failures, in full, to `app/build/test-failures.txt`. Read that file instead of running the tests again to see them.
+
 ## Building
 
 ### API
