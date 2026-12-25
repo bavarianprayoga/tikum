@@ -17,9 +17,16 @@ out=build/test_shard
 mkdir -p "$out"
 echo "export '../../test/flutter_test_config.dart';" >"$out/flutter_test_config.dart"
 
+# A font stays loaded, and changes the text sizes of every later test.
+needs_own_process() { grep -q FontLoader "$1"; }
+
 # Largest file first, each to the emptiest group, so the groups end together.
-find test -name '*_test.dart' -exec wc -l {} + |
-  awk '$2 != "total"' | sort -k1,1nr -k2 |
+# A process of its own costs a file about as much as 1,000 more lines.
+find test -name '*_test.dart' | while read -r file; do
+  lines=$(wc -l <"$file")
+  if needs_own_process "$file"; then lines=$((lines + 1000)); fi
+  echo "$lines $file"
+done | sort -k1,1nr -k2 |
   awk -v n=$((shards * cores)) '{
     g = 0
     for (i = 1; i < n; i++) if (size[i] < size[g]) g = i
@@ -30,9 +37,8 @@ find test -name '*_test.dart' -exec wc -l {} + |
 alone=()
 for ((core = 0; core < cores; core++)); do
   imports='' calls='' n=0
-  for file in $(awk -v g=$((shard * cores + core)) '$1 == g { print $2 }' "$out/groups"); do
-    # A font stays loaded, and changes the text sizes of every later test.
-    if grep -q FontLoader "$file"; then
+  for file in $(awk -v g=$((core * shards + shard)) '$1 == g { print $2 }' "$out/groups"); do
+    if needs_own_process "$file"; then
       alone+=("$file")
       continue
     fi
