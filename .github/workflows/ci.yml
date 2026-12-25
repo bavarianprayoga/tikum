@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# One run per branch at a time. A push to a pull request cancels its older run.
+# On main a run always finishes, since deploy.sh takes only green ones, and of
+# the pushes that wait for it only the newest runs: it contains the others.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Whether a pull request can affect the app; the app's tests read nothing
   # outside app/. A push to main always runs everything, because deploy.sh
