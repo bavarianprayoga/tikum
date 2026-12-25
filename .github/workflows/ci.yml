@@ -37,7 +37,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- app .github/workflows/ci.yml; then
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- app .github/workflows/ci.yml .github/actions; then
             echo "app=false" >>"$GITHUB_OUTPUT"
           else
             echo "app=true" >>"$GITHUB_OUTPUT"
@@ -206,14 +206,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          # Pinned so a new Flutter release cannot change CI results on its own.
-          flutter-version: 3.50.1
-          cache: true
-      - run: flutter pub get
-      - run: flutter analyze
+      - uses: ./.github/actions/setup-flutter
+      - run: flutter analyze --no-pub
       - run: dart format --output=none --set-exit-if-changed .
       - run: tool/check-imports.sh
 
@@ -234,20 +228,14 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          # Pinned so a new Flutter release cannot change CI results on its own.
-          flutter-version: 3.50.1
-          cache: true
-      - run: flutter pub get
+      - uses: ./.github/actions/setup-flutter
       - env:
           SHARD: ${{ strategy.job-index }}
           SHARDS: ${{ strategy.job-total }}
         run: >-
           find test -name '*_test.dart' | sort |
           awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard' |
-          xargs flutter test
+          xargs flutter test --no-pub
 
   # The required check for the app. It always runs, because GitHub counts a
   # job skipped after a failed one as passed.
