@@ -32,16 +32,13 @@ jobs:
         with:
           # The merge commit and its parents.
           fetch-depth: 2
-      # A git error counts as a change, so the tests run.
+      # Here and in app-changed.sh a git error counts as a change, so the tests
+      # run.
       - id: paths
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- app .github/workflows/ci.yml; then
-            echo "app=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "app=true" >>"$GITHUB_OUTPUT"
-          fi
+          .github/app-changed.sh >>"$GITHUB_OUTPUT"
           if [ "$EVENT" = pull_request ] &&
             git diff --quiet HEAD^1 HEAD -- . ':!app' ':!docs' ':!*.md' &&
             git diff --quiet HEAD^1 HEAD -- docs/backend/api; then
@@ -219,10 +216,9 @@ jobs:
 
   # The test files, dealt out over the shards. Not `flutter test
   # --total-shards`: that splits the tests inside each file, so every shard
-  # would compile every file.
+  # would compile every file. These are the longest jobs, so they don't wait
+  # for `changes`: a shard with nothing to test stops after the checkout.
   app-test:
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -234,14 +230,22 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
+        with:
+          # The merge commit and its parents.
+          fetch-depth: 2
+      - id: paths
+        run: ../.github/app-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.app == 'true'
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           # Pinned so a new Flutter release cannot change CI results on its own.
           flutter-version: 3.50.1
           cache: true
-      - run: flutter pub get
-      - env:
+      - if: steps.paths.outputs.app == 'true'
+        run: flutter pub get
+      - if: steps.paths.outputs.app == 'true'
+        env:
           SHARD: ${{ strategy.job-index }}
           SHARDS: ${{ strategy.job-total }}
         run: >-
@@ -263,6 +267,6 @@ jobs:
         run: |
           echo "App changed: $APP. changes, app-analyze, app-test: $RESULTS"
           case "$APP:$RESULTS" in
-            'true:success success success' | 'false:success skipped skipped') ;;
+            'true:success success success' | 'false:success skipped success') ;;
             *) exit 1 ;;
           esac
