@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Runs one shard of the tests: tool/test-shard.sh <shard, from 0> <shards>
-# [flutter test options].
+# Runs the tests, or one shard of them:
+# tool/test-shard.sh [<shard, from 0> <shards> [flutter test options]].
+# After a change to pubspec.yaml, run `flutter pub get` first.
 #
 # `flutter test` starts a cold process for every file it is given, and most of
 # a small file's time goes there. So this deals the files out over 4 generated
@@ -12,8 +13,11 @@
 # for such tests, add --test-randomize-ordering-seed=random.
 set -euo pipefail
 
-shard=$1 shards=$2 cores=4
-out=build/test_shard
+cd "$(dirname "$0")/.."
+
+shard=${1:-0} shards=${2:-1} cores=4
+# Hidden, so `dart format .` leaves the generated files alone.
+out=.dart_tool/test_shard
 mkdir -p "$out"
 echo "export '../../test/flutter_test_config.dart';" >"$out/flutter_test_config.dart"
 
