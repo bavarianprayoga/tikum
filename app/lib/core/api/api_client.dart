@@ -3,6 +3,7 @@ import 'dart:io' show HttpClient;
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart' show IOHttpClientAdapter;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
 import '../models/json.dart' show parseTime;
 import 'tikum_api.dart';
@@ -91,7 +92,14 @@ class ApiClient implements ApiTransport {
     this.onProfileRequired,
     this.onSuspended,
     Dio? dio,
-  }) : _dio = dio ?? _keepAliveDio() {
+  }) : _http = dio == null && !kIsWeb ? HttpClient() : null,
+       _dio = dio ?? Dio() {
+    if (_http case final http?) {
+      http.idleTimeout = _idleTime;
+      _dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () => http,
+      );
+    }
     _dio.options
       ..baseUrl = '$apiUrl/v1'
       ..connectTimeout = const Duration(seconds: 10)
@@ -103,21 +111,24 @@ class ApiClient implements ApiTransport {
   /// Dio closes a connection after 3 idle seconds, so a tap after reading a
   /// screen would wait for a new one (TCP and TLS). Not longer than a minute: a
   /// connection the network dropped silently hangs a request until its timeout,
-  /// and that gets likelier with the idle time. On the web the browser decides.
-  static Dio _keepAliveDio() {
-    final dio = Dio();
-    if (!kIsWeb) {
-      dio.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () =>
-            HttpClient()..idleTimeout = const Duration(seconds: 60),
-      );
-    }
-    return dio;
-  }
+  /// and that gets likelier with the idle time.
+  static const _idleTime = Duration(seconds: 60);
+
+  /// Closes idle connections while the app is hidden, until the listener is
+  /// disposed: the network can drop them while the phone sleeps. A request on
+  /// its way still gets its answer, and its connection closes after it.
+  AppLifecycleListener closeWhileHidden() => AppLifecycleListener(
+    // Setting it restarts the timer of every idle connection.
+    onHide: () => _http?.idleTimeout = Duration.zero,
+    onShow: () => _http?.idleTimeout = _idleTime,
+  );
 
   final AuthTokens tokens;
   final void Function()? onProfileRequired;
   final void Function(DateTime until)? onSuspended;
+
+  /// Makes the connections; `null` on the web, where the browser does.
+  final HttpClient? _http;
   final Dio _dio;
 
   @override

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/api/api_client.dart';
 import 'package:tikum/core/api/tikum_api.dart';
@@ -311,29 +313,91 @@ void main() {
     expect(error.code, TikumApiException.networkUnavailable);
   });
 
-  test('keeps a connection open for a minute between requests', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(() => server.close(force: true));
-    server.listen((request) {
-      request.response
-        ..headers.contentType = ContentType.json
-        ..write('{"status":"ok"}')
-        ..close();
+  group('connections', () {
+    late HttpServer server;
+    late HttpClient http;
+    late ApiClient live;
+    late Completer<void> slowAnswer;
+
+    /// The client's port of each request: the same one is the same connection.
+    late List<int> ports;
+
+    setUp(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      ports = [];
+      slowAnswer = Completer();
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        ports.add(request.connectionInfo!.remotePort);
+        if (request.uri.path == '/v1/slow') await slowAnswer.future;
+        request.response
+          ..headers.contentType = ContentType.json
+          ..write('{"status":"ok"}');
+        await request.response.close();
+      });
+      final overrides = RecordingHttpOverrides();
+      live = HttpOverrides.runWithHttpOverrides(
+        () => ApiClient(
+          apiUrl: 'http://${server.address.address}:${server.port}',
+          tokens: tokens,
+        ),
+        overrides,
+      );
+      http = overrides.clients.single;
+      final lifecycle = live.closeWhileHidden();
+      addTearDown(() async {
+        lifecycle.dispose();
+        http.close(force: true);
+        await server.close(force: true);
+      });
     });
-    final overrides = RecordingHttpOverrides();
 
-    final json = await HttpOverrides.runWithHttpOverrides(
-      () => ApiClient(
-        apiUrl: 'http://${server.address.address}:${server.port}',
-        tokens: tokens,
-      ).request('GET', '/health'),
-      overrides,
+    void lifecycle(List<AppLifecycleState> states) => states.forEach(
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged,
     );
+    void hide() =>
+        lifecycle([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+    void show() =>
+        lifecycle([AppLifecycleState.inactive, AppLifecycleState.resumed]);
 
-    expect(json, {'status': 'ok'});
-    final http = overrides.clients.single;
-    addTearDown(() => http.close(force: true));
-    expect(http.idleTimeout, const Duration(seconds: 60));
-    expect(http.connectionTimeout, const Duration(seconds: 10));
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(done(), isTrue);
+    }
+
+    bool allClosed() => server.connectionsInfo().total == 0;
+
+    test('stay open for a minute between requests', () async {
+      expect(await live.request('GET', '/health'), {'status': 'ok'});
+      expect(http.idleTimeout, const Duration(seconds: 60));
+      expect(http.connectionTimeout, const Duration(seconds: 10));
+    });
+
+    test('close when the app is hidden, and stay open again after', () async {
+      await live.request('GET', '/health');
+      hide();
+      await until(allClosed);
+
+      show();
+      await live.request('GET', '/health');
+      await live.request('GET', '/health');
+      expect(ports.toSet(), hasLength(2));
+      expect(ports[2], ports[1]);
+      expect(http.idleTimeout, const Duration(seconds: 60));
+    });
+
+    test('a request on its way while the app hides gets its answer', () async {
+      final answer = live.request('GET', '/slow');
+      await until(() => ports.isNotEmpty);
+      hide();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      slowAnswer.complete();
+
+      expect(await answer, {'status': 'ok'});
+      await until(allClosed);
+      show();
+    });
   });
 }
