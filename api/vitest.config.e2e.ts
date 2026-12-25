@@ -14,6 +14,9 @@ export default defineConfig({
     // limit; one file per CPU core (vitest's default) doesn't on a
     // many-core machine.
     maxWorkers: 2,
+    // As in vitest.config.ts: a worker imports AppModule once, not per file.
+    // Each file still creates its own application.
+    isolate: false,
     // Setup-heavy tests (discovery's search fixtures take about 2 s alone)
     // run several times slower while other files share the database.
     testTimeout: 15_000,
