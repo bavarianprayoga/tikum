@@ -15,6 +15,9 @@ import 'chat_server.dart';
 class _Uploader extends Fake implements MediaUploader {
   final discarded = <String>[];
 
+  /// Compressing a video waits for this to complete.
+  Completer<void>? hold;
+
   static final _photo = PickedImage(
     Uint8List.fromList([
       0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, //
@@ -26,24 +29,26 @@ class _Uploader extends Fake implements MediaUploader {
     'image/png',
   );
 
+  static final video = PickedVideo(
+    path: 'clip.mp4',
+    thumbnail: _photo,
+    durationMs: 9000,
+    width: 720,
+    height: 1280,
+    sizeBytes: 10,
+  );
+
   @override
   Future<List<PickedMedia>> pickMedia(
     MediaSource source, {
     required int limit,
-  }) async => [
-    _photo,
-    PickedVideo(
-      path: 'clip.mp4',
-      thumbnail: _photo,
-      durationMs: 9000,
-      width: 720,
-      height: 1280,
-      sizeBytes: 10,
-    ),
-  ];
+  }) async => [_photo, video];
 
   @override
-  Future<PickedVideo?> compressVideo(PickedVideo video) async => video;
+  Future<PickedVideo?> compressVideo(PickedVideo video) async {
+    await hold?.future;
+    return video;
+  }
 
   @override
   void discard(PickedVideo video) => discarded.add(video.path);
@@ -113,6 +118,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(_written(tester), 'See you at the gate');
     expect(find.bySemanticsLabel(RegExp('^Remove item')), findsNWidgets(2));
+  });
+
+  testWidgets('a video still being prepared on Back joins the draft', (
+    tester,
+  ) async {
+    final hold = uploader.hold = Completer<void>();
+    await open(tester);
+    await tester.tap(
+      find.bySemanticsLabel('Attach photos, videos or a location'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose photos or videos'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    TikumComposer composer() => tester.widget(find.byType(TikumComposer));
+    expect(composer().preparing, isTrue);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_field, findsNothing);
+
+    // Open again before it's ready: Send still waits for it.
+    openServerChat(tester);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect((composer().preparing, composer().onSend), (true, null));
+
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(composer().preparing, isFalse);
+    expect(composer().onSend, isNotNull);
+    expect(find.bySemanticsLabel(RegExp('^Remove item')), findsNWidgets(2));
+    expect(uploader.discarded, isEmpty);
+  });
+
+  // A second pick can start while the first one's videos are still read: the
+  // first to be ready let the message go without the other.
+  test('Send waits for the videos of both of two picks', () async {
+    final draft = ChatDraft('c-dm-tika', store, uploader);
+    Future<void> pick() => draft.addDevice([_Uploader.video], onRefused: fail);
+    final one = uploader.hold = Completer<void>();
+    final first = pick();
+    final two = uploader.hold = Completer<void>();
+    final second = pick();
+
+    one.complete();
+    await first;
+    expect((draft.attachmentCount, draft.preparing), (1, true));
+    two.complete();
+    await second;
+    expect((draft.attachmentCount, draft.preparing), (2, false));
   });
 
   testWidgets('a reply being written outlives the app, until it is sent', (

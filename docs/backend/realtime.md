@@ -103,7 +103,7 @@ supabase.removeChannel(channel);
 
 ([supabase_flutter: onPostgresChanges](https://supabase.com/docs/reference/dart/subscribe), [Realtime Authorization](https://supabase.com/docs/guides/realtime/authorization))
 
-`supabase_flutter` sends the user's access token when it joins the channel and refreshes it with the session, so RLS sees the current user.
+`supabase_flutter` sends the user's access token when it joins the channel and refreshes it with the session, so RLS sees the current user. It skips the session a password reset link starts (`passwordRecovery`), so `SupabaseChatLive` passes that token on itself.
 
 ### Handling events
 

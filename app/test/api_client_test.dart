@@ -12,6 +12,9 @@ class FakeAdapter implements HttpClientAdapter {
   final _responses = <(int, Object?)>[];
   Object? throwOnFetch;
 
+  /// Runs while a request is on its way.
+  void Function()? onFetch;
+
   void reply(int status, [Object? body]) => _responses.add((status, body));
 
   @override
@@ -21,6 +24,7 @@ class FakeAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    onFetch?.call();
     final error = throwOnFetch;
     if (error != null) throw error;
     final (status, body) = _responses.removeAt(0);
@@ -41,7 +45,19 @@ class FakeTokens implements AuthTokens {
   FakeTokens(this.accessToken, {this.refreshTo});
 
   @override
+  String? userId = 'u-first';
+
+  @override
   String? accessToken;
+
+  /// Runs while a refresh is on its way.
+  void Function()? onRefresh;
+
+  /// The first account signed out, and the next one signed in.
+  void switchAccount() {
+    userId = 'u-next';
+    accessToken = 'token-next';
+  }
 
   /// The token after a refresh; `null` makes the refresh fail.
   final String? refreshTo;
@@ -53,6 +69,7 @@ class FakeTokens implements AuthTokens {
     refreshes++;
     if (refreshTo == null) return false;
     accessToken = refreshTo;
+    onRefresh?.call();
     return true;
   }
 
@@ -161,6 +178,40 @@ void main() {
     expect(adapter.requests, hasLength(1));
     expect(stale.signOuts, 1);
   });
+
+  // The request is the first account's: it never goes out with the next
+  // one's token, and its 401 says nothing about their session.
+  for (final (moment, sent, arrange) in <(String, int, void Function())>[
+    ('before the 401', 1, () => adapter.onFetch = () => tokens.switchAccount()),
+    (
+      'during the refresh',
+      1,
+      () => tokens.onRefresh = () => tokens.switchAccount(),
+    ),
+    (
+      'before the second 401',
+      2,
+      () => adapter.onFetch = () {
+        if (adapter.requests.length == 2) tokens.switchAccount();
+      },
+    ),
+  ]) {
+    test('another account that signed in $moment is left alone', () async {
+      adapter
+        ..reply(401, {'code': 'UNAUTHENTICATED', 'message': 'revoked'})
+        ..reply(401, {'code': 'UNAUTHENTICATED', 'message': 'revoked'});
+      arrange();
+
+      final error = await failure(client.request('POST', '/sessions/s1/join'));
+      expect(error.code, 'UNAUTHENTICATED');
+      expect(adapter.requests, hasLength(sent));
+      expect(
+        adapter.requests.map((r) => r.headers['Authorization']),
+        isNot(contains('Bearer token-next')),
+      );
+      expect(tokens.signOuts, 0);
+    });
+  }
 
   test('maps the error body to code and issues', () async {
     adapter.reply(400, {

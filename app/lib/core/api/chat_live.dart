@@ -42,7 +42,16 @@ final chatLiveProvider = Provider<ChatLive?>((ref) => null);
 /// [ChatLive] on `supabase_flutter`, which joins with the user's access
 /// token so the `messages` RLS policy sees the current user.
 class SupabaseChatLive implements ChatLive {
-  SupabaseChatLive(this._client);
+  SupabaseChatLive(this._client) {
+    // supabase_flutter gives Realtime the token of a sign-in and of a refresh,
+    // but not the one a reset link signs in with. The stream also carries
+    // errors, such as an expired link's.
+    _client.auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.passwordRecovery) {
+        unawaited(_client.realtime.setAuth(state.session?.accessToken));
+      }
+    }, onError: (Object _) {});
+  }
 
   final SupabaseClient _client;
 

@@ -301,10 +301,12 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       '${t.hour.toString().padLeft(2, '0')}:'
       '${t.minute.toString().padLeft(2, '0')}';
 
+  /// The picker opens an end left on Any at that end of the day. OK there
+  /// keeps Any: an end of 23:59 would leave out the sessions that run past
+  /// midnight (sessions.md, `time_to`).
   Future<void> _pickTime({required bool start}) async {
-    final current = start
-        ? (_query.timeFrom ?? '00:00')
-        : (_query.timeTo ?? '23:59');
+    final any = start ? '00:00' : '23:59';
+    final current = (start ? _query.timeFrom : _query.timeTo) ?? any;
     final picked = await showTimePicker(
       context: context,
       initialTime: _parseTime(current),
@@ -314,7 +316,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       ),
     );
     if (picked == null || !mounted) return;
-    _setTime(start: start, _formatTime(picked));
+    final value = _formatTime(picked);
+    _setTime(start: start, value == any ? null : value);
   }
 
   /// Sets one end of the range; null leaves it open. The fields stay, also

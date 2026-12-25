@@ -172,4 +172,45 @@ void main() {
     await tester.pumpAndSettle();
     expect((applied?.timeFrom, applied?.timeTo), (null, '20:00'));
   });
+
+  // `time_to` 23:59 would leave out the sessions that run past midnight.
+  testWidgets('OK on the time a picker opens with keeps Any', (tester) async {
+    tester.view.physicalSize = const Size(1236, 2751);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SessionQuery? applied;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(fileBackedApi())],
+        child: MaterialApp(
+          theme: tikumTheme(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => applied = await showFilterSheet(
+                  context,
+                  initial: const SessionQuery(),
+                  only: FilterSection.time,
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    for (final field in ['Start', 'End']) {
+      await tester.tap(find.widgetWithText(TikumTextField, field));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Any'), findsNWidgets(2));
+    }
+    await tester.tap(find.text('Show sessions'));
+    await tester.pumpAndSettle();
+    expect((applied?.timeFrom, applied?.timeTo), (null, null));
+  });
 }
