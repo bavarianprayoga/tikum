@@ -8,6 +8,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
+import { createAuthUser, signUp } from './sign-up.js';
 import { ChatsService } from '../src/chats/chats.service.js';
 import type { Database } from '../src/database/executor.js';
 import {
@@ -20,7 +21,6 @@ const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
 const HOUR = 60 * 60 * 1000;
 const PIN = { lat: -6.2722, lng: 106.7183 };
-const HEADERS = { apikey: SECRET_KEY, 'content-type': 'application/json' };
 const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
   apikey: SECRET_KEY,
 });
@@ -28,26 +28,6 @@ const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
 interface TestUser {
   id: string;
   token: string;
-}
-
-/** Creates a confirmed user through the Auth admin API and signs it in. */
-async function signUp(): Promise<TestUser> {
-  const email = `e2e-${randomUUID()}@example.com`;
-  const password = `pw-${randomUUID()}`;
-  const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: 'POST',
-    headers: HEADERS,
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  }).then((r) => r.json() as Promise<{ id: string }>);
-  const session = await fetch(
-    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
-    {
-      method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify({ email, password }),
-    },
-  ).then((r) => r.json() as Promise<{ access_token: string }>);
-  return { id: created.id, token: session.access_token };
 }
 
 interface Room {
@@ -105,19 +85,7 @@ describe('Chats (e2e)', () => {
   /** `n` users with profiles but no session, as group members that never call the API. */
   async function bareUsers(n: number): Promise<string[]> {
     const ids = await Promise.all(
-      Array.from({ length: n }, () =>
-        fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-          method: 'POST',
-          headers: HEADERS,
-          body: JSON.stringify({
-            email: `e2e-${randomUUID()}@example.com`,
-            password: `pw-${randomUUID()}`,
-            email_confirm: true,
-          }),
-        })
-          .then((r) => r.json() as Promise<{ id: string }>)
-          .then((u) => u.id),
-      ),
+      Array.from({ length: n }, () => createAuthUser()),
     );
     users.push(...ids.map((id) => ({ id, token: '' })));
     await db

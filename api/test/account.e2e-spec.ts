@@ -8,6 +8,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/app.setup.js';
 import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
+import { signUp } from './sign-up.js';
 import type { Database } from '../src/database/executor.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
 
@@ -30,24 +31,6 @@ interface TestUser {
   id: string;
   email: string;
   token: string;
-}
-
-/** Creates a confirmed user through the Auth admin API and signs it in. */
-async function signUp(
-  email = `e2e-${randomUUID()}@example.com`,
-): Promise<TestUser> {
-  const password = `pw-${randomUUID()}`;
-  const headers = { apikey: SECRET_KEY, 'content-type': 'application/json' };
-  const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  }).then((r) => r.json() as Promise<{ id: string }>);
-  const session = await fetch(
-    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
-    { method: 'POST', headers, body: JSON.stringify({ email, password }) },
-  ).then((r) => r.json() as Promise<{ access_token: string }>);
-  return { id: created.id, email, token: session.access_token };
 }
 
 describe('Account (e2e)', () => {
