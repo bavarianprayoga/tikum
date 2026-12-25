@@ -29,9 +29,10 @@ EXPOSE 3000
 # GET /v1/health checks the database too (conventions.md § Health check).
 # Every 2 s during the start period, so a deploy sees a healthy container
 # within seconds of the API listening.
-# The slim image has neither curl nor wget.
+# The slim image has neither curl nor wget, and starting node for each probe
+# took more CPU than the API itself, so bash makes the request.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=2s --retries=3 \
-  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT ?? 3000}/v1/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${PORT:-3000} && printf 'GET /v1/health HTTP/1.0\\r\\n\\r\\n' >&3 && read -r _ status _ <&3 && [ \"$status\" = 200 ]"]
 # node itself is PID 1, so `docker stop`'s SIGTERM reaches the shutdown hooks,
 # which stop pg-boss before the pool closes.
 CMD ["node", "dist/main.js"]
