@@ -50,9 +50,11 @@ jobs:
       - run: pnpm --filter api test
       - run: pnpm --filter api build
       - run: pnpm --filter api format:check
+      # `pnpm openapi` without its `nest build`: the build step's dist/ is this
+      # commit's.
       - name: OpenAPI document matches the code
         run: |
-          pnpm --filter api openapi
+          pnpm --filter api exec node dist/openapi.js ../docs/backend/api/openapi.json
           git diff --exit-code -- docs/backend/api/openapi.json
       # Breaking changes to the contract against the base branch, reported as
       # annotations. Contract changes are deliberate (CONTRIBUTING.md), so they
