@@ -119,16 +119,18 @@ Future<void> main() async {
         if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
         if (gateway case final gateway?) ...[
           authProvider.overrideWith(() => AuthNotifier(null, gateway)),
-          apiTransportProvider.overrideWith(
-            (ref) => ApiClient(
+          apiTransportProvider.overrideWith((ref) {
+            final client = ApiClient(
               apiUrl: Env.apiUrl,
               tokens: gateway,
               onProfileRequired: () =>
                   ref.read(authProvider.notifier).requireOnboarding(),
               onSuspended: (until) =>
                   ref.read(authProvider.notifier).suspend(until),
-            ),
-          ),
+            );
+            ref.onDispose(client.closeWhileHidden().dispose);
+            return client;
+          }),
           chatLiveProvider.overrideWithValue(
             SupabaseChatLive(Supabase.instance.client),
           ),
