@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs one shard of the tests: tool/test-shard.sh <shard, from 0> <shards>.
+# Runs one shard of the tests: tool/test-shard.sh <shard, from 0> <shards>
+# [flutter test options].
 #
 # `flutter test` starts a cold process for every file it is given, and most of
 # a small file's time goes there. So this deals the files out over 4 generated
@@ -7,7 +8,8 @@
 # the main() of the tests it holds.
 #
 # A test that passes alone and fails here depends on something an earlier file
-# left behind: set it in that test, and put it back with addTearDown.
+# left behind: set it in that test, and put it back with addTearDown. To look
+# for such tests, add --test-randomize-ordering-seed=random.
 set -euo pipefail
 
 shard=$1 shards=$2 cores=4
@@ -25,16 +27,25 @@ find test -name '*_test.dart' -exec wc -l {} + |
     print g, $2
   }' >"$out/groups"
 
+alone=()
 for ((core = 0; core < cores; core++)); do
-  awk -v g=$((shard * cores + core)) -v q="'" '
-    $1 == g { file[++n] = $2 }
-    END {
-      print "import " q "package:flutter_test/flutter_test.dart" q ";"
-      for (i = 1; i <= n; i++) print "import " q "../../" file[i] q " as t" i ";"
-      print "void main() {"
-      for (i = 1; i <= n; i++) print "  group(" q file[i] q ", t" i ".main);"
-      print "}"
-    }' "$out/groups" >"$out/group_${core}_test.dart"
+  imports='' calls='' n=0
+  for file in $(awk -v g=$((shard * cores + core)) '$1 == g { print $2 }' "$out/groups"); do
+    # A font stays loaded, and changes the text sizes of every later test.
+    if grep -q FontLoader "$file"; then
+      alone+=("$file")
+      continue
+    fi
+    n=$((n + 1))
+    imports+="import '../../$file' as t$n;"$'\n'
+    calls+="  group('$file', t$n.main);"$'\n'
+  done
+  cat >"$out/group_${core}_test.dart" <<END
+import 'package:flutter_test/flutter_test.dart';
+$imports
+void main() {
+$calls}
+END
 done
 
-flutter test --no-pub -j "$cores" "$out"
+flutter test --no-pub -j "$cores" "${@:3}" "$out" "${alone[@]}"
