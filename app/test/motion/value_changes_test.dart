@@ -24,7 +24,10 @@ class _FakeUploader implements ProgressMediaUploader {
   UploadProgress? onProgress;
 
   @override
-  Future<PickedImage?> pickImage() async => PickedImage(_png, 'image/png');
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
+  }) async => PickedImage(_png, 'image/png');
 
   @override
   Future<String> uploadWithProgress(

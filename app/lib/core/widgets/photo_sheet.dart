@@ -45,18 +45,18 @@ Future<PhotoChoice?> showPhotoSheet(
   },
 );
 
-/// A photo from the camera, or from the device's photos; null when
-/// cancelled. A camera that can't be opened (none on the device, or turned
-/// off by its owner) shows a toast.
+/// A photo from the camera, or from the device's photos, scaled down to
+/// [maxWidth]; null when cancelled. A camera that can't be opened (none on
+/// the device, or turned off by its owner) shows a toast.
 Future<PickedImage?> pickPhoto(
   BuildContext context,
   MediaUploader uploader, {
   required bool camera,
+  double maxWidth = photoMaxWidth,
 }) async {
-  if (!camera) return uploader.pickImage();
+  if (!camera) return uploader.pickImage(maxWidth: maxWidth);
   try {
-    final picked = await uploader.pickMedia(MediaSource.photoCamera, limit: 1);
-    return picked.whereType<PickedImage>().firstOrNull;
+    return await uploader.pickImage(camera: true, maxWidth: maxWidth);
   } on PlatformException {
     if (context.mounted) {
       showTikumToast(context, "Couldn't open the camera. Choose a photo.");
