@@ -21,7 +21,7 @@ Android app for finding participants and organising shared activities.
 ├── docs/                Engineering documentation: API contract, data model, architecture
 ├── .github/workflows/   CI (API lint/test/build; the Docker image, pushed to GHCR from main; database types, integration and e2e tests; Flutter analyze/test)
 ├── compose.yaml         The deployed API: api/Dockerfile, configured by api/.env.production
-├── deploy/              Continuous deployment on the server: deploy.sh and its systemd timer
+├── deploy/              Continuous deployment and the nightly backup on the server, each a script and its systemd timer
 ├── package.json         pnpm workspace root (pins pnpm and the Supabase CLI)
 └── pnpm-workspace.yaml
 ```
@@ -237,6 +237,47 @@ journalctl CONTAINER_NAME=tikum-api-1 --since "2026-12-16 18:00" --until "2026-1
 The API logs to journald (`logging.driver: journald` in `compose.yaml`), so its logs outlive the container a deploy replaces; the `json-file` default deletes them with it ([Docker: journald logging driver](https://docs.docker.com/engine/logging/drivers/journald/)). Compose names the container `tikum-api-1` (project `tikum`, service `api`) every time, so `CONTAINER_NAME=tikum-api-1` matches all of them. The server's journal is persistent and keeps 30 days (`/etc/systemd/journald.conf.d/30-day-retention.conf`); reading it needs the `adm` or `systemd-journal` group. The API writes one line per request except `GET /v1/health`: method, path without the query string or the push token of `DELETE /me/device-token/{token}`, status, duration, user id and request id, e.g. `GET /v1/me 200 43ms user=4f46973f-… request=4f8d5e0a-…`. A line ending in `client closed before the response finished` is a request the client gave up on. The request id is the response's `X-Request-Id` ([conventions.md § Request id](docs/backend/api/conventions.md#request-id)), and a `500`'s error line names it too, so `journalctl CONTAINER_NAME=tikum-api-1 --grep <request id>` finds both.
 
 `docker compose up -d --build` builds a working tree as `ghcr.io/bavarianprayoga/tikum-api:local` and replaces the container. Stop the timer first, or the next run puts the newest green commit back within two minutes.
+
+### Backups
+
+The Supabase free plan has no backups ([Supabase: database backups](https://supabase.com/docs/guides/platform/backups)), so the user systemd timer `tikum-backup.timer` runs [`deploy/backup.sh`](deploy/backup.sh) on the server every night at 03:30 WIB. It writes to `~/tikum-backups`, which only the server's user can read:
+
+| Path | Contents | Deleted |
+| --- | --- | --- |
+| `db/<time>-<commit>.dump` | A `pg_dump` archive of the accounts, the app's data and the scheduled jobs. `<commit>` is the deployed commit, whose migrations the tables follow. Without the districts and areas, which the migrations bring, and without sign-ins. | After two weeks |
+| `files/<bucket>/<path>` | The photos and videos in Storage. A file is downloaded once, since its path is never used for another file. | Two weeks after it's gone from Storage |
+
+A run that fails deletes nothing, so the last good backups stay. Each good run checks in with the Sentry cron monitor `tikum-backup`, which opens an issue when no check-in has come by 04:30 ([Sentry: Crons](https://docs.sentry.io/product/crons/getting-started/http/)). What someone deletes in the app stays in the backups for up to two weeks. The Auth settings that live only in the dashboard aren't in them ([architecture.md § Hosting](docs/backend/architecture.md#hosting)).
+
+Setup on the server, once, after the [deployment](#api-image-deployment)'s:
+
+```bash
+ln -s ~/tikum-deploy/deploy/tikum-backup.service ~/tikum-deploy/deploy/tikum-backup.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now tikum-backup.timer
+systemctl --user start tikum-backup      # a backup now
+journalctl --user -u tikum-backup        # what each night stored
+```
+
+To restore into a new, empty Supabase project, stop the API and the deploy timer, check out the commit in the dump's name, and apply its migrations with `supabase db push --remote=<url>`. Then load the dump and upload the files, with the new project's values in `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`:
+
+```bash
+docker run --rm -e DATABASE_URL -v ~/tikum-backups/db/<time>-<commit>.dump:/dump:ro postgres:17-alpine sh -c '{
+  echo "set session_replication_role = replica; truncate public.categories cascade; create schema pgboss;"
+  pg_restore --no-owner --schema=pgboss -f - /dump
+  pg_restore --data-only --schema=auth --table=users --table=identities -f - /dump
+  pg_restore --data-only --schema=public -f - /dump
+} | psql "$DATABASE_URL" -X --quiet --output /dev/null --set ON_ERROR_STOP=1 --single-transaction'
+
+cd ~/tikum-backups/files
+find * -type f | while read -r file; do
+  curl --fail --silent --show-error --output /dev/null --header "apikey: $SUPABASE_SECRET_KEY" \
+    --header "Content-Type: $(file --brief --mime-type "$file")" --data-binary "@$file" \
+    "$SUPABASE_URL/storage/v1/object/$file"
+done
+```
+
+`session_replication_role = replica` keeps triggers and foreign keys from acting on rows that arrive one table at a time. Everyone keeps their password and signs in again. When the API starts, it runs the jobs that came due since the backup: sessions start, end or get cancelled late, and reminders that are too old are skipped ([jobs.md](docs/backend/jobs.md)).
 
 ### App
 

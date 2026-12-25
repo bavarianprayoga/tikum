@@ -355,6 +355,7 @@ The API runs as a Docker container on the team's arm64 Linux server, against the
 | Database size | 500 MB | |
 | File storage | 1 GB | Chat media fills it quickly in real use ([open item](../README.md#open-items)). |
 | Upload size | 50 MB per file | The `chat-media` bucket limit ([storage.md § Buckets](storage.md#buckets)). |
+| Backups | None | The server makes its own every night and keeps two weeks ([README § Backups](../../README.md#backups)). |
 | Inactivity | The project pauses after about a week without activity | Keep it active before the thesis defence, or upgrade for that month. The whole stack also runs locally. |
 
 Hosted Auth settings that live only in the dashboard:
