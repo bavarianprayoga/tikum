@@ -1,4 +1,8 @@
+import 'dart:io' show HttpClient;
+
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart' show IOHttpClientAdapter;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/json.dart' show parseTime;
 import 'tikum_api.dart';
@@ -87,13 +91,28 @@ class ApiClient implements ApiTransport {
     this.onProfileRequired,
     this.onSuspended,
     Dio? dio,
-  }) : _dio = dio ?? Dio() {
+  }) : _dio = dio ?? _keepAliveDio() {
     _dio.options
       ..baseUrl = '$apiUrl/v1'
       ..connectTimeout = const Duration(seconds: 10)
       ..receiveTimeout = const Duration(seconds: 20)
       ..contentType = Headers.jsonContentType
       ..responseType = ResponseType.json;
+  }
+
+  /// Dio closes a connection after 3 idle seconds, so a tap after reading a
+  /// screen would wait for a new one (TCP and TLS). Not longer than a minute: a
+  /// connection the network dropped silently hangs a request until its timeout,
+  /// and that gets likelier with the idle time. On the web the browser decides.
+  static Dio _keepAliveDio() {
+    final dio = Dio();
+    if (!kIsWeb) {
+      dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () =>
+            HttpClient()..idleTimeout = const Duration(seconds: 60),
+      );
+    }
+    return dio;
   }
 
   final AuthTokens tokens;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -75,6 +76,18 @@ class FakeTokens implements AuthTokens {
 
   @override
   Future<void> signOut() async => signOuts++;
+}
+
+/// Keeps the [HttpClient] that the code under test makes.
+class RecordingHttpOverrides extends HttpOverrides {
+  final clients = <HttpClient>[];
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    clients.add(client);
+    return client;
+  }
 }
 
 void main() {
@@ -296,5 +309,31 @@ void main() {
     final error = await failure(client.request('GET', '/me'));
     expect(error.statusCode, 0);
     expect(error.code, TikumApiException.networkUnavailable);
+  });
+
+  test('keeps a connection open for a minute between requests', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write('{"status":"ok"}')
+        ..close();
+    });
+    final overrides = RecordingHttpOverrides();
+
+    final json = await HttpOverrides.runWithHttpOverrides(
+      () => ApiClient(
+        apiUrl: 'http://${server.address.address}:${server.port}',
+        tokens: tokens,
+      ).request('GET', '/health'),
+      overrides,
+    );
+
+    expect(json, {'status': 'ok'});
+    final http = overrides.clients.single;
+    addTearDown(() => http.close(force: true));
+    expect(http.idleTimeout, const Duration(seconds: 60));
+    expect(http.connectionTimeout, const Duration(seconds: 10));
   });
 }
