@@ -301,11 +301,41 @@ final categoriesProvider = _kept<List<Category>>(
 );
 
 /// GET /areas/districts: `{items: District[]}`, by name then city. For the
-/// Discover Area filter and the Home area picker.
+/// Discover Area filter and the Home area picker. The app's largest answer,
+/// and only a migration changes it, so for a day its device copy is used
+/// without asking the API.
 final districtsProvider = FutureProvider<List<District>>((ref) async {
-  final json = await ref.watch(apiProvider).get('/areas/districts');
-  return asItems(json).map(District.fromJson).toList();
+  final api = ref.watch(apiProvider);
+  final store = ref.watch(localStoreProvider);
+  if (store != null) {
+    final kept = _keptDistricts(await store.read('districts'));
+    if (kept != null) return kept;
+  }
+  final json = await api.get('/areas/districts');
+  final districts = asItems(json).map(District.fromJson).toList();
+  unawaited(
+    store?.write('districts', {
+      'kept_at': tikumNow().toIso8601String(),
+      'items': asJson(json)['items'],
+    }),
+  );
+  return districts;
 });
+
+/// The districts of the device [copy] `{kept_at, items}`, or null when it is
+/// a day old, from the future (the clock was changed) or can't be read.
+List<District>? _keptDistricts(Object? copy) {
+  if (copy == null) return null;
+  try {
+    final json = asJson(copy);
+    final age = tikumNow().difference(parseTime(json['kept_at']));
+    if (age.isNegative || age >= const Duration(days: 1)) return null;
+    final districts = asItems(json).map(District.fromJson).toList();
+    return districts.isEmpty ? null : districts;
+  } on Object catch (_) {
+    return null;
+  }
+}
 
 /// `lat` and `lng` of the current location, or neither while it isn't
 /// known (the API then measures from the Home area's centre). Watching it
