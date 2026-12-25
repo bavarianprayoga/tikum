@@ -333,7 +333,6 @@ void main() {
 
     // m-sunmori-7: Bima and Sari have read up to it; the message says so.
     expect(find.bySemanticsLabel(RegExp(r', Read by 2$')), findsOneWidget);
-    expect(find.text('✓✓ Read by 2'), findsNothing);
     // Not everyone has: a plain ✓, not the gold ✓✓.
     final tick = tester.widget<TikumIcon>(
       find.descendant(

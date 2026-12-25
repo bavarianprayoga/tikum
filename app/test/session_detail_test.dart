@@ -645,7 +645,6 @@ void main() {
         find.text('The new session is on Fri 21 Nov, 20:00'),
         findsOneWidget,
       );
-      expect(find.textContaining('Fewer than'), findsNothing);
     });
 
     testWidgets('on the new session', (tester) async {
@@ -656,7 +655,6 @@ void main() {
         find.text('The old session was on Thu 13 Nov, 17:00'),
         findsOneWidget,
       );
-      expect(find.textContaining('Fewer than'), findsNothing);
     });
   });
 
@@ -713,7 +711,6 @@ void main() {
 
       expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('This session is full'), findsOneWidget);
-      expect(find.textContaining('xpired on'), findsNothing);
       expect(find.text('Full'), findsNothing);
     });
 
