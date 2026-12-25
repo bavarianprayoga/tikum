@@ -36,7 +36,7 @@ The app talks to the API for everything except sign-in (Supabase Auth), live cha
 | --- | --- | --- |
 | Node.js | 24 LTS or newer | Enforced through `engines` in the root `package.json`. |
 | pnpm | 12 | The exact version is pinned in `packageManager`, and pnpm switches to it automatically. [Installation](https://pnpm.io/installation). |
-| Docker | Docker Engine or Docker Desktop | Required by `supabase start`, which runs Postgres, Auth, Storage, Realtime and Studio in containers. |
+| Docker | Docker Engine or Docker Desktop | Required by `supabase start`, which runs Postgres, Auth, Storage and Realtime in containers. |
 | Supabase CLI | 3.4 | Installed as a workspace dev dependency. Run it through `pnpm exec supabase`; no global install. |
 | Bruno | 3.1 or newer | Optional. API client for the collection in `api/bruno`, which uses the OpenCollection YAML format ([download](https://www.usebruno.com/downloads)). |
 
@@ -59,7 +59,7 @@ pnpm install                                    # API dependencies and the Supab
 echo '[]' > supabase/signing_keys.json         # once; gitignored, one key per developer
 pnpm exec supabase gen signing-key --algorithm ES256 --append
 # writes the key into supabase/signing_keys.json (docs/backend/architecture.md § Local signing keys)
-pnpm exec supabase start                        # first run pulls the Docker images; applies the migrations
+pnpm supabase:start                             # first run pulls the Docker images; applies the migrations
 pnpm exec supabase status -o env                # URLs and keys for the two files below
 
 cp api/.env.example api/.env                    # fill in SUPABASE_SECRET_KEY
@@ -75,8 +75,10 @@ Local endpoints:
 | API | `http://localhost:3000` | `http://10.0.2.2:3000` |
 | Supabase API (Auth, Storage, Realtime) | `http://127.0.0.1:54321` | `http://10.0.2.2:54321` |
 | Postgres | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` | n/a |
-| Supabase Studio | `http://127.0.0.1:54323` | n/a |
+| Supabase Studio, when started (below) | `http://127.0.0.1:54323` | n/a |
 | Mail testing UI (auth emails) | `http://127.0.0.1:54324` | n/a |
+
+`pnpm supabase:start` leaves out what neither the API nor the app uses: Studio, the `postgres-meta` service behind it, PostgREST and Edge Functions. They take about 600 MB of memory, and Studio and `postgres-meta` keep using CPU while idle. To browse the database in Studio, run `pnpm exec supabase stop`, then `pnpm exec supabase start`, which starts everything; the data stays.
 
 The emulator reaches the host machine at `10.0.2.2`. A physical device needs the host's LAN IP in `app/env.json`, or `adb reverse tcp:3000 tcp:3000` and `adb reverse tcp:54321 tcp:54321` with `localhost` URLs.
 
