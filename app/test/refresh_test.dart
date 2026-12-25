@@ -14,7 +14,7 @@ import 'package:tikum/core/api/tikum_api.dart'
     show ApiTransport, TikumApiException;
 import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/local_store.dart';
-import 'package:tikum/core/models/models.dart' show Json, Me, asJson;
+import 'package:tikum/core/models/models.dart' show Json, Me, asItems, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
 import 'package:tikum/main.dart';
@@ -105,6 +105,55 @@ class _LateTransport implements ApiTransport {
         await _backend.handle(method, path, query: query, body: body);
     await held?.future;
     return json;
+  }
+}
+
+/// Answers GET [path] from the sample backend, two items a page, each page
+/// once the test lets it through ([waiting]). The rest is answered at once.
+class _HeldPages implements ApiTransport {
+  _HeldPages(this._backend, this.path);
+
+  final SampleBackend _backend;
+  final String path;
+
+  /// The query of each GET of [path].
+  final queries = <Map<String, String>>[];
+
+  /// The pages asked for and not answered yet.
+  final waiting = <Completer<void>>[];
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (path != this.path) {
+      return _backend.handle(method, path, query: query, body: body);
+    }
+    queries.add(query!);
+    final page = Completer<void>();
+    waiting.add(page);
+    await page.future;
+    // The cursors are this class's own: the backend gets none.
+    final whole = {...query}..remove('cursor');
+    final json = await _backend.handle(method, path, query: whole);
+    final items = asItems(json);
+    final start = int.parse(query['cursor'] ?? '0');
+    return {
+      ...asJson(json),
+      'items': items.skip(start).take(2).toList(),
+      'next_cursor': start + 2 < items.length ? '${start + 2}' : null,
+    };
+  }
+
+  /// Answers every page, the one asked for last first.
+  Future<void> answerAll() async {
+    while (waiting.isNotEmpty) {
+      waiting.removeLast().complete();
+      await pumpEventQueue();
+    }
   }
 }
 
@@ -650,6 +699,104 @@ void main() {
         expect(app.read(system).requireValue.items.map((n) => n.id), ['new']);
       },
     );
+  });
+
+  // Neither half needs the other: asked for in turn, people wait twice.
+  group('a list the API gives in two halves', () {
+    late SampleBackend backend;
+    setUp(() => backend = fileBackedBackend());
+
+    ProviderContainer container(ApiTransport live) {
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          apiProvider.overrideWithValue(TikumApi(backend: backend, live: live)),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    for (final (name, path, first, second, load, order) in [
+      (
+        'Messages',
+        '/chats',
+        {'filter': 'active'},
+        {'filter': 'archived'},
+        (ProviderContainer app) async =>
+            (await app.read(chatsProvider.future)).map((c) => c.id),
+        (List<String> active, List<String> archived) => [
+          ...active,
+          ...archived,
+        ],
+      ),
+      (
+        'Sessions',
+        '/me/sessions',
+        {'scope': 'upcoming'},
+        {'scope': 'past'},
+        (ProviderContainer app) async =>
+            (await app.read(mySessionsProvider.future)).map((s) => s.id),
+        // The API gives the past ones latest first.
+        (List<String> upcoming, List<String> past) => [
+          ...past.reversed,
+          ...upcoming,
+        ],
+      ),
+      (
+        'Notifications',
+        '/notifications',
+        {'tab': 'sessions', 'needs_action': 'true'},
+        {'tab': 'sessions', 'needs_action': 'false'},
+        (ProviderContainer app) async {
+          final tab = await app.read(notificationsProvider('sessions').future);
+          return [...tab.needsAction, ...tab.items].map((n) => n.id);
+        },
+        // The others load a page at a time as the tab scrolls.
+        (List<String> needsAction, List<String> others) => [
+          ...needsAction,
+          ...others.take(2),
+        ],
+      ),
+    ]) {
+      test('$name asks for both at once and keeps their order', () async {
+        Future<List<String>> ids(Map<String, String> half) async => [
+          for (final item in asItems(
+            await backend.handle('GET', path, query: half),
+          ))
+            item['id'] as String,
+        ];
+        final expected = order(await ids(first), await ids(second));
+
+        final live = _HeldPages(backend, path);
+        final list = load(container(live));
+        await pumpEventQueue();
+        expect(live.queries, [first, second]);
+
+        await live.answerAll();
+        expect(await list, expected);
+        // Each page once.
+        expect(
+          live.queries.map((q) => '$q').toSet(),
+          hasLength(live.queries.length),
+        );
+      });
+
+      test('$name fails as its failing half does', () async {
+        final live = _HeldPages(backend, path);
+        final list = load(container(live));
+        await pumpEventQueue();
+        expect(live.waiting, hasLength(2));
+
+        final failed = expectLater(list, throwsA(isA<TikumApiException>()));
+        live.waiting.removeLast().completeError(
+          const TikumApiException(500, genericErrorMessage),
+        );
+        await pumpEventQueue();
+        await live.answerAll();
+        await failed;
+      });
+    }
   });
 
   // architecture.md § Data freshness: the app opens on the device copy of
