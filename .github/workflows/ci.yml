@@ -9,14 +9,17 @@ permissions:
   contents: read
 
 jobs:
-  # Whether a pull request can affect the app; the app's tests read nothing
-  # outside app/. A push to main always runs everything, because deploy.sh
-  # takes a green run as proof that all of it passed.
+  # Whether a pull request can affect the app or the API. The app's tests read
+  # nothing outside app/. The API's jobs read neither app/ nor any Markdown,
+  # except docs/backend/api (src/openapi.spec.ts). A push to main always runs
+  # everything, because deploy.sh takes a green run as proof that all of it
+  # passed, and pulls the image of that commit.
   changes:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       app: ${{ steps.paths.outputs.app }}
+      api: ${{ steps.paths.outputs.api }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,8 +35,20 @@ jobs:
           else
             echo "app=true" >>"$GITHUB_OUTPUT"
           fi
+          if [ "$EVENT" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- . ':!app' ':!docs' ':!*.md' &&
+            git diff --quiet HEAD^1 HEAD -- docs/backend/api; then
+            echo "api=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "api=true" >>"$GITHUB_OUTPUT"
+          fi
 
+  # `api`, `docker` and `db` are required checks, and GitHub counts a skipped
+  # job as passed. So they are skipped only when `changes` says so, and run when
+  # it failed.
   api:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -79,7 +94,8 @@ jobs:
   # check: a copy can be the right call, so a failure is for the author to look
   # at and doesn't block the merge.
   api-duplicates:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -98,6 +114,8 @@ jobs:
   # The deployed image (compose.yaml), built on arm64 like the server. On a
   # push to main it goes to GHCR, tagged with the commit, for deploy/deploy.sh.
   docker:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
@@ -126,6 +144,8 @@ jobs:
           exit 1
 
   db:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
