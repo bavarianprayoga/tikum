@@ -11,6 +11,8 @@ import 'package:tikum/core/api/media_uploader.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 
+import 'real_http.dart';
+
 /// Signs every upload.
 class _Transport implements ApiTransport {
   @override
@@ -27,7 +29,7 @@ void main() {
 
   /// An uploader whose Storage is at [port] on this computer.
   Future<ProgressMediaUploader> connect(int port) async {
-    HttpOverrides.global = null; // real sockets
+    useRealHttp();
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

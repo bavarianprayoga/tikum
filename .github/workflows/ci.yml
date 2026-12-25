@@ -217,9 +217,9 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: tool/check-imports.sh
 
-  # The test files, dealt out over the shards. Not `flutter test
-  # --total-shards`: that splits the tests inside each file, so every shard
-  # would compile every file.
+  # The test files, dealt out over the shards (app/tool/test-shard.sh). Not
+  # `flutter test --total-shards`: that splits the tests inside each file, so
+  # every shard would compile every file.
   app-test:
     needs: changes
     if: needs.changes.outputs.app == 'true'
@@ -228,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: app
@@ -241,13 +241,7 @@ jobs:
           flutter-version: 3.50.1
           cache: true
       - run: flutter pub get
-      - env:
-          SHARD: ${{ strategy.job-index }}
-          SHARDS: ${{ strategy.job-total }}
-        run: >-
-          find test -name '*_test.dart' | sort |
-          awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard' |
-          xargs flutter test
+      - run: tool/test-shard.sh ${{ strategy.job-index }} ${{ strategy.job-total }}
 
   # The required check for the app. It always runs, because GitHub counts a
   # job skipped after a failed one as passed.
