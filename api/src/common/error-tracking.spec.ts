@@ -50,6 +50,8 @@ describe('error tracking', () => {
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
   });
 
+  afterEach(() => vi.restoreAllMocks());
+
   it('sends an unexpected error with its route and request id, and nothing about the user or the request', async () => {
     const events = await eventsFor(new Error('boom'));
 

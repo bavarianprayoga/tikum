@@ -8,5 +8,10 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // The files in a worker share one module graph instead of importing Nest
+    // and the API's modules again each, which was most of the CPU time. So a
+    // spec undoes its spies, stubbed globals and fake timers.
+    isolate: false,
+    pool: 'threads',
   },
 });
