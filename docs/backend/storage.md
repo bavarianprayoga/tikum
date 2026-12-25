@@ -50,6 +50,8 @@ Chat attachments use the client-generated message id in the path, so files can b
 | `avatars`, `session-covers` | `photo_url` / `cover_photo_url`: `{SUPABASE_URL}/storage/v1/object/public/{bucket}/{path}`. Stable; the app caches by URL. |
 | `chat-media` | `attachments[].url`: a signed URL from `createSignedUrls` (one batched call per response), valid 1 hour, with `url_expires_at`. The app caches by `file_path` and asks for the message again when a URL has expired. |
 
+The app uploads avatars and covers with `Cache-Control: max-age=3600`, so Supabase's CDN can answer repeat downloads for an hour ([Supabase: Storage CDN](https://supabase.com/docs/guides/storage/cdn/fundamentals)); not longer, because the free plan doesn't clear a deleted file from the CDN ([Smart CDN](https://supabase.com/docs/guides/storage/cdn/smart-cdn) is on Pro and above).
+
 Image transformations (resized thumbnails) are a paid Supabase feature and aren't used. The app downsizes before upload instead.
 
 ## Retention and cleanup

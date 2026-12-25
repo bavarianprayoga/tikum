@@ -16,6 +16,10 @@ import 'tikum_api.dart';
 /// The `chat-media` bucket's per-file limit, 50 MB (storage.md § Buckets).
 const int maxChatMediaBytes = 52428800;
 
+/// The buckets anyone can read, at URLs that stay the same (storage.md
+/// § Buckets).
+const _publicBuckets = {'avatars', 'session-covers'};
+
 /// Longest video that can be attached, in seconds (chats.md: 1–60).
 const int maxVideoSeconds = 60;
 
@@ -464,6 +468,10 @@ class LiveMediaUploader implements ProgressMediaUploader {
           'content-type': contentType,
           'content-length': length,
           'x-upsert': 'false',
+          // Storage keeps a raw body without this as `no-cache`, so its CDN
+          // asks for the file on every download. An hour is what the Storage
+          // client sends too, and the longest a deleted photo may stay there.
+          if (_publicBuckets.contains(bucket)) 'cache-control': 'max-age=3600',
         },
       ),
     );
