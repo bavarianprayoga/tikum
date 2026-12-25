@@ -497,18 +497,18 @@ final sessionProvider =
       ),
     );
 
-/// GET /me/sessions with `scope=upcoming` and `scope=past`, each followed
-/// through `next_cursor`: sessions I joined, requested or host (also ended,
-/// cancelled and rescheduled ones), in one list sorted by start time. Kept
-/// on the device.
+/// GET /me/sessions with `scope=upcoming` and `scope=past` at the same time,
+/// each followed through `next_cursor`: sessions I joined, requested or host
+/// (also ended, cancelled and rescheduled ones), in one list sorted by start
+/// time. Kept on the device.
 final mySessionsProvider = _kept<List<Session>>(
   'my_sessions',
   (ref) async {
     final api = ref.watch(apiProvider);
-    final upcoming = await _allPages(api, '/me/sessions', {
-      'scope': 'upcoming',
-    });
-    final past = await _allPages(api, '/me/sessions', {'scope': 'past'});
+    final [upcoming, past] = await Future.wait([
+      _allPages(api, '/me/sessions', {'scope': 'upcoming'}),
+      _allPages(api, '/me/sessions', {'scope': 'past'}),
+    ]);
     return [...past, ...upcoming];
   },
   (json, _) =>
@@ -996,15 +996,18 @@ List<ChatRoom> _chatRooms(Object? json, String? meId) => [
   for (final j in asJsonList(json)) ChatRoom.fromJson(j, meId: meId),
 ];
 
-/// GET /chats `active` then `archived`: my chats, last message first, with
-/// the archived session chats after them. Message requests to me are in
-/// [chatRequestsProvider]. Kept on the device.
+/// GET /chats `active` and `archived` at the same time: my chats, last
+/// message first, with the archived session chats after them. Message
+/// requests to me are in [chatRequestsProvider]. Kept on the device.
 final chatsProvider = _kept<List<ChatRoom>>(
   'chats',
-  (ref) async => [
-    ...await _chatPages(ref, 'active'),
-    ...await _chatPages(ref, 'archived'),
-  ],
+  (ref) async {
+    final [active, archived] = await Future.wait([
+      _chatPages(ref, 'active'),
+      _chatPages(ref, 'archived'),
+    ]);
+    return [...active, ...archived];
+  },
   _chatRooms,
   mine: true,
 );
@@ -2400,9 +2403,9 @@ Map<String, String> notificationsQuery(
 }) => {'tab': tab, 'needs_action': '$needsAction', 'cursor': ?cursor};
 
 /// One tab of the Notifications screen, as the screen loads it with two
-/// calls: `needs_action=true` (every page) for "Waiting for you", then the
-/// first page of `needs_action=false`; [loadMore] appends the next page.
-/// What the two calls load is kept on the device.
+/// calls at the same time: `needs_action=true` (every page) for "Waiting for
+/// you", and the first page of `needs_action=false`; [loadMore] appends the
+/// next page. What the two calls load is kept on the device.
 class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     with KeepsCopy<NotificationsTab> {
   NotificationsNotifier(this.tab);
@@ -2422,17 +2425,15 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     final key = 'notifications/$tab';
     final keep = await showCopy(key, (json, _) => _decode(json));
     final api = ref.watch(apiProvider);
-    final needsAction = <Json>[];
-    String? cursor;
-    do {
-      final page = await _page(api, needsAction: true, cursor: cursor);
-      needsAction.addAll(asItems(page));
-      cursor = nextCursorOf(page);
-    } while (cursor != null);
-    final json = {
-      'needs_action': needsAction,
-      'rest': await _page(api, needsAction: false),
-    };
+    final [needsAction, rest] = await Future.wait([
+      _allPages(
+        api,
+        '/notifications',
+        notificationsQuery(tab, needsAction: true),
+      ),
+      _page(api),
+    ]);
+    final json = {'needs_action': needsAction, 'rest': rest};
     final value = _decode(json);
     keep(json);
     return value;
@@ -2452,13 +2453,10 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     );
   }
 
-  Future<Object?> _page(
-    TikumApi api, {
-    required bool needsAction,
-    String? cursor,
-  }) => api.get(
+  /// One page of the other notifications, the first without a [cursor].
+  Future<Object?> _page(TikumApi api, {String? cursor}) => api.get(
     '/notifications',
-    query: notificationsQuery(tab, needsAction: needsAction, cursor: cursor),
+    query: notificationsQuery(tab, needsAction: false, cursor: cursor),
   );
 
   /// Appends the next page of the other notifications, if there is one.
@@ -2476,13 +2474,7 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     _loadingMore = true;
     try {
       final page = NotificationsPage.fromJson(
-        asJson(
-          await _page(
-            ref.read(apiProvider),
-            needsAction: false,
-            cursor: cursor,
-          ),
-        ),
+        asJson(await _page(ref.read(apiProvider), cursor: cursor)),
       );
       // Loaded again meanwhile: the page belongs to the list before that.
       if (!ref.mounted || state.isLoading || !identical(state.value, current)) {
