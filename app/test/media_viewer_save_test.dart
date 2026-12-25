@@ -17,7 +17,10 @@ class _FakeUploader implements MediaUploader {
   final fetched = <String>[];
 
   @override
-  Future<PickedImage?> pickImage() async => null;
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
+  }) async => null;
 
   @override
   Future<List<PickedMedia>> pickMedia(
