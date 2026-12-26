@@ -6,7 +6,6 @@ import {
   PlacesProvider,
   type PlaceDetails,
 } from '../src/reference/domain/places-provider.js';
-import { ReverseGeocoder } from '../src/reference/domain/reverse-geocoder.js';
 import {
   as,
   code,
@@ -47,13 +46,11 @@ describe('Reference (e2e)', () => {
   const places = {
     autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
     details: vi.fn<PlacesProvider['details']>(),
-  };
-  const geocoder = {
-    reverseGeocode: vi.fn<ReverseGeocoder['reverseGeocode']>(),
+    reverseGeocode: vi.fn<PlacesProvider['reverseGeocode']>(),
   };
 
   beforeAll(async () => {
-    await startApp([PlacesProvider, places], [ReverseGeocoder, geocoder]);
+    await startApp([PlacesProvider, places]);
     await db
       .insertInto('districts')
       .values({
@@ -80,7 +77,7 @@ describe('Reference (e2e)', () => {
   beforeEach(() => {
     places.autocomplete.mockReset();
     places.details.mockReset();
-    geocoder.reverseGeocode.mockReset();
+    places.reverseGeocode.mockReset();
   });
 
   afterAll(async () => {
@@ -259,12 +256,12 @@ describe('Reference (e2e)', () => {
 
   describe('GET /places/reverse-geocode', () => {
     it('is not captured by /places/{place_id} and returns the address and the area the pin lies in', async () => {
-      geocoder.reverseGeocode.mockResolvedValueOnce('Jalan Uji 1, Ujimulya');
+      places.reverseGeocode.mockResolvedValueOnce('Jalan Uji 1, Ujimulya');
       const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90.01')
         .expect(200);
       expect(places.details).not.toHaveBeenCalled();
-      expect(geocoder.reverseGeocode).toHaveBeenCalledWith({
+      expect(places.reverseGeocode).toHaveBeenCalledWith({
         lat: 0,
         lng: 90.01,
       });
@@ -275,7 +272,7 @@ describe('Reference (e2e)', () => {
     });
 
     it('answers address null where there is no address', async () => {
-      geocoder.reverseGeocode.mockResolvedValue(null);
+      places.reverseGeocode.mockResolvedValue(null);
       const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90')
         .expect(200);
@@ -288,7 +285,7 @@ describe('Reference (e2e)', () => {
       const caller = await onboarded();
       places.autocomplete.mockResolvedValue([]);
       places.details.mockResolvedValue(details(90));
-      geocoder.reverseGeocode.mockResolvedValue(null);
+      places.reverseGeocode.mockResolvedValue(null);
 
       await as(caller)
         .get(`/v1/places/autocomplete?q=GOR&session_token=${SESSION}`)

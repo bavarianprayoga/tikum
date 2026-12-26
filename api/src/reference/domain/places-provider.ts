@@ -26,9 +26,10 @@ export class PlaceNotFound extends DomainError {
 }
 
 /**
- * Port to the place search behind the location picker (docs/backend/architecture.md
- * § Layers). Every operation throws `UpstreamUnavailable` when the provider
- * fails or times out. Its results other than place ids must not be stored.
+ * Port to the place search and the reverse geocoding behind the location
+ * picker (docs/backend/architecture.md § Layers). Every operation throws
+ * `UpstreamUnavailable` when the provider fails or times out. Its results
+ * other than place ids must not be stored.
  */
 export abstract class PlacesProvider {
   /** Suggestions for `input`, in Indonesia, biased towards `bias` when given. */
@@ -43,4 +44,7 @@ export abstract class PlacesProvider {
     placeId: string,
     sessionToken: string | null,
   ): Promise<PlaceDetails>;
+
+  /** The address at `location`, or `null` where there is none (e.g. at sea). */
+  abstract reverseGeocode(location: LatLng): Promise<string | null>;
 }

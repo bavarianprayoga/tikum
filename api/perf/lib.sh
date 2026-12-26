@@ -175,6 +175,16 @@ container_cgroup_stats() {
   done
 }
 
+# Waits for the perf lock and holds it until the script ends, on fd 9.
+take_perf_lock() {
+  mkdir -p "$(dirname "$PERF_LOCK")" "$PERF_RUNS"
+  exec 9>"$PERF_LOCK"
+  if ! flock -n 9; then
+    echo "waiting for the perf lock ($PERF_LOCK)" >&2
+    flock 9
+  fi
+}
+
 # Runs a command in its own transient systemd scope under the user manager,
 # with a memory and CPU cap, no swap and lower priority, in the foreground:
 #   run_capped <unit> <MemoryMax> <CPUQuota> command...

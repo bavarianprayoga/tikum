@@ -63,7 +63,7 @@ export class ReportRepository {
     );
   }
 
-  /** The reporter's `pending` report of the target, if any. */
+  /** The reporter's `pending` report of the target, if any: one at most, by `lockTarget`. */
   findPending(db: Executor, reporterId: string, target: ReportTarget) {
     return db
       .selectFrom('reports')
@@ -71,8 +71,6 @@ export class ReportRepository {
       .where('reporter_id', '=', reporterId)
       .where(TARGET_COLUMN[target.type], '=', target.id)
       .where('status', '=', 'pending')
-      .orderBy('created_at')
-      .limit(1)
       .executeTakeFirst();
   }
 

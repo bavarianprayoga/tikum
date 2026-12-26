@@ -11,6 +11,7 @@ import {
 import { ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { NotificationsService } from '../notifications.service.js';
 import {
@@ -21,7 +22,6 @@ import {
   listNotificationsQuerySchema,
   listNotificationsResponseSchema,
   markAllReadSchema,
-  notificationIdParamSchema,
   updateNotificationSchema,
   type ListNotificationsQuery,
   type MarkAllReadBody,
@@ -68,7 +68,7 @@ export class NotificationsController {
   @ApiOkResponse({ standardSchema: notificationSchema })
   async update(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: notificationIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: updateNotificationSchema }) body: UpdateNotificationBody,
   ) {
     const notification = await this.notifications.markRead(

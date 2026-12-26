@@ -120,31 +120,26 @@ export class UploadsService implements OnApplicationBootstrap {
   async checkChatMedia(
     chatRoomId: string,
     messageId: string,
-    files: {
-      path: string;
+    attachments: readonly {
+      filePath: string;
       mediaType: keyof typeof CHAT_MEDIA_TYPE_EXTENSIONS;
+      thumbnailPath: string | null;
     }[],
-    thumbnails: string[],
   ): Promise<void> {
+    const files = attachments.flatMap((a) => [
+      { path: a.filePath, extensions: CHAT_MEDIA_TYPE_EXTENSIONS[a.mediaType] },
+      ...(a.thumbnailPath === null
+        ? []
+        : [{ path: a.thumbnailPath, extensions: ['jpg'] as const }]),
+    ]);
     if (
-      files.some(
-        ({ path, mediaType }) =>
-          !ChatMediaPath.isIn(
-            path,
-            chatRoomId,
-            messageId,
-            CHAT_MEDIA_TYPE_EXTENSIONS[mediaType],
-          ),
-      ) ||
-      thumbnails.some(
-        (path) => !ChatMediaPath.isIn(path, chatRoomId, messageId, ['jpg']),
+      !files.every(({ path, extensions }) =>
+        ChatMediaPath.isIn(path, chatRoomId, messageId, extensions),
       )
     )
       throw new InvalidFilePath();
     const found = await Promise.all(
-      [...files.map((f) => f.path), ...thumbnails].map((path) =>
-        this.storage.exists('chat-media', path),
-      ),
+      files.map(({ path }) => this.storage.exists('chat-media', path)),
     );
     if (found.includes(false)) throw new InvalidFilePath();
   }

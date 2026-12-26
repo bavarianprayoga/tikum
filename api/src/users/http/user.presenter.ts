@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
+import { iso, timestampSchema } from '../../common/time.js';
 import {
   friendshipSchema,
   presentFriendship,
@@ -105,6 +105,6 @@ export function presentProfile(
     hosting_soon: profile.hosting_soon.map((s) =>
       presentSessionSummary(s, uploads),
     ),
-    created_at: profile.created_at.toISOString(),
+    created_at: iso(profile.created_at),
   };
 }
