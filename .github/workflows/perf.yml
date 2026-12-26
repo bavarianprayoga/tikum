@@ -40,9 +40,10 @@ jobs:
     # `perf` would replace the pull request's last `perf` result.
     name: ${{ github.event.action == 'labeled' && github.event.label.name != 'perf' && 'perf (other label)' || 'perf' }}
     if: github.event.action != 'labeled' || github.event.label.name == 'perf'
-    # arm64, like the server, the production image and the harness's pinned
-    # k6 and toxiproxy binaries.
-    runs-on: ubuntu-24.04-arm
+    # The load comparison runs on arm64, like the server. The contract lock
+    # alone compares answers, which don't depend on the CPU, and x64 runners
+    # pull Supabase's images in half the time.
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf')) && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 50
     env:
       # CI mode (README § CI): no production guards, everything else as on the VM.
@@ -53,6 +54,8 @@ jobs:
       # The load comparison (about 27 min) runs on a pull request with the
       # `perf` label and on every dispatched run; otherwise only the contract lock.
       PERF_LOAD: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf') }}
+      # Nothing is measured without the load comparison, so nothing is capped.
+      TIKUM_PERF_NO_CAPS: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf')) && '0' || '1' }}
     steps:
       # The perf stack's ports (api/perf/lib.sh), kept from outgoing connections
       # as in ci.yml's db job.
@@ -113,18 +116,23 @@ jobs:
 
       - name: Tools (pinned k6 and toxiproxy)
         run: api/perf/tools.sh
-      - name: Perf stack
-        run: api/perf/stack.sh up
-      - name: Build the images (the base only for the load comparison)
-        env:
-          BASE: ${{ steps.refs.outputs.base }}
-          HEAD: ${{ steps.refs.outputs.head }}
-        run: |
-          if [ "$PERF_LOAD" = true ]; then api/perf/api.sh up "$BASE"; fi
-          api/perf/api.sh up "$HEAD"
+      - parallel:
+          - name: Perf stack
+            run: api/perf/stack.sh up
+          - name: Build the images (the base only for the load comparison)
+            env:
+              BASE: ${{ steps.refs.outputs.base }}
+              HEAD: ${{ steps.refs.outputs.head }}
+            run: |
+              if [ "$PERF_LOAD" = true ]; then api/perf/api.sh build "$BASE"; fi
+              api/perf/api.sh build "$HEAD"
 
       - name: Contract lock (head)
-        run: api/perf/contract.sh check
+        env:
+          HEAD: ${{ steps.refs.outputs.head }}
+        run: |
+          api/perf/api.sh up "$HEAD"
+          api/perf/contract.sh check
 
       # README § CI: one pass is a mixed run and an isolated run of the heavy
       # endpoints. A B B A cancels a linear drift of the runner.

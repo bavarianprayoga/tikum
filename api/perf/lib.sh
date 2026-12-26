@@ -47,9 +47,20 @@ INTERNAL_SUPABASE_URL="http://${TOXI_CONTAINER}:${TOXI_HTTP_PORT}"
 INTERNAL_DATABASE_URL="postgresql://postgres:postgres@${TOXI_CONTAINER}:${TOXI_DB_PORT}/postgres"
 
 K6_VERSION=v2.4.0
-K6_SHA256=7bb415f59d81ad649a86f6da6b3e1bd2e4e64e84909deef13e9bca70608abccb
 TOXI_VERSION=v2.13.0
-TOXI_SHA256=9a7e2db359153772f26f9382adf5cd7305ee9d4cb2d4956922b5df38fe16c37e
+case "$(uname -m)" in
+  aarch64)
+    TOOLS_ARCH=arm64
+    K6_SHA256=7bb415f59d81ad649a86f6da6b3e1bd2e4e64e84909deef13e9bca70608abccb
+    TOXI_SHA256=9a7e2db359153772f26f9382adf5cd7305ee9d4cb2d4956922b5df38fe16c37e
+    ;;
+  x86_64)
+    TOOLS_ARCH=amd64
+    K6_SHA256=5a5ecf23529ccf93135bc7e5b0c1cd5126ecf5f2672e22eed1556a0ab74abb87
+    TOXI_SHA256=bf529e8bb9a05cd293f45a3f1d0aa66ff9469680dcdca7e0ebeae21f1b83de89
+    ;;
+  *) echo "no pinned tools for $(uname -m)" >&2; exit 1 ;;
+esac
 TOXI_BIN="$PERF_HOME/bin/toxiproxy-server-${TOXI_VERSION}"
 K6_BIN="${TIKUM_PERF_K6:-$HOME/.local/bin/k6}"
 
@@ -94,6 +105,14 @@ if [ "${TIKUM_PERF_CI:-}" = 1 ]; then
   fi
   PERF_CI=true
 fi
+# TIKUM_PERF_NO_CAPS=1: containers without the caps, for a CI job that only
+# runs the contract check. It compares answers, not times, and seeds faster.
+# Refused outside CI mode, where the caps protect production.
+PERF_NO_CAPS=false
+if [ "${TIKUM_PERF_NO_CAPS:-}" = 1 ]; then
+  $PERF_CI || { echo "TIKUM_PERF_NO_CAPS=1 without TIKUM_PERF_CI=1: refusing" >&2; exit 1; }
+  PERF_NO_CAPS=true
+fi
 WATCH_MEM_AVAILABLE_MIN_KB="${TIKUM_PERF_WATCH_MEM_MIN_KB:-$((8 * 1024 * 1024))}"
 WATCH_LOAD1_MAX=6
 WATCH_PSI_SOME_AVG10_MAX=10
@@ -103,6 +122,7 @@ START_LOAD1_MAX=3
 # `docker run` flags of one capped container.
 cap_flags() {
   local entry name cpus mem
+  if $PERF_NO_CAPS; then return; fi
   for entry in "${PERF_CAPS[@]}"; do
     read -r name cpus mem <<<"$entry"
     if [ "$name" = "$1" ]; then
@@ -119,6 +139,7 @@ cap_flags() {
 # Only tikum-perf* and *_tikum-perf containers, never anything else.
 apply_caps() {
   local entry name cpus mem
+  if $PERF_NO_CAPS; then return; fi
   for entry in "${PERF_CAPS[@]}"; do
     read -r name cpus mem <<<"$entry"
     case "$name" in tikum-perf* | *_tikum-perf) ;; *) echo "refusing to cap $name" >&2; exit 1 ;; esac
