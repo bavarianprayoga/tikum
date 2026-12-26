@@ -32,11 +32,11 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The areas nearest a point, for "Change area" in the location picker: [`GET /areas/nearby`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-areasnearby), items are [Area](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#area) objects with `distance_km`. The point is the contract example in Pondok Aren. Run **Account → Create my profile** first.
+  The areas nearest a point, for "Change area" in the location picker: [`GET /areas/nearby`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/reference-data.md#get-areasnearby), items are [Area](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#area) objects. The point is the contract example in Pondok Aren. Run **Account → Create my profile** first.
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | `{ items: Area[] }`, the area the point lies in first, then nearest first, `limit` (1–6, default 6) items |
-  | 400 | `VALIDATION_FAILED` | `lat` or `lng` missing, empty, not a number or out of range; `limit` outside 1–6 |
+  | 200 | | `{ items: Area[] }`, the area the point lies in first, then nearest first, 6 items |
+  | 400 | `VALIDATION_FAILED` | `lat` or `lng` missing, empty, not a number or out of range |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |

@@ -450,12 +450,6 @@ describe('ParticipantQuery', () => {
         { user: { id: early, relationship: 'friends' } },
         { user: { id: late, relationship: 'none' } },
       ]);
-      await expect(
-        participants.participants(trx, id, host, [late, host]),
-      ).resolves.toMatchObject([
-        { user: { id: host } },
-        { user: { id: late } },
-      ]);
     }));
 
   it('lists pending invitations oldest first with the invited user', () =>

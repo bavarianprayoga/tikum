@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { iso, timestampSchema } from '../../common/time.js';
 import {
   districtSchema,
   presentDistrict,
@@ -32,7 +31,6 @@ export const meSchema = z
     friends_visibility: z.enum(['everyone', 'friends', 'nobody']),
     last_seen_visibility: z.enum(['everyone', 'friends', 'nobody']),
     interests: z.array(categorySchema),
-    created_at: timestampSchema,
     hosted_count: z.int(),
     attended_count: z.int(),
     attendance_recorded_count: z.int(),
@@ -77,7 +75,6 @@ export function presentMe(
     friends_visibility: me.friends_visibility as FriendsVisibility,
     last_seen_visibility: me.last_seen_visibility as LastSeenVisibility,
     interests: me.interests.map(presentCategory),
-    created_at: iso(me.created_at),
     hosted_count: me.hosted_count,
     attended_count: me.attended_count,
     attendance_recorded_count: me.attendance_recorded_count,

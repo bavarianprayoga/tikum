@@ -176,14 +176,9 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   /** `PATCH /notifications/{id}`: recipient only. */
-  async markRead(
-    userId: string,
-    id: string,
-    isRead: boolean,
-  ): Promise<NotificationView> {
+  async markRead(userId: string, id: string, isRead: boolean): Promise<void> {
     if (!(await this.notifications.markRead(this.db, userId, id, isRead)))
       throw new NotificationNotFound();
-    return (await this.query.find(this.db, userId, id))!;
   }
 
   /** `POST /notifications/read`: the tab, or every tab without one. */

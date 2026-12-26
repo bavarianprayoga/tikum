@@ -29,7 +29,6 @@ import {
 const DISTRICT = {
   code: '99.99.01',
   name: 'Kecamatan Uji',
-  city: 'Kota Uji',
   city_label: 'Test City',
 };
 describe('Account (e2e)', () => {
@@ -67,6 +66,7 @@ describe('Account (e2e)', () => {
       .insertInto('districts')
       .values({
         ...DISTRICT,
+        city: 'Kota Uji',
         city_type: 'kota',
         center: sql<string>`extensions.st_point(60, 0, 4326)::extensions.geography`,
       })
@@ -139,7 +139,6 @@ describe('Account (e2e)', () => {
           { id: 1, name: 'Sports', slug: 'sports' },
           { id: 2, name: 'Games', slug: 'games' },
         ],
-        created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*\.\d{3}Z$/),
         hosted_count: 0,
         attended_count: 0,
         attendance_recorded_count: 0,

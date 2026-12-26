@@ -16,7 +16,7 @@
 // Normalised, because they vary between runs without the contract changing:
 // ISO timestamps become offsets from the seed's T0 (and the T0-relative parts
 // of cursors, both in paths and in next_cursor); signed Storage URLs lose their
-// token and `url_expires_at` its value; request ids are dropped; and
+// token; request ids are dropped; and
 // `*last_seen_at` keeps only null / not null, because ProfileGuard writes
 // `last_seen_at = now()` on the requests themselves. Everything else is
 // compared exactly: key order ignored, array order kept.
@@ -93,7 +93,6 @@ function normalise(v, t0, key) {
     return o;
   }
   if (typeof v !== 'string') return v;
-  if (key === 'url_expires_at') return '<expiry>';
   if (key?.endsWith('last_seen_at')) return '<last-seen>';
   if (key === 'next_cursor') {
     const d = decodeCursor(v);

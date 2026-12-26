@@ -101,7 +101,6 @@ export class UserQuery {
         'p.username',
         'p.name',
         'p.photo_path',
-        'p.created_at',
         'p.friends_visibility',
         relationshipTo('p.id', viewerId).as('relationship'),
         ...profileRecord(eb),

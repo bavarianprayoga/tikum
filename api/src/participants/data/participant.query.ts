@@ -29,15 +29,10 @@ function person(userRef: string, viewerId: string) {
 @Injectable()
 export class ParticipantQuery {
   /**
-   * The joined participants of the session as `viewerId` sees them, or those
-   * of `userIds`: the host first, then by `joined_at`.
+   * The joined participants of the session as `viewerId` sees them: the host
+   * first, then by `joined_at`.
    */
-  participants(
-    db: Executor,
-    sessionId: string,
-    viewerId: string,
-    userIds?: readonly string[],
-  ) {
+  participants(db: Executor, sessionId: string, viewerId: string) {
     return db
       .selectFrom('participations as p')
       .innerJoin('profiles as u', 'u.id', 'p.user_id')
@@ -51,7 +46,6 @@ export class ParticipantQuery {
       ])
       .where('p.session_id', '=', sessionId)
       .where('p.status', '=', 'joined')
-      .$if(userIds !== undefined, (q) => q.where('p.user_id', 'in', userIds!))
       .orderBy(sql`p.user_id = s.host_id`, 'desc')
       .orderBy('p.joined_at')
       .orderBy('u.username')
@@ -60,21 +54,6 @@ export class ParticipantQuery {
 
   /** The pending join requests of the session, oldest first. */
   requests(db: Executor, sessionId: string, viewerId: string) {
-    return this.selectRequests(db, sessionId, viewerId)
-      .where('jr.status', '=', 'pending')
-      .orderBy('jr.requested_at')
-      .orderBy('u.username')
-      .execute();
-  }
-
-  /** The join request of `userId`, just rejected. */
-  rejected(db: Executor, sessionId: string, viewerId: string, userId: string) {
-    return this.selectRequests(db, sessionId, viewerId)
-      .where('jr.user_id', '=', userId)
-      .executeTakeFirstOrThrow();
-  }
-
-  private selectRequests(db: Executor, sessionId: string, viewerId: string) {
     return db
       .selectFrom('join_requests as jr')
       .innerJoin('profiles as u', 'u.id', 'jr.user_id')
@@ -85,7 +64,11 @@ export class ParticipantQuery {
         sql<boolean | null>`null::boolean`.as('attended'),
         sql<boolean>`false`.as('is_host'),
       ])
-      .where('jr.session_id', '=', sessionId);
+      .where('jr.session_id', '=', sessionId)
+      .where('jr.status', '=', 'pending')
+      .orderBy('jr.requested_at')
+      .orderBy('u.username')
+      .execute();
   }
 
   /** `pending` invitations of the session with the invited user, oldest first. */

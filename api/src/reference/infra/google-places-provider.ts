@@ -19,8 +19,7 @@ const BIAS_RADIUS_M = 30_000;
  * Place Details fields. The mask decides the billing tier; never `*`
  * (Place Details (New) § Field masks).
  */
-const DETAILS_FIELD_MASK =
-  'id,displayName,formattedAddress,location,googleMapsUri';
+const DETAILS_FIELD_MASK = 'id,displayName,formattedAddress,location';
 
 // Response shapes of the documented REST APIs. JSON omits empty fields
 // (proto3 JSON mapping), hence the optional array. Google also leaves out a
@@ -45,7 +44,6 @@ interface PlaceResponse {
   displayName: { text: string };
   formattedAddress: string;
   location: { latitude: number; longitude: number };
-  googleMapsUri: string;
 }
 
 /** https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding */
@@ -160,7 +158,6 @@ export class GooglePlacesProvider extends PlacesProvider {
       name: place.displayName.text,
       address: place.formattedAddress,
       location: { lat: place.location.latitude, lng: place.location.longitude },
-      googleMapsUri: place.googleMapsUri,
     };
   }
 

@@ -16,6 +16,7 @@ import {
   createSession,
   db,
   HOUR,
+  inviteFriend,
   nearArea,
   onboarded,
   setSession,
@@ -122,7 +123,6 @@ describe('Notifications (e2e)', () => {
               name: 'Pondok Jaya',
               district: 'Pondok Aren',
               district_code: '36.74.03',
-              city: 'Tangerang Selatan',
               city_label: 'South Tangerang',
             },
             cover_photo_url: null,
@@ -151,7 +151,7 @@ describe('Notifications (e2e)', () => {
         .patch(`/v1/sessions/${session.id}/participants/${guest.id}`, {
           status: 'joined',
         })
-        .expect(200);
+        .expect(204);
       expect(await itemOf(host, 'join_request')).toMatchObject({
         id: items[0].id,
         needs_action: false,
@@ -189,12 +189,7 @@ describe('Notifications (e2e)', () => {
       const guest = await onboarded();
       await befriend(host, guest);
       const session = await create(host);
-      const { body } = await as(host)
-        .post(`/v1/sessions/${session.id}/invitations`, {
-          user_ids: [guest.id],
-        })
-        .expect(201);
-      const invitationId = body.items[0].id as string;
+      const invitationId = await inviteFriend(host, session.id, guest);
 
       expect(await itemOf(guest, 'invitation')).toMatchObject({
         tab: 'sessions',
@@ -229,14 +224,7 @@ describe('Notifications (e2e)', () => {
       const guest = await onboarded();
       await befriend(host, guest);
       const session = await create(host);
-      const invite = async () => {
-        const { body } = await as(host)
-          .post(`/v1/sessions/${session.id}/invitations`, {
-            user_ids: [guest.id],
-          })
-          .expect(201);
-        return body.items[0].id as string;
-      };
+      const invite = () => inviteFriend(host, session.id, guest);
       const asked = async (user: TestUser, type: string) =>
         (await feed(user)).items
           .filter((n) => n.type === type)
@@ -475,21 +463,16 @@ describe('Notifications (e2e)', () => {
       const { user, ids } = await seeded();
       const other = await onboarded();
 
-      const { body } = await as(user)
+      await as(user)
         .patch(`/v1/notifications/${ids.friend}`, { is_read: true })
-        .expect(200);
-      expect(body).toMatchObject({
-        id: ids.friend,
-        type: 'friend_accepted',
-        tab: 'friends',
-        is_read: true,
-      });
-      expect((await feed(user)).unread_counts.friends).toBe(0);
+        .expect(204);
+      const { items, unread_counts } = await feed(user, '?tab=friends');
+      expect(items).toMatchObject([{ id: ids.friend, is_read: true }]);
+      expect(unread_counts.friends).toBe(0);
 
       await as(user)
         .patch(`/v1/notifications/${ids.friend}`, { is_read: false })
-        .expect(200)
-        .expect(({ body }) => expect(body.is_read).toBe(false));
+        .expect(204);
       expect((await feed(user)).unread_counts.friends).toBe(1);
 
       await as(other)

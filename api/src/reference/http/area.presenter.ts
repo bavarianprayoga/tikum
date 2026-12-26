@@ -1,16 +1,11 @@
 import { z } from 'zod';
-import type {
-  AreaRow,
-  DistrictRow,
-  NearbyAreaRow,
-} from '../data/area.repository.js';
+import type { AreaRow, DistrictRow } from '../data/area.repository.js';
 
 /** [District](docs/backend/api/objects.md#district). */
 export const districtSchema = z
   .strictObject({
     code: z.string(),
     name: z.string(),
-    city: z.string(),
     city_label: z.string(),
   })
   .meta({ id: 'District' });
@@ -22,13 +17,9 @@ export const areaSchema = z
     name: z.string(),
     district: z.string(),
     district_code: z.string(),
-    city: z.string(),
     city_label: z.string(),
   })
   .meta({ id: 'Area' });
-
-/** An Area with its computed `distance_km` (`GET /areas/nearby`, `nearby_areas`). */
-export const nearbyAreaSchema = areaSchema.extend({ distance_km: z.number() });
 
 export function presentDistrict(
   district: DistrictRow,
@@ -36,7 +27,6 @@ export function presentDistrict(
   return {
     code: district.code,
     name: district.name,
-    city: district.city,
     city_label: district.city_label,
   };
 }
@@ -47,13 +37,6 @@ export function presentArea(area: AreaRow): z.infer<typeof areaSchema> {
     name: area.name,
     district: area.district,
     district_code: area.district_code,
-    city: area.city,
     city_label: area.city_label,
   };
-}
-
-export function presentNearbyArea(
-  area: NearbyAreaRow,
-): z.infer<typeof nearbyAreaSchema> {
-  return { ...presentArea(area), distance_km: area.distance_km };
 }

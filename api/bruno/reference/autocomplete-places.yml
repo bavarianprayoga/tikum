@@ -39,9 +39,8 @@ runtime:
     - expression: res.status
       operator: eq
       value: "200"
-    - expression: res.body.attribution
-      operator: eq
-      value: powered_by_google
+    - expression: res.body.items[0].place_id
+      operator: isString
 
 settings:
   encodeUrl: true
@@ -57,7 +56,7 @@ docs: |
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | `{ items: [{ place_id, primary_text, secondary_text }], attribution: "powered_by_google" }` |
+  | 200 | | `{ items: [{ place_id, primary_text, secondary_text }] }` |
   | 400 | `VALIDATION_FAILED` | `q` shorter than 3 characters, `session_token` not a UUID, `lat` without `lng` or the reverse, a coordinate out of range |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `PROFILE_REQUIRED` | The caller has no profile yet |

@@ -57,15 +57,11 @@ Needs a token but no profile: onboarding shows the interest picker before `POST 
 
 Kecamatan list for the Area filter, which matches sessions by kecamatan, and for the Home area picker. Reads table `districts` ([database.md](../database.md#districts)); items are [District](objects.md#district) objects.
 
-| Param | Notes |
-| --- | --- |
-| `q` | Optional prefix filter on the kecamatan name, case-insensitive (`ilike`). `%` and `_` match themselves, not any characters. |
-
 ```json
 {
   "items": [
-    { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
-    { "code": "31.74.05", "name": "Kebayoran Lama", "city": "Jakarta Selatan", "city_label": "South Jakarta" }
+    { "code": "36.74.03", "name": "Pondok Aren", "city_label": "South Tangerang" },
+    { "code": "31.74.05", "name": "Kebayoran Lama", "city_label": "South Jakarta" }
   ]
 }
 ```
@@ -74,7 +70,7 @@ Kecamatan list for the Area filter, which matches sessions by kecamatan, and for
 
 Needs a token but no profile: `POST /me` takes `home_district_code`, so onboarding may list the districts before the profile exists, and this endpoint never answers `403 PROFILE_REQUIRED`.
 
-**Responses:** `200`. `400 VALIDATION_FAILED` (empty `q`, unknown parameter). `401 UNAUTHENTICATED`.
+**Responses:** `200`. `401 UNAUTHENTICATED`.
 
 ## `GET /areas/nearby`
 
@@ -83,17 +79,16 @@ The areas nearest a point, ordered by distance to their boundary, so the area th
 | Param | Notes |
 | --- | --- |
 | `lat`, `lng` | Required. Decimal degrees, `lat` in [-90, 90], `lng` in [-180, 180]. An empty value fails validation; it isn't read as 0. |
-| `limit` | 1–6, default 6. |
 
 ```json
 {
   "items": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" }
   ]
 }
 ```
 
-Query: `order by boundary <-> st_point(lng, lat, 4326), id limit 6` with the GiST index on `areas.boundary` ([PostGIS KNN `<->`](https://postgis.net/docs/geometry_distance_knn.html)). `distance_km` is the `ST_Distance` to the boundary (geography, on the spheroid), `0` for a point in the area, rounded to one decimal ([conventions.md § Money and numbers](conventions.md#money-and-numbers)).
+Query: `order by boundary <-> st_point(lng, lat, 4326), id limit 6` with the GiST index on `areas.boundary` ([PostGIS KNN `<->`](https://postgis.net/docs/geometry_distance_knn.html)).
 
 **Errors:** `400 VALIDATION_FAILED`, `403 PROFILE_REQUIRED`.
 
@@ -124,8 +119,7 @@ Upstream: Autocomplete (New), `POST https://places.googleapis.com/v1/places:auto
 {
   "items": [
     { "place_id": "ChIJ…", "primary_text": "GOR Bintaro", "secondary_text": "Jl. Bintaro Utama 3A, Pondok Aren, Tangerang Selatan" }
-  ],
-  "attribution": "powered_by_google"
+  ]
 }
 ```
 
@@ -142,7 +136,7 @@ Details for a picked suggestion, plus the area the place lies in.
 | `place_id` (path) | Google place id. Accepted characters: `A–Z a–z 0–9 _ -`, at most 512, so the value can't change the upstream URL path; anything else is `400 VALIDATION_FAILED`. |
 | `session_token` | Optional UUID: the token from the autocomplete calls, which ends the session. Omitted when re-fetching a stored `place_id` outside a search. |
 
-Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{place_id}?languageCode=id[&sessionToken=…]` with `X-Goog-FieldMask: id,displayName,formattedAddress,location,googleMapsUri` ([Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)). Never `*`, which bills the most expensive tier. `languageCode=id` gives the address in Indonesian, as it's written on site.
+Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{place_id}?languageCode=id[&sessionToken=…]` with `X-Goog-FieldMask: id,displayName,formattedAddress,location` ([Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)). Never `*`, which bills the most expensive tier. `languageCode=id` gives the address in Indonesian, as it's written on site.
 
 ```json
 {
@@ -150,10 +144,9 @@ Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{pla
   "name": "GOR Bintaro",
   "address": "Jl. Bintaro Utama 3A, Pondok Karya, Kec. Pondok Aren, Kota Tangerang Selatan, Banten 15225",
   "location": { "lat": -6.2722, "lng": 106.7183 },
-  "google_maps_uri": "https://maps.google.com/?cid=…",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" },
   "nearby_areas": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" }
   ]
 }
 ```
@@ -186,9 +179,9 @@ The key travels in the query string, so the API never logs request URLs. The req
 ```json
 {
   "address": "Jl. Bintaro Utama 3A, Pondok Karya, Kec. Pondok Aren, Kota Tangerang Selatan, Banten 15225",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" },
   "nearby_areas": [
-    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang", "distance_km": 0 }
+    { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" }
   ]
 }
 ```
@@ -206,7 +199,7 @@ No address at the point (e.g. a pin at sea) isn't an upstream failure: the answe
 | Typing a search that ends in a pick | Autocomplete (New) | Autocomplete Session Usage | Unlimited |
 | Typing a search that is abandoned | Autocomplete (New) | Autocomplete Requests | 10,000 |
 | Picking a suggestion (`GET /places/{place_id}` with `session_token`) | Place Details (New) | Place Details Enterprise + Atmosphere | 1,000 |
-| Re-fetching a stored `place_id` (no `session_token`) | Place Details (New) | Place Details Pro (`displayName`, `googleMapsUri`) | 5,000 |
+| Re-fetching a stored `place_id` (no `session_token`) | Place Details (New) | Place Details Pro (`displayName`) | 5,000 |
 | Dragging the pin | Geocoding (reverse) | Geocoding | 10,000 |
 
 A search that ends in a Place Details call with fields above Essentials makes its autocomplete requests free and bills that call at Place Details Enterprise + Atmosphere, "regardless of the fields requested"; a search without a closing call bills each autocomplete request at Autocomplete Requests ([session pricing](https://developers.google.com/maps/documentation/places/web-service/session-pricing)). The free amounts apply per billing tier, summed over the billing account's projects, and reset monthly; usage past them is charged ([pricing](https://developers.google.com/maps/billing-and-pricing/pricing), checked 3 Dec 2026). Google requires a billing account even when usage stays inside them. Check [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing) before launch.

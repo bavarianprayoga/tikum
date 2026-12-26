@@ -8,7 +8,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { uuidSchema } from '../../common/validation.js';
@@ -20,14 +20,9 @@ import {
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { presentProfileSummary } from '../../read-models/profile-summary.js';
 import { ParticipantsService } from '../participants.service.js';
+import { presentParticipant } from './participant.presenter.js';
 import {
-  participantSchema,
-  presentParticipant,
-} from './participant.presenter.js';
-import {
-  attendanceResponseSchema,
   decideRequestSchema,
-  invitationsResponseSchema,
   inviteSchema,
   leaveSessionSchema,
   participantsResponseSchema,
@@ -95,54 +90,33 @@ export class ParticipantsController {
   }
 
   @Patch('participants/:user_id')
-  @ApiOkResponse({ standardSchema: participantSchema })
+  @HttpCode(204)
   async decide(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: uuidSchema }) id: string,
     @Param('user_id', { schema: uuidSchema }) userId: string,
     @Body({ schema: decideRequestSchema }) body: DecideRequestBody,
-  ) {
-    const participant = await this.participants.decide(
-      user.id,
-      id,
-      userId,
-      body.status,
-    );
-    return presentParticipant(participant, this.uploads);
+  ): Promise<void> {
+    await this.participants.decide(user.id, id, userId, body.status);
   }
 
   @Put('attendance')
-  @ApiOkResponse({ standardSchema: attendanceResponseSchema })
+  @HttpCode(204)
   async recordAttendance(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: recordAttendanceSchema }) body: RecordAttendanceBody,
-  ): Promise<z.infer<typeof attendanceResponseSchema>> {
-    const items = await this.participants.recordAttendance(
-      user.id,
-      id,
-      body.attendance,
-    );
-    return { items: items.map((p) => presentParticipant(p, this.uploads)) };
+  ): Promise<void> {
+    await this.participants.recordAttendance(user.id, id, body.attendance);
   }
 
   @Post('invitations')
-  @ApiCreatedResponse({ standardSchema: invitationsResponseSchema })
+  @HttpCode(204)
   async invite(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: inviteSchema }) body: InviteBody,
-  ): Promise<z.infer<typeof invitationsResponseSchema>> {
-    const { session, invitations } = await this.participants.invite(
-      user.id,
-      id,
-      body.user_ids,
-    );
-    const host = presentProfileSummary(session.host, this.uploads);
-    return {
-      items: invitations.map((i) =>
-        presentInvitation(i, session.confirmation_deadline, host),
-      ),
-    };
+  ): Promise<void> {
+    await this.participants.invite(user.id, id, body.user_ids);
   }
 }

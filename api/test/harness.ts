@@ -241,7 +241,7 @@ export async function untilBlockedBy(trx: Executor): Promise<void> {
   });
 }
 
-/** Uploads 8 bytes through a signed URL of `POST /uploads`; returns the path. */
+/** Uploads 8 bytes with the token of `POST /uploads`; returns the path. */
 export async function upload(
   caller: TestUser,
   body: { purpose: string; content_type: string; [field: string]: string },
@@ -360,6 +360,21 @@ export const invite = (session_id: string, user: TestUser) =>
       status: 'pending',
     })
     .execute();
+
+/** `POST /sessions/{id}/invitations` for one friend; returns the invitation's id. */
+export async function inviteFriend(
+  host: TestUser,
+  session_id: string,
+  friend: TestUser,
+): Promise<string> {
+  await as(host)
+    .post(`/v1/sessions/${session_id}/invitations`, { user_ids: [friend.id] })
+    .expect(204);
+  const { body } = await as(friend)
+    .get(`/v1/sessions/${session_id}`)
+    .expect(200);
+  return body.my_invitation.id as string;
+}
 
 export const setSession = (
   id: string,

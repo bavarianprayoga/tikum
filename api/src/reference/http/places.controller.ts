@@ -4,19 +4,19 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
 import { ReferenceService } from '../reference.service.js';
-import { presentArea, presentNearbyArea } from './area.presenter.js';
+import { presentArea } from './area.presenter.js';
 import {
   autocompleteQuerySchema,
   autocompleteResponseSchema,
+  locationQuerySchema,
   originOf,
   placeIdParamSchema,
   placeQuerySchema,
   placeResponseSchema,
-  reverseGeocodeQuerySchema,
   reverseGeocodeResponseSchema,
   type AutocompleteQuery,
+  type LocationQuery,
   type PlaceQuery,
-  type ReverseGeocodeQuery,
 } from './reference.schemas.js';
 
 /**
@@ -50,8 +50,6 @@ export class PlacesController {
         primary_text: s.primaryText,
         secondary_text: s.secondaryText,
       })),
-      // The app shows "powered by Google" under the results (Places API policies).
-      attribution: 'powered_by_google',
     };
   }
 
@@ -59,16 +57,13 @@ export class PlacesController {
   @Throttle({ default: { limit: 30 } })
   @ApiOkResponse({ standardSchema: reverseGeocodeResponseSchema })
   async reverseGeocode(
-    @Query({ schema: reverseGeocodeQuerySchema }) query: ReverseGeocodeQuery,
+    @Query({ schema: locationQuerySchema }) location: LocationQuery,
   ): Promise<z.infer<typeof reverseGeocodeResponseSchema>> {
-    const result = await this.reference.reverseGeocode({
-      lat: query.lat,
-      lng: query.lng,
-    });
+    const result = await this.reference.reverseGeocode(location);
     return {
       address: result.address,
       area: result.area && presentArea(result.area),
-      nearby_areas: result.nearbyAreas.map(presentNearbyArea),
+      nearby_areas: result.nearbyAreas.map(presentArea),
     };
   }
 
@@ -88,9 +83,8 @@ export class PlacesController {
       name: place.name,
       address: place.address,
       location: place.location,
-      google_maps_uri: place.googleMapsUri,
       area: area && presentArea(area),
-      nearby_areas: nearbyAreas.map(presentNearbyArea),
+      nearby_areas: nearbyAreas.map(presentArea),
     };
   }
 }

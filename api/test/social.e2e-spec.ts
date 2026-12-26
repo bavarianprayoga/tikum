@@ -8,6 +8,7 @@ import {
   createSession,
   db,
   HOUR,
+  inviteFriend,
   nearArea,
   onboarded,
   pair,
@@ -365,7 +366,6 @@ describe('People and friends (e2e)', () => {
           expect.objectContaining({ id: soon.id }),
           expect.objectContaining({ id: later.id }),
         ],
-        created_at: expect.any(String),
       });
 
       const { body: back } = await as(user)
@@ -1044,12 +1044,10 @@ describe('People and friends (e2e)', () => {
       const id = await befriend(host, guest);
       const invite = async (overrides: object) => {
         const session = await create(host, 72, overrides);
-        const { body } = await as(host)
-          .post(`/v1/sessions/${session.id}/invitations`, {
-            user_ids: [guest.id],
-          })
-          .expect(201);
-        return { session, invitation: body.items[0].id as string };
+        return {
+          session,
+          invitation: await inviteFriend(host, session.id, guest),
+        };
       };
       const pending = await invite({ privacy: 'friend_only' });
       const declined = await invite({ privacy: 'friend_only' });

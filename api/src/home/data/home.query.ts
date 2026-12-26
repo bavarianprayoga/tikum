@@ -55,7 +55,7 @@ export class HomeQuery {
         jsonObjectFrom(
           eb
             .selectFrom('districts as d')
-            .select(['d.code', 'd.name', 'd.city', 'd.city_label'])
+            .select(['d.code', 'd.name', 'd.city_label'])
             .whereRef('d.code', '=', 'p.home_district_code'),
         ).as('home_district'),
       ])

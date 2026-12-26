@@ -1727,7 +1727,6 @@ describe('Chats (e2e)', () => {
         },
       ];
 
-      const before = Date.now();
       const { body: message } = await as(caller)
         .post(`/v1/chats/${room.id}/messages`, { id, attachments })
         .expect(201);
@@ -1746,7 +1745,6 @@ describe('Chats (e2e)', () => {
         url: expect.stringContaining(
           `${SUPABASE_URL}/storage/v1/object/sign/chat-media/${photo}?token=`,
         ),
-        url_expires_at: expect.any(String),
         thumbnail_path: null,
         thumbnail_url: null,
         duration_seconds: null,
@@ -1761,9 +1759,14 @@ describe('Chats (e2e)', () => {
         ),
         duration_seconds: 42,
       });
-      const expiresAt = Date.parse(message.attachments[0].url_expires_at);
-      expect(expiresAt).toBeGreaterThanOrEqual(before + HOUR);
-      expect(expiresAt).toBeLessThanOrEqual(Date.now() + HOUR);
+      // The URL opens a private file to anyone who has it, for an hour.
+      const token = new URL(message.attachments[0].url).searchParams.get(
+        'token',
+      )!;
+      const { iat, exp } = JSON.parse(
+        Buffer.from(token.split('.')[1], 'base64url').toString(),
+      );
+      expect(exp - iat).toBe(3600);
 
       const { body: retry } = await as(caller)
         .post(`/v1/chats/${room.id}/messages`, { id, attachments })
@@ -2682,7 +2685,6 @@ describe('Chats (e2e)', () => {
         content: 'Meet at gate 3',
         location: null,
         media_types: [],
-        sent_at: first.sent_at,
       });
       // Pinning the pinned message changes nothing.
       await pin(caller, crew.id, first.id).expect(204);
@@ -3005,7 +3007,6 @@ describe('Chats (e2e)', () => {
           url: expect.stringContaining(
             `${SUPABASE_URL}/storage/v1/object/sign/chat-media/${album.paths[0]}?token=`,
           ),
-          url_expires_at: expect.any(String),
           thumbnail_path: null,
           thumbnail_url: null,
           duration_seconds: null,

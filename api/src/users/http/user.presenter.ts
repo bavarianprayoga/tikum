@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { iso, timestampSchema } from '../../common/time.js';
 import {
   friendshipSchema,
   presentFriendship,
@@ -45,7 +44,6 @@ export const profileSchema = profileSummarySchema
     is_blocked: z.boolean(),
     can_see_friends: z.boolean(),
     hosting_soon: z.array(sessionSummarySchema),
-    created_at: timestampSchema,
   })
   .meta({ id: 'Profile' });
 
@@ -105,6 +103,5 @@ export function presentProfile(
     hosting_soon: profile.hosting_soon.map((s) =>
       presentSessionSummary(s, uploads),
     ),
-    created_at: iso(profile.created_at),
   };
 }

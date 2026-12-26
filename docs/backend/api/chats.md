@@ -221,7 +221,7 @@ Each item is one attachment: the newest message first (`sent_at` descending, the
       "message_id": "b7d0…",
       "sent_at": "2026-11-14T10:05:00.000Z",
       "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
-      "attachment": { "id": "0f3e…", "media_type": "photo", "file_path": "e4a2…/b7d0…/8c1d….jpg", "url": "…", "url_expires_at": "2026-11-14T11:05:00.000Z", "thumbnail_path": null, "thumbnail_url": null, "duration_seconds": null, "width": 1600, "height": 1200 }
+      "attachment": { "id": "0f3e…", "media_type": "photo", "file_path": "e4a2…/b7d0…/8c1d….jpg", "url": "…", "thumbnail_path": null, "thumbnail_url": null, "duration_seconds": null, "width": 1600, "height": 1200 }
     }
   ],
   "next_cursor": "…"
