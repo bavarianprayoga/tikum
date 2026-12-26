@@ -220,8 +220,8 @@ Each of these would change a response or the client, so it is outside the audit'
 
 The `perf` check is in [.github/workflows/perf.yml](../../.github/workflows/perf.yml), and [README.md § CI](README.md#ci) describes it.
 
-- **Every pull request touching `api/` or `supabase/`** runs the contract lock on the head, in about 2.5 min.
-- **With the `perf` label,** it also compares base and head under load, A B B A on one runner, in about 30 min.
+- **Every pull request touching `api/` or `supabase/`** runs the contract lock on the head, in about 2 min.
+- **With the `perf` label,** it also compares base and head under load, on two runners in opposite order, in about 16 min.
 - **Pass or fail:** it fails when a recorded response differs, or when an endpoint's best-of-two p99 regresses by more than its CI floor in [ci-noise.json](ci-noise.json) and by more than 5%.
 - **Weak spots:** the floors are wide for `home` (42 ms), `sessions_search` (56 ms) and `chat_messages` (19 ms). Regressions smaller than that there still need the VM's 2,000-request comparison.
 

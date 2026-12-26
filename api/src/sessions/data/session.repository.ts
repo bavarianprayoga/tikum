@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseError } from 'pg';
-import { ValidationFailed } from '../../common/domain-error.js';
+import { invalid } from '../../common/domain-error.js';
 import type { Executor } from '../../database/executor.js';
+import { insertSystemMessage } from '../../database/system-message.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 import {
   Session,
@@ -42,13 +43,7 @@ function toDomainError(error: unknown): unknown {
     error instanceof DatabaseError &&
     error.constraint === 'sessions_area_id_fkey'
   )
-    return new ValidationFailed([
-      {
-        path: ['area_id'],
-        code: 'custom',
-        message: 'area_id is not a known area',
-      },
-    ]);
+    return invalid('area_id', 'area_id is not a known area');
   return error;
 }
 
@@ -434,15 +429,7 @@ export class SessionRepository {
       .forUpdate()
       .executeTakeFirstOrThrow();
     if (message !== null)
-      await db
-        .insertInto('messages')
-        .values({
-          chat_room_id: room.id,
-          sender_id: message.senderId,
-          kind: 'system',
-          event: message.event,
-        })
-        .execute();
+      await insertSystemMessage(db, room.id, message.senderId, message.event);
     return expired;
   }
 }

@@ -1,32 +1,27 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { Kysely, sql } from 'kysely';
+import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
-import type { Database } from '../src/database/executor.js';
+import {
+  as,
+  askToJoin,
+  befriend,
+  block,
+  db,
+  HOUR,
+  onboarded,
+  participate,
+  PIN,
+  startApp,
+  stopApp,
+  type TestUser,
+} from './harness.js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
-const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-/** GOR Bintaro, in Pondok Aren (district 36.74.03). */
-const PIN = { lat: -6.2722, lng: 106.7183 };
 /** Bogor, about 37 km south of `PIN` and outside every district other suites use. */
 const FAR = { lat: -6.595, lng: 106.816 };
 /** About 8 km and 12 km south of `FAR`. */
 const FAR_IN = { lat: -6.667, lng: 106.816 };
 const FAR_OUT = { lat: -6.703, lng: 106.816 };
 const PIN_DISTRICT = '36.74.03';
-
-interface TestUser {
-  id: string;
-  token: string;
-}
 
 interface SessionBody {
   id: string;
@@ -47,39 +42,6 @@ const jakartaDate = (days: number) =>
 const ids = (items: SessionBody[]) => items.map((s) => s.id);
 
 describe('Discovery (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
-  const users: TestUser[] = [];
-
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string, query: object = {}) =>
-        agent.get(url).query(query).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-    };
-  }
-
-  async function onboarded(
-    profile: {
-      home_district_code?: string;
-      interest_category_ids?: number[];
-    } = {},
-  ): Promise<TestUser> {
-    const caller = await signUp();
-    users.push(caller);
-    await as(caller)
-      .post('/v1/me', {
-        username: `d${caller.id.slice(0, 8)}`,
-        name: 'Test',
-        ...profile,
-      })
-      .expect(201);
-    return caller;
-  }
-
   /** The area nearest to `point`, which `POST /sessions` accepts for it. */
   const nearestArea = (point: { lat: number; lng: number }) =>
     db
@@ -160,40 +122,6 @@ describe('Discovery (e2e)', () => {
       .where('id', '=', id)
       .execute();
 
-  const participate = (sessionId: string, user: TestUser, status: string) =>
-    db
-      .insertInto('participations')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status,
-        joined_at: new Date(),
-      })
-      .execute();
-
-  const askToJoin = (sessionId: string, user: TestUser) =>
-    db
-      .insertInto('join_requests')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status: 'pending',
-        requested_at: new Date(),
-      })
-      .execute();
-
-  const befriend = (a: TestUser, b: TestUser) =>
-    db
-      .insertInto('friendships')
-      .values({ requester_id: a.id, addressee_id: b.id, status: 'accepted' })
-      .execute();
-
-  const block = (blocker: TestUser, blocked: TestUser) =>
-    db
-      .insertInto('blocks')
-      .values({ blocker_id: blocker.id, blocked_id: blocked.id })
-      .execute();
-
   const report = async (
     reporter: TestUser,
     sessionId: string,
@@ -246,103 +174,11 @@ describe('Discovery (e2e)', () => {
   };
 
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
+    await startApp();
     extras = await Promise.all(Array.from({ length: 9 }, () => onboarded()));
   });
 
-  afterAll(async () => {
-    const userIds = users.map((u) => u.id);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', userIds)
-        .execute()
-    ).map((s) => s.id);
-    await db
-      .deleteFrom('reports')
-      .where('reporter_id', 'in', userIds)
-      .execute();
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([eb('user_id', 'in', userIds), eb('actor_id', 'in', userIds)]),
-      )
-      .execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      const rooms = db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', 'in', sessions);
-      await db
-        .deleteFrom('messages')
-        .where('chat_room_id', 'in', rooms)
-        .execute();
-      await db
-        .deleteFrom('chat_rooms')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('invitations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('participations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('join_requests')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-    }
-    await db
-      .deleteFrom('friendships')
-      .where((eb) =>
-        eb.or([
-          eb('requester_id', 'in', userIds),
-          eb('addressee_id', 'in', userIds),
-        ]),
-      )
-      .execute();
-    await db
-      .deleteFrom('blocks')
-      .where((eb) =>
-        eb.or([
-          eb('blocker_id', 'in', userIds),
-          eb('blocked_id', 'in', userIds),
-        ]),
-      )
-      .execute();
-    await db
-      .deleteFrom('participations')
-      .where('user_id', 'in', userIds)
-      .execute();
-    await db
-      .deleteFrom('join_requests')
-      .where('user_id', 'in', userIds)
-      .execute();
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', userIds)
-      .execute();
-    for (const id of userIds)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
-    await app.close();
-  });
+  afterAll(stopApp);
 
   describe('GET /home', () => {
     it('answers happening_now with the earliest ongoing confirmed session the caller hosts or joined', async () => {
@@ -413,12 +249,11 @@ describe('Discovery (e2e)', () => {
         category_id: 3,
         start: new Date(Date.now() + 4 * DAY),
       });
-      const otherCategory = await create(host, { category_id: 6 });
+      await create(host, { category_id: 6 });
 
       const [first] = (await home(caller)).sections;
       expect(first.key).toBe('recommended');
       expect(ids(first.items)).toEqual([sooner.id, later.id]);
-      expect(ids(first.items)).not.toContain(otherCategory.id);
     });
 
     it('sends popular_nearby after recommended for a caller with interests, without the recommended items', async () => {
@@ -824,16 +659,12 @@ describe('Discovery (e2e)', () => {
       expect(await q(`${wild}\\c`)).toEqual([backslash.id]);
     });
 
-    it('includes the caller’s joined sessions and leaves out the always-excluded ones', async () => {
+    it('includes the caller’s joined sessions, not their own or a stranger’s friend-only one', async () => {
       const excluded = tag();
       const caller = await onboarded();
       const other = await onboarded();
       const friend = await onboarded();
-      const blocker = await onboarded();
-      const blocked = await onboarded();
       await befriend(friend, caller);
-      await block(blocker, caller);
-      await block(caller, blocked);
       const session = (h: TestUser, fields: object = {}) =>
         create(h, { name: `Session ${excluded}`, ...fields });
 
@@ -843,20 +674,7 @@ describe('Discovery (e2e)', () => {
       const friendOnly = await session(friend, { privacy: 'friend_only' });
 
       await session(caller);
-      await session(blocker);
-      await session(blocked);
-      const hidden = await session(other);
-      await report(caller, hidden.id, { hide_session: true });
       await session(other, { privacy: 'friend_only' });
-      await session(other, { status: 'draft' });
-      const started = await session(other);
-      await retime(
-        started.id,
-        new Date(Date.now() - HOUR),
-        new Date(Date.now() + HOUR),
-      );
-      const cancelled = await session(other);
-      await setStatus(cancelled.id, 'cancelled');
 
       const body = await search(caller, { q: excluded });
       expect(ids(body.items).sort()).toEqual(

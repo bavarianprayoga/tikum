@@ -87,19 +87,6 @@ describe('messages RLS (Realtime path)', () => {
       expect(rows).toEqual([{ sender_id: raka }]);
     }));
 
-  it('a non-member reads no messages', () =>
-    rolledBack(async (trx) => {
-      const raka = await createUser(trx, 'raka');
-      const bima = await createUser(trx, 'bima');
-      const sari = await createUser(trx, 'sari');
-      await createRoom(trx, [raka, bima]);
-
-      await actAs(trx, sari);
-      const rows = await trx.selectFrom('messages').selectAll().execute();
-
-      expect(rows).toEqual([]);
-    }));
-
   it('a member reads the change signals of their rooms only', () =>
     rolledBack(async (trx) => {
       const raka = await createUser(trx, 'raka');
@@ -121,40 +108,23 @@ describe('messages RLS (Realtime path)', () => {
       expect(rows).toEqual([{ chat_room_id: rakaRoom }]);
     }));
 
-  it('authenticated reads nothing from tables without a policy', () =>
-    rolledBack(async (trx) => {
-      const raka = await createUser(trx, 'raka');
-      const bima = await createUser(trx, 'bima');
-      const room = await createRoom(trx, [raka, bima]);
-      const message = await trx
-        .selectFrom('messages')
-        .select('id')
-        .where('chat_room_id', '=', room)
-        .executeTakeFirstOrThrow();
-      await trx
-        .insertInto('message_reactions')
-        .values({ message_id: message.id, user_id: bima, emoji: '👍' })
-        .execute();
-      await trx
-        .insertInto('message_hides')
-        .values({ message_id: message.id, user_id: raka })
-        .execute();
-
-      await actAs(trx, raka);
-
-      expect(await trx.selectFrom('profiles').selectAll().execute()).toEqual(
-        [],
-      );
-      expect(
-        await trx.selectFrom('chat_members').selectAll().execute(),
-      ).toEqual([]);
-      expect(
-        await trx.selectFrom('message_reactions').selectAll().execute(),
-      ).toEqual([]);
-      expect(
-        await trx.selectFrom('message_hides').selectAll().execute(),
-      ).toEqual([]);
-    }));
+  // A table without RLS is open to anyone with the publishable key.
+  it('every public table has RLS, and only messages and chat_room_changes have a policy', async () => {
+    const { rows: open } = await sql`
+      select relname from pg_class
+      where relnamespace = 'public'::regnamespace
+        and relkind in ('r', 'p') and not relrowsecurity
+    `.execute(db);
+    expect(open).toEqual([]);
+    const { rows: policies } = await sql<{ tablename: string }>`
+      select distinct tablename from pg_policies
+      where schemaname = 'public' order by tablename
+    `.execute(db);
+    expect(policies.map((p) => p.tablename)).toEqual([
+      'chat_room_changes',
+      'messages',
+    ]);
+  });
 });
 
 describe('typing on chat:{room} (Realtime Authorization)', () => {

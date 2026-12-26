@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { UpstreamUnavailable } from '../../common/domain-error.js';
 import type { AppConfigService } from '../../config/env.js';
 import {
   PlaceNotFound,
   PlacesProvider,
-  UpstreamUnavailable,
   type LatLng,
   type PlaceDetails,
   type PlaceSuggestion,
@@ -13,6 +13,7 @@ import type { ReverseGeocoder } from '../domain/reverse-geocoder.js';
 
 /** docs/backend/architecture.md § Side effects: each upstream call gets 3 s. */
 const TIMEOUT_MS = 3000;
+const FAILED = 'Google Places or Geocoding failed or timed out';
 /** Radius of the autocomplete bias circle (docs/backend/api/reference-data.md). */
 const BIAS_RADIUS_M = 30_000;
 /**
@@ -187,7 +188,7 @@ export class GooglePlacesProvider
       this.logger.error(
         `Geocoding answered ${body.status}: ${body.error_message ?? ''}`,
       );
-      throw new UpstreamUnavailable();
+      throw new UpstreamUnavailable(FAILED);
     }
     return body.results[0].formatted_address;
   }
@@ -217,7 +218,7 @@ export class GooglePlacesProvider
       this.logger.error(
         `${api} request failed: ${name}: ${message}${cause instanceof Error ? ` (${cause.message})` : ''}`,
       );
-      throw new UpstreamUnavailable();
+      throw new UpstreamUnavailable(FAILED);
     }
   }
 
@@ -230,6 +231,6 @@ export class GooglePlacesProvider
     this.logger.error(
       `${api} answered HTTP ${response.status}: ${response.body.replace(/\s+/g, ' ').slice(0, 500)}`,
     );
-    throw new UpstreamUnavailable();
+    throw new UpstreamUnavailable(FAILED);
   }
 }

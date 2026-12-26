@@ -3,11 +3,12 @@ import {
   ExecutionContext,
   Inject,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
-import { DomainError } from '../common/domain-error.js';
+import { DomainError, UpstreamUnavailable } from '../common/domain-error.js';
 import type { AppConfigService } from '../config/env.js';
 import { IS_PUBLIC, type AuthenticatedRequest } from './auth.decorators.js';
 
@@ -17,20 +18,6 @@ export const JWKS = Symbol('JWKS');
 export class Unauthenticated extends DomainError {
   constructor() {
     super(401, 'UNAUTHENTICATED', 'Missing or invalid access token');
-  }
-}
-
-/**
- * `502 UPSTREAM_UNAVAILABLE` (conventions.md § Error codes): Supabase Auth's
- * key set couldn't be fetched or read, so the token can't be checked.
- */
-export class KeySetUnavailable extends DomainError {
-  constructor() {
-    super(
-      502,
-      'UPSTREAM_UNAVAILABLE',
-      'The Supabase Auth key set could not be fetched',
-    );
   }
 }
 
@@ -47,6 +34,7 @@ interface SupabaseClaims {
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly logger = new Logger(JwtAuthGuard.name);
   private readonly issuer: string;
 
   constructor(
@@ -76,7 +64,7 @@ export class JwtAuthGuard implements CanActivate {
         audience: 'authenticated',
       }));
     } catch (error) {
-      if (error instanceof KeySetUnavailable) throw error;
+      if (error instanceof UpstreamUnavailable) throw error;
       throw new Unauthenticated();
     }
     if (claims.role !== 'authenticated') throw new Unauthenticated();
@@ -105,7 +93,13 @@ export class JwtAuthGuard implements CanActivate {
         error instanceof errors.JWKSMultipleMatchingKeys
       )
         throw error;
-      throw new KeySetUnavailable();
+      const { cause } = error as Error;
+      this.logger.warn(
+        `Key set fetch failed: ${String(error)}${cause instanceof Error ? ` (${cause.message})` : ''}`,
+      );
+      throw new UpstreamUnavailable(
+        'The Supabase Auth key set could not be fetched',
+      );
     }
   };
 }

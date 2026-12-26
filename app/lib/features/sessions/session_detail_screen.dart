@@ -324,8 +324,9 @@ Color _avatarColor(String userId) {
 void _toast(BuildContext context, String message) =>
     showTikumToast(context, message);
 
-/// Waits for the session's refetch after an action, so the page never shows
-/// the state from before it. A failed refetch keeps the old data.
+/// Waits until the session has the state from after an action. The action's
+/// answer brings it; the session loads again only when the API refused, or
+/// when a load was under way. A failed load keeps the old data.
 Future<void> _settled(WidgetRef ref, String sessionId) async {
   try {
     await readAnswer(ref, sessionProvider(sessionId).future);
@@ -974,8 +975,8 @@ class _NoticeSlot extends StatelessWidget {
 
 // ---------------------------------------------------------------- action bar
 
-/// The bottom bar. An action keeps its button busy until the session's
-/// refetch arrives, then the bar for the new state crossfades in. Join and
+/// The bottom bar. An action keeps its button busy until its answer
+/// arrives, then the bar for the new state crossfades in. Join and
 /// Accept & join show their check instead, and then the same bar morphs into
 /// the joined one: the button becomes Chat and Leave grows in beside it.
 class _SessionActionBar extends ConsumerStatefulWidget {
@@ -1008,8 +1009,8 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   static bool _morphs(_View from, _View to) =>
       to == _View.joined && (from == _View.canJoin || from == _View.invited);
 
-  /// Runs [action], waits for the refetch, then toasts [message] (or the API
-  /// error). [haptic]: a light tap once the user has joined. [hold]: the bar
+  /// Runs [action], waits for the new state, then toasts [message] (or the
+  /// API error). [haptic]: a light tap once the user has joined. [hold]: the bar
   /// keeps the tapped state and shows the primary button's check for
   /// [TikumMotion.doneHold] before it moves on.
   Future<void> _act(

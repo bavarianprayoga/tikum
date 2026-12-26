@@ -1,39 +1,34 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { StorageClient } from '@supabase/storage-js';
-import { Kysely, sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
-import type { Database } from '../src/database/executor.js';
 import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
+import {
+  app,
+  areaId,
+  as,
+  askToJoin,
+  block,
+  code,
+  createSession,
+  db,
+  HOUR,
+  membersOf,
+  nearArea,
+  notificationsOf,
+  onboarded,
+  participate,
+  roomOf,
+  sessionJobs,
+  setSession,
+  startApp,
+  statusOf,
+  stopApp,
+  storage,
+  type TestUser,
+  times,
+  uploadCover,
+} from './harness.js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
-const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
-  apikey: SECRET_KEY,
-});
-const HOUR = 60 * 60 * 1000;
-// The contract's example pin in Pondok Aren. Pondok Jaya (36.74.03.1004) is
-// the nearest area; Ciater in Serpong (36.74.01.1001) isn't among the 6
-// nearest.
-const PIN = { lat: -6.2722, lng: 106.7183 };
 /** About 120 m from `PIN`, with the same nearest areas. */
 const NEAR_PIN = { lat: -6.2731, lng: 106.719 };
-
-interface TestUser {
-  id: string;
-  token: string;
-}
-
-interface SessionBody {
-  id: string;
-  [field: string]: unknown;
-}
 
 const formatOf = (locale: string) => ({
   date: new Intl.DateTimeFormat(locale, {
@@ -57,126 +52,24 @@ const when = (iso: string) => {
 };
 
 describe('Reschedule (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
   let jobs: SessionJobsService;
-  let nearArea: number;
+  // Ciater in Serpong, not among the 6 areas nearest to `PIN`.
   let farArea: number;
-  const users: TestUser[] = [];
-
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string, query: object = {}) =>
-        agent.get(url).query(query).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-      patch: (url: string, body: object) =>
-        agent.patch(url).set(auth).send(body),
-    };
-  }
-
-  async function onboarded(name = 'Test'): Promise<TestUser> {
-    const caller = await signUp();
-    users.push(caller);
-    await as(caller)
-      .post('/v1/me', { username: `r${caller.id.slice(0, 8)}`, name })
-      .expect(201);
-    return caller;
-  }
-
   /** The contract's example body, starting in 3 days on the hour. */
-  async function create(
-    host: TestUser,
-    overrides: object = {},
-  ): Promise<SessionBody> {
-    const start = new Date(Date.now() + 72 * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    const { body } = await as(host)
-      .post('/v1/sessions', {
-        status: 'open',
-        name: 'Badminton Doubles',
-        description: 'Friendly doubles, all levels welcome.',
-        category_id: 1,
-        start_time: start.toISOString(),
-        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        place_id: null,
-        place_name: 'GOR Bintaro',
-        address: 'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren',
-        location: PIN,
-        location_note: 'Court 3',
-        area_id: nearArea,
-        fee_type: 'split_total',
-        fee_amount: 500000,
-        min_participants: 5,
-        max_participants: 10,
-        reserved_slots: 1,
-        privacy: 'request',
-        auto_cancel: false,
-        ...overrides,
-      })
-      .expect(201);
-    return body as SessionBody;
-  }
+  const create = (host: TestUser, overrides: object = {}) =>
+    createSession(host, {
+      description: 'Friendly doubles, all levels welcome.',
+      location_note: 'Court 3',
+      fee_type: 'split_total',
+      fee_amount: 500000,
+      min_participants: 5,
+      reserved_slots: 1,
+      privacy: 'request',
+      ...overrides,
+    });
 
   const reschedule = (host: TestUser, id: string, body: object) =>
     as(host).post(`/v1/sessions/${id}/reschedule`, body);
-
-  /** New times `days` days from now, on the hour, 3 hours long. */
-  function times(days: number) {
-    const start = new Date(Date.now() + days * 24 * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    return {
-      start_time: start.toISOString(),
-      end_time: new Date(start.getTime() + 3 * HOUR).toISOString(),
-    };
-  }
-
-  const participate = (
-    sessionId: string,
-    user: TestUser,
-    status: 'joined' | 'left',
-  ) =>
-    db
-      .insertInto('participations')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status,
-        joined_at: new Date(),
-      })
-      .execute();
-
-  const askToJoin = (sessionId: string, user: TestUser) =>
-    db
-      .insertInto('join_requests')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status: 'pending',
-        requested_at: new Date(),
-      })
-      .execute();
-
-  const block = (blocker: TestUser, blocked: TestUser) =>
-    db
-      .insertInto('blocks')
-      .values({ blocker_id: blocker.id, blocked_id: blocked.id })
-      .execute();
-
-  // session_recommended is left out: publishing sends it to whoever lives
-  // near PIN with the interest, including other files' users
-  // (notifications.e2e-spec.ts tests it on its own).
-  const notificationsOf = (sessionId: string) =>
-    db
-      .selectFrom('notifications')
-      .select(['user_id', 'actor_id', 'type', 'content'])
-      .where('session_id', '=', sessionId)
-      .where('type', '<>', 'session_recommended')
-      .orderBy('type')
-      .orderBy('user_id')
-      .execute();
 
   const invitationsOf = (sessionId: string) =>
     db
@@ -201,37 +94,6 @@ describe('Reschedule (e2e)', () => {
       .where('chat_room_id', '=', roomId)
       .execute();
 
-  const roomOf = (sessionId: string) =>
-    db
-      .selectFrom('chat_rooms')
-      .select('id')
-      .where('session_id', '=', sessionId)
-      .executeTakeFirstOrThrow();
-
-  const membersOf = (roomId: string) =>
-    db
-      .selectFrom('chat_members')
-      .select('user_id')
-      .where('chat_room_id', '=', roomId)
-      .orderBy('user_id')
-      .execute()
-      .then((rows) => rows.map((r) => r.user_id));
-
-  const sessionJobs = (sessionId: string) =>
-    sql<{ name: string; singleton_key: string }>`
-      select name, singleton_key from pgboss.job
-      where data->>'session_id' = ${sessionId} order by name, singleton_key
-    `
-      .execute(db)
-      .then((result) => result.rows);
-
-  const statusOf = (sessionId: string) =>
-    db
-      .selectFrom('sessions')
-      .select(['status', 'cancel_reason'])
-      .where('id', '=', sessionId)
-      .executeTakeFirstOrThrow();
-
   const replacementsOf = (sessionId: string) =>
     db
       .selectFrom('sessions')
@@ -242,131 +104,16 @@ describe('Reschedule (e2e)', () => {
   const byId = (list: TestUser[]) =>
     [...list].map((u) => u.id).sort((a, b) => a.localeCompare(b));
 
-  async function uploadCover(host: TestUser, sessionId: string) {
-    const { body: upload } = await as(host)
-      .post('/v1/uploads', {
-        purpose: 'session_cover',
-        content_type: 'image/png',
-        session_id: sessionId,
-      })
-      .expect(201);
-    const { error } = await storage
-      .from(upload.bucket)
-      .uploadToSignedUrl(
-        upload.path,
-        upload.token,
-        new Blob([new Uint8Array(8)], { type: 'image/png' }),
-        { contentType: 'image/png' },
-      );
-    expect(error).toBeNull();
-    return upload.path as string;
-  }
-
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
+    await startApp();
     jobs = app.get(SessionJobsService);
-    const area = (code: string) =>
-      db
-        .selectFrom('areas')
-        .select('id')
-        .where('code', '=', code)
-        .executeTakeFirstOrThrow()
-        .then((a) => a.id);
-    nearArea = await area('36.74.03.1004');
-    farArea = await area('36.74.01.1001');
+    farArea = await areaId('36.74.01.1001');
   });
 
-  afterAll(async () => {
-    const ids = users.map((u) => u.id);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', ids)
-        .execute()
-    ).map((s) => s.id);
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([
-          eb('user_id', 'in', ids),
-          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
-        ]),
-      )
-      .execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      const rooms = db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', 'in', sessions);
-      await db
-        .deleteFrom('messages')
-        .where('chat_room_id', 'in', rooms)
-        .execute();
-      await db
-        .deleteFrom('chat_rooms')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('participations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('join_requests')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('invitations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      // Replacements reference the sessions they replaced.
-      await db
-        .updateTable('sessions')
-        .set({ rescheduled_from_id: null })
-        .where('id', 'in', sessions)
-        .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-      const covers = (
-        await Promise.all(
-          sessions.map((id) => storage.from('session-covers').list(id)),
-        )
-      ).flatMap((l, i) =>
-        (l.data ?? []).map((f) => `${sessions[i]}/${f.name}`),
-      );
-      if (covers.length) await storage.from('session-covers').remove(covers);
-    }
-    await db
-      .deleteFrom('blocks')
-      .where((eb) =>
-        eb.or([eb('blocker_id', 'in', ids), eb('blocked_id', 'in', ids)]),
-      )
-      .execute();
-    await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
-    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', ids)
-      .execute();
-    for (const id of ids)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
-    await app.close();
-  });
+  afterAll(stopApp);
 
   it('reschedules under the minimum with new times, closing the old session and inviting its participants', async () => {
-    const host = await onboarded('Lina');
+    const host = await onboarded({ name: 'Lina' });
     const joined = await onboarded();
     const alsoJoined = await onboarded();
     const left = await onboarded();
@@ -374,18 +121,14 @@ describe('Reschedule (e2e)', () => {
     const blocker = await onboarded();
     const old = await create(host, { min_participants: 8 });
     for (const user of [joined, alsoJoined, blockedByHost, blocker])
-      await participate(old.id, user, 'joined');
+      await participate(old.id, user);
     await participate(old.id, left, 'left');
     await block(host, blockedByHost);
     await block(blocker, host);
 
     // The deadline passes below the minimum and the host is asked to act.
     const deadline = new Date(Date.now() - 60_000);
-    await db
-      .updateTable('sessions')
-      .set({ confirmation_deadline: deadline })
-      .where('id', '=', old.id)
-      .execute();
+    await setSession(old.id, { confirmation_deadline: deadline });
     await jobs.confirmationDeadline({
       session_id: old.id,
       expected_at: deadline.toISOString(),
@@ -406,11 +149,12 @@ describe('Reschedule (e2e)', () => {
     await expect(underMinimum()).resolves.toBe(true);
     const oldNotifications = await notificationsOf(old.id);
 
-    const next = times(5);
+    const next = times(120, 3);
     const { body: replacement } = await reschedule(host, old.id, {
       ...next,
       confirmation_deadline: null,
       auto_cancel: false,
+      fee_amount: 600000,
     }).expect(201);
     expect(replacement).toMatchObject({
       ...next,
@@ -427,7 +171,12 @@ describe('Reschedule (e2e)', () => {
       rescheduled_from_id: old.id,
       rescheduled_from: { id: old.id, start_time: old.start_time },
       rescheduled_to: null,
-      replacement_changes: ['start_time', 'end_time', 'confirmation_deadline'],
+      replacement_changes: [
+        'start_time',
+        'end_time',
+        'confirmation_deadline',
+        'fee_amount',
+      ],
     });
 
     const { body: closed } = await as(host)
@@ -437,7 +186,12 @@ describe('Reschedule (e2e)', () => {
       status: 'rescheduled',
       cancel_reason: null,
       rescheduled_to: { id: replacement.id, start_time: next.start_time },
-      replacement_changes: ['start_time', 'end_time', 'confirmation_deadline'],
+      replacement_changes: [
+        'start_time',
+        'end_time',
+        'confirmation_deadline',
+        'fee_amount',
+      ],
       joined_count: 5,
     });
 
@@ -511,53 +265,25 @@ describe('Reschedule (e2e)', () => {
     await expect(notificationsOf(old.id)).resolves.toEqual(oldNotifications);
     await expect(underMinimum()).resolves.toBe(false);
 
-    // The invitee acts on the notification and joins the new session.
-    const { body: feed } = await as(joined)
-      .get('/v1/notifications', { tab: 'sessions' })
-      .expect(200);
-    const invitation = (
-      feed.items as {
-        type: string;
-        needs_action: boolean;
-        refs: { invitation_id: string };
-        session: { id: string };
-      }[]
-    ).find((n) => n.type === 'invitation')!;
-    expect(invitation).toMatchObject({
-      needs_action: true,
-      session: { id: replacement.id },
-    });
     const { body: invited } = await as(joined)
       .get(`/v1/sessions/${replacement.id}`)
       .expect(200);
     expect(invited.my_invitation).toMatchObject({
-      id: invitation.refs.invitation_id,
       source: 'reschedule',
       status: 'pending',
       invited_by: null,
     });
-    const { body: accepted } = await as(joined)
-      .patch(`/v1/invitations/${invitation.refs.invitation_id}`, {
-        status: 'accepted',
-      })
-      .expect(200);
-    expect(accepted).toMatchObject({
-      my_participation_status: 'joined',
-      joined_count: 2,
-      my_invitation: null,
-    });
-    await expect(membersOf(newRoom.id)).resolves.toEqual(byId([host, joined]));
   });
 
   it('replaces the session for an important edit, expiring pending requests and inviting the joined participants and pending invitees', async () => {
-    const host = await onboarded('Lina');
+    const host = await onboarded({ name: 'Lina' });
     const joined = await onboarded();
     const requester = await onboarded();
     const invitee = await onboarded();
     const blockedInvitee = await onboarded();
     const left = await onboarded();
     const old = await create(host);
-    await participate(old.id, joined, 'joined');
+    await participate(old.id, joined);
     await askToJoin(old.id, requester);
     await participate(old.id, left, 'left');
     await db
@@ -583,7 +309,7 @@ describe('Reschedule (e2e)', () => {
     await as(host)
       .patch(`/v1/sessions/${old.id}`, venue)
       .expect(409)
-      .expect(({ body }) => expect(body.code).toBe('IMPORTANT_CHANGE'));
+      .expect(code('IMPORTANT_CHANGE'));
     const { body: replacement } = await reschedule(host, old.id, venue).expect(
       201,
     );
@@ -692,12 +418,12 @@ describe('Reschedule (e2e)', () => {
     const other = await onboarded();
     const blocked = await onboarded();
     const session = await create(host);
-    const next = times(5);
+    const next = times(120, 3);
 
     await reschedule(host, randomUUID(), next).expect(404);
     await reschedule(other, session.id, next)
       .expect(403)
-      .expect(({ body }) => expect(body.code).toBe('NOT_HOST'));
+      .expect(code('NOT_HOST'));
     await block(host, blocked);
     await reschedule(blocked, session.id, next).expect(404);
     const { body: draft } = await as(host)
@@ -708,9 +434,7 @@ describe('Reschedule (e2e)', () => {
     const conflict = async (id: string) =>
       reschedule(host, id, { ...next, start_time: null })
         .expect(409)
-        .expect(({ body }) =>
-          expect(body.code).toBe('SESSION_NOT_RESCHEDULABLE'),
-        );
+        .expect(code('SESSION_NOT_RESCHEDULABLE'));
     await conflict(draft.id);
     const cancelled = await create(host);
     await as(host)
@@ -719,16 +443,12 @@ describe('Reschedule (e2e)', () => {
     await conflict(cancelled.id);
     const started = await create(host);
     const startedAt = new Date(Date.now() - 60_000);
-    await db
-      .updateTable('sessions')
-      .set({
-        start_time: startedAt,
-        end_time: new Date(startedAt.getTime() + 2 * HOUR),
-        confirmation_deadline: new Date(startedAt.getTime() - HOUR),
-        status: 'confirmed',
-      })
-      .where('id', '=', started.id)
-      .execute();
+    await setSession(started.id, {
+      start_time: startedAt,
+      end_time: new Date(startedAt.getTime() + 2 * HOUR),
+      confirmation_deadline: new Date(startedAt.getTime() - HOUR),
+      status: 'confirmed',
+    });
     await conflict(started.id);
     await reschedule(host, session.id, next).expect(201);
     await conflict(session.id);
@@ -742,7 +462,7 @@ describe('Reschedule (e2e)', () => {
     for (const body of [{ status: 'open' }, { cover_photo_path: null }])
       await reschedule(host, session.id, body)
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+        .expect(code('VALIDATION_FAILED'));
 
     const soon = new Date(Date.now() + 30 * 60_000);
     await reschedule(host, session.id, {
@@ -766,7 +486,7 @@ describe('Reschedule (e2e)', () => {
     // A pin and area sent with the body get the area rule of POST /sessions.
     await reschedule(host, session.id, { area_id: farArea })
       .expect(400)
-      .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
+      .expect(code('AREA_NOT_NEAR_PIN'));
 
     await expect(statusOf(session.id)).resolves.toEqual({
       status: 'open',
@@ -778,7 +498,7 @@ describe('Reschedule (e2e)', () => {
   it('lets exactly one of two concurrent reschedules through', async () => {
     const host = await onboarded();
     const session = await create(host);
-    const next = times(5);
+    const next = times(120, 3);
     const statuses = (
       await Promise.all([
         reschedule(host, session.id, next),

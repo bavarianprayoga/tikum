@@ -102,7 +102,10 @@ class _OfflineUploader implements MediaUploader {
   int uploads = 0;
 
   @override
-  Future<PickedImage?> pickImage() async => PickedImage(
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
+  }) async => PickedImage(
     File('assets/images/sessions/board-game-night.jpg').readAsBytesSync(),
     'image/jpeg',
   );

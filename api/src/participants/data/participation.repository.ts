@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Executor } from '../../database/executor.js';
+import { insertSystemMessage } from '../../database/system-message.js';
 import {
   involvedSessionIds,
   participationStatus,
@@ -144,7 +145,7 @@ export class ParticipationRepository {
       .insertInto('chat_members')
       .values({ chat_room_id: room, user_id: userId })
       .execute();
-    await this.systemMessage(db, room, userId, 'joined_session');
+    await insertSystemMessage(db, room, userId, 'joined_session');
   }
 
   /** Leaving: the membership is deleted and a `left_session` message sent by the participant. */
@@ -159,7 +160,7 @@ export class ParticipationRepository {
       .where('chat_room_id', '=', room)
       .where('user_id', '=', userId)
       .execute();
-    await this.systemMessage(db, room, userId, 'left_session');
+    await insertSystemMessage(db, room, userId, 'left_session');
   }
 
   /** Locks the session chat's row: messages are inserted under it (chats.md § GET /chats/{id}/messages). */
@@ -171,22 +172,5 @@ export class ParticipationRepository {
       .forUpdate()
       .executeTakeFirstOrThrow();
     return id;
-  }
-
-  private async systemMessage(
-    db: Executor,
-    room: string,
-    senderId: string,
-    event: 'joined_session' | 'left_session',
-  ): Promise<void> {
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: room,
-        sender_id: senderId,
-        kind: 'system',
-        event,
-      })
-      .execute();
   }
 }

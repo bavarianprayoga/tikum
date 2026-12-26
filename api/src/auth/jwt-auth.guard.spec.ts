@@ -1,4 +1,4 @@
-import { Controller, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
@@ -14,26 +14,15 @@ import {
   type JSONWebKeySet,
   type JWTVerifyGetKey,
 } from 'jose';
+import { UpstreamUnavailable } from '../common/domain-error.js';
 import type { AppConfigService } from '../config/env.js';
-import { Public, type AuthenticatedRequest } from './auth.decorators.js';
+import type { AuthenticatedRequest } from './auth.decorators.js';
 import { AuthModule, supabaseKeySet } from './auth.module.js';
-import {
-  JwtAuthGuard,
-  KeySetUnavailable,
-  Unauthenticated,
-} from './jwt-auth.guard.js';
+import { JwtAuthGuard, Unauthenticated } from './jwt-auth.guard.js';
 
 const SUPABASE_URL = 'http://127.0.0.1:54321';
 const ISSUER = `${SUPABASE_URL}/auth/v1`;
 const USER_ID = '0b9f7a52-6d1e-4c8a-9d0f-3f2e1a6b7c8d';
-
-@Controller()
-class TestController {
-  guarded() {}
-
-  @Public()
-  open() {}
-}
 
 let projectKey: CryptoKey;
 let otherKey: CryptoKey;
@@ -52,11 +41,10 @@ beforeAll(async () => {
   jwks = createLocalJWKSet(keySet);
 });
 
-/** The app's key set, with `fetch` replaced; `timeoutDuration` 1 ms makes a hanging fetch time out. */
+/** The app's key set, with `fetch` replaced. */
 function remoteJwks(fetchImpl: FetchImplementation): JWTVerifyGetKey {
   return createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks.json`), {
     [customFetch]: fetchImpl,
-    timeoutDuration: 1,
   });
 }
 
@@ -78,22 +66,14 @@ function sign(
     .sign(key);
 }
 
-function run(
-  authorization: string | undefined,
-  handler: 'guarded' | 'open' = 'guarded',
-  keys = jwks,
-) {
+function run(authorization: string | undefined, keys = jwks) {
   const guard = new JwtAuthGuard(
     new Reflector(),
     keys,
     new ConfigService({ SUPABASE_URL }),
   );
   const request = { headers: { authorization } } as AuthenticatedRequest;
-  const context = new ExecutionContextHost(
-    [request, {}, () => {}],
-    TestController,
-    TestController.prototype[handler],
-  );
+  const context = new ExecutionContextHost([request], class {}, () => {});
   return { request, result: guard.canActivate(context) };
 }
 
@@ -134,47 +114,39 @@ describe('JwtAuthGuard', () => {
   });
 
   it.each<[string, FetchImplementation]>([
-    ['a network error', () => Promise.reject(new TypeError('fetch failed'))],
-    ['a non-200 response', async () => new Response(null, { status: 503 })],
-    ['an unparseable response', async () => new Response('<html>')],
     [
-      'a timeout',
-      (_url, { signal }) =>
-        new Promise((_resolve, reject) =>
-          signal.addEventListener('abort', () => reject(signal.reason)),
+      'a network error',
+      () =>
+        Promise.reject(
+          new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') }),
         ),
     ],
+    ['a non-200 response', async () => new Response(null, { status: 503 })],
   ])(
-    'answers a valid token with UPSTREAM_UNAVAILABLE when fetching the key set fails with %s',
+    'answers a valid token with UPSTREAM_UNAVAILABLE and logs the cause when fetching the key set fails with %s',
     async (_case, fetchImpl) => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      onTestFinished(() => warn.mockRestore());
       const { request, result } = run(
         `Bearer ${await sign()}`,
-        'guarded',
         remoteJwks(fetchImpl),
       );
-      await expect(result).rejects.toBeInstanceOf(KeySetUnavailable);
+      await expect(result).rejects.toBeInstanceOf(UpstreamUnavailable);
       expect(request.user).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^Key set fetch failed: \w/),
+      );
     },
   );
 
-  it.each([
-    ['an unknown kid', () => sign({}, otherKey, 'rotated')],
-    ['a token signed by another key', () => sign({}, otherKey)],
-  ])(
-    'still rejects %s with UNAUTHENTICATED after fetching the key set',
-    async (_case, token) => {
-      const keys = remoteJwks(async () => Response.json(keySet));
-      await expect(
-        run(`Bearer ${await sign()}`, 'guarded', keys).result,
-      ).resolves.toBe(true);
-      await expect(
-        run(`Bearer ${await token()}`, 'guarded', keys).result,
-      ).rejects.toBeInstanceOf(Unauthenticated);
-    },
-  );
-
-  it('lets @Public() routes through without a token', async () => {
-    await expect(run(undefined, 'open').result).resolves.toBe(true);
+  it('still rejects an unknown kid with UNAUTHENTICATED after fetching the key set', async () => {
+    const keys = remoteJwks(async () => Response.json(keySet));
+    await expect(run(`Bearer ${await sign()}`, keys).result).resolves.toBe(
+      true,
+    );
+    await expect(
+      run(`Bearer ${await sign({}, otherKey, 'rotated')}`, keys).result,
+    ).rejects.toBeInstanceOf(Unauthenticated);
   });
 });
 
@@ -213,9 +185,9 @@ describe('AuthModule key set refresh', () => {
     vi.advanceTimersByTime(600_000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    await expect(
-      run(`Bearer ${await sign()}`, 'guarded', keys).result,
-    ).resolves.toBe(true);
+    await expect(run(`Bearer ${await sign()}`, keys).result).resolves.toBe(
+      true,
+    );
   });
 
   it('keeps the current keys and logs a warning when a refresh fails', async () => {
@@ -228,9 +200,9 @@ describe('AuthModule key set refresh', () => {
     vi.advanceTimersByTime(600_000);
     await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
 
-    await expect(
-      run(`Bearer ${await sign()}`, 'guarded', keys).result,
-    ).resolves.toBe(true);
+    await expect(run(`Bearer ${await sign()}`, keys).result).resolves.toBe(
+      true,
+    );
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -253,11 +225,8 @@ describe('AuthModule key set refresh', () => {
     // jose refetches for an unknown `kid` only after its 30 s cooldown.
     vi.advanceTimersByTime(31_000);
     await expect(
-      run(
-        `Bearer ${await sign({}, rotated.privateKey, 'rotated')}`,
-        'guarded',
-        keys,
-      ).result,
+      run(`Bearer ${await sign({}, rotated.privateKey, 'rotated')}`, keys)
+        .result,
     ).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

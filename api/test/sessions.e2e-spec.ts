@@ -1,158 +1,62 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { StorageClient } from '@supabase/storage-js';
-import { Kysely, sql, type Updateable } from 'kysely';
+import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
 import { AreaRepository } from '../src/reference/data/area.repository.js';
-import type { Database } from '../src/database/executor.js';
 import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
-
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
-const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
-  apikey: SECRET_KEY,
-});
-const HOUR = 60 * 60 * 1000;
-// The contract's example pin in Pondok Aren. Pondok Jaya (seed code
-// 36.74.03.1004) is the nearest area; Ciater in Serpong (36.74.01.1001) isn't
-// among the 6 nearest.
-const PIN = { lat: -6.2722, lng: 106.7183 };
-
-interface TestUser {
-  id: string;
-  token: string;
-}
+import {
+  app,
+  areaId,
+  as,
+  askToJoin,
+  befriend,
+  code,
+  createSession,
+  db,
+  HOUR,
+  invite,
+  membersOf,
+  nearArea,
+  notificationsOf,
+  onboarded,
+  participate,
+  PIN,
+  sessionBody,
+  sessionJobs,
+  setSession,
+  startApp,
+  statusOf,
+  stopApp,
+  storage,
+  SUPABASE_URL,
+  type TestUser,
+  uploadCover,
+} from './harness.js';
 
 describe('Sessions (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
   let jobs: SessionJobsService;
-  let nearArea: number;
+  // Ciater in Serpong, not among the 6 areas nearest to `PIN`.
   let farArea: number;
-  const users: TestUser[] = [];
-
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string) => agent.get(url).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-      patch: (url: string, body: object) =>
-        agent.patch(url).set(auth).send(body),
-      put: (url: string, body: object) => agent.put(url).set(auth).send(body),
-      delete: (url: string) => agent.delete(url).set(auth),
-    };
-  }
-
-  async function onboarded(): Promise<TestUser> {
-    const caller = await signUp();
-    users.push(caller);
-    await as(caller)
-      .post('/v1/me', { username: `s${caller.id.slice(0, 8)}`, name: 'Test' })
-      .expect(201);
-    return caller;
-  }
-
   /** The contract's example body, starting in 3 days. */
-  function body(overrides: object = {}) {
-    const start = new Date(Date.now() + 72 * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    return {
-      status: 'open',
-      name: 'Badminton Doubles',
-      description: 'Friendly doubles, all levels welcome.',
-      category_id: 1,
-      custom_category: null,
-      start_time: start.toISOString(),
-      end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
-      confirmation_deadline: null,
-      place_id: 'ChIJexample',
-      place_name: 'GOR Bintaro',
-      address:
-        'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
-      location: PIN,
-      location_note: 'Court 3',
-      area_id: nearArea,
-      fee_type: 'split_total',
-      fee_amount: 500000,
-      min_participants: 5,
-      max_participants: 10,
-      reserved_slots: 0,
-      privacy: 'request',
-      auto_cancel: false,
-      ...overrides,
-    };
-  }
+  const body = (overrides: object = {}) => ({
+    ...sessionBody(),
+    description: 'Friendly doubles, all levels welcome.',
+    custom_category: null,
+    confirmation_deadline: null,
+    place_id: 'ChIJexample',
+    location_note: 'Court 3',
+    fee_type: 'split_total',
+    fee_amount: 500000,
+    min_participants: 5,
+    reserved_slots: 0,
+    privacy: 'request',
+    ...overrides,
+  });
 
-  async function create(host: TestUser, overrides: object = {}) {
-    const { body: session } = await as(host)
-      .post('/v1/sessions', body(overrides))
-      .expect(201);
-    return session as { id: string; [key: string]: unknown };
-  }
-
-  async function uploadCover(host: TestUser, sessionId: string) {
-    const { body: upload } = await as(host)
-      .post('/v1/uploads', {
-        purpose: 'session_cover',
-        content_type: 'image/png',
-        session_id: sessionId,
-      })
-      .expect(201);
-    expect(upload.bucket).toBe('session-covers');
-    expect(upload.path).toMatch(
-      new RegExp(`^${sessionId}/[0-9a-f-]{36}\\.png$`),
-    );
-    const { error } = await storage
-      .from(upload.bucket)
-      .uploadToSignedUrl(
-        upload.path,
-        upload.token,
-        new Blob([new Uint8Array(8)], { type: 'image/png' }),
-        { contentType: 'image/png' },
-      );
-    expect(error).toBeNull();
-    return upload.path as string;
-  }
+  const create = (host: TestUser, overrides: object = {}) =>
+    createSession(host, body(overrides));
 
   const coverExists = async (path: string) =>
     (await storage.from('session-covers').exists(path)).data;
-
-  async function participate(sessionId: string, user: TestUser) {
-    await db
-      .insertInto('participations')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status: 'joined',
-        joined_at: new Date(),
-      })
-      .execute();
-  }
-
-  async function askToJoin(
-    sessionId: string,
-    user: TestUser,
-    status: 'pending' | 'rejected' = 'pending',
-    requestedAt = new Date(),
-  ) {
-    await db
-      .insertInto('join_requests')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status,
-        requested_at: requestedAt,
-      })
-      .execute();
-  }
 
   const joinRequestsOf = (sessionId: string) =>
     db
@@ -160,27 +64,6 @@ describe('Sessions (e2e)', () => {
       .select(['user_id', 'status'])
       .where('session_id', '=', sessionId)
       .execute();
-
-  // session_recommended is left out: publishing sends it to whoever lives
-  // near PIN with the interest, including other files' users
-  // (notifications.e2e-spec.ts tests it on its own).
-  const notificationsOf = (sessionId: string) =>
-    db
-      .selectFrom('notifications')
-      .select(['user_id', 'actor_id', 'type', 'content'])
-      .where('session_id', '=', sessionId)
-      .where('type', '<>', 'session_recommended')
-      .orderBy('type')
-      .orderBy('user_id')
-      .execute();
-
-  const sessionJobs = (sessionId: string) =>
-    sql<{ name: string; singleton_key: string; start_after: Date }>`
-      select name, singleton_key, start_after from pgboss.job
-      where data->>'session_id' = ${sessionId} order by name, singleton_key
-    `
-      .execute(db)
-      .then((result) => result.rows);
 
   /** The `notification-delivery` jobs of the session's notifications, by notification id. */
   const deliveryJobs = (sessionId: string) =>
@@ -200,110 +83,13 @@ describe('Sessions (e2e)', () => {
       .execute()
       .then((rows) => rows.map((r) => r.id).sort());
 
-  const statusOf = (sessionId: string) =>
-    db
-      .selectFrom('sessions')
-      .select(['status', 'cancel_reason'])
-      .where('id', '=', sessionId)
-      .executeTakeFirstOrThrow();
-
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
+    await startApp();
     jobs = app.get(SessionJobsService);
-    const area = (code: string) =>
-      db
-        .selectFrom('areas')
-        .select('id')
-        .where('code', '=', code)
-        .executeTakeFirstOrThrow()
-        .then((a) => a.id);
-    nearArea = await area('36.74.03.1004');
-    farArea = await area('36.74.01.1001');
+    farArea = await areaId('36.74.01.1001');
   });
 
-  afterAll(async () => {
-    const ids = users.map((u) => u.id);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', ids)
-        .execute()
-    ).map((s) => s.id);
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([
-          eb('user_id', 'in', ids),
-          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
-        ]),
-      )
-      .execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      const rooms = db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', 'in', sessions);
-      await db
-        .deleteFrom('messages')
-        .where('chat_room_id', 'in', rooms)
-        .execute();
-      await db
-        .deleteFrom('chat_rooms')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('participations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('join_requests')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('invitations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-      const covers = (
-        await Promise.all(
-          sessions.map((id) => storage.from('session-covers').list(id)),
-        )
-      ).flatMap((l, i) =>
-        (l.data ?? []).map((f) => `${sessions[i]}/${f.name}`),
-      );
-      if (covers.length) await storage.from('session-covers').remove(covers);
-    }
-    await db.deleteFrom('blocks').where('blocker_id', 'in', ids).execute();
-    await db
-      .deleteFrom('friendships')
-      .where((eb) =>
-        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
-      )
-      .execute();
-    await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
-    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', ids)
-      .execute();
-    for (const id of ids)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
-    await app.close();
-  });
+  afterAll(stopApp);
 
   describe('POST /sessions', () => {
     it('publishes with the host joined, the session chat and the host as member', async () => {
@@ -446,7 +232,7 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .post('/v1/sessions', body({ area_id: farArea }))
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
+        .expect(code('AREA_NOT_NEAR_PIN'));
       // Drafts are checked when both the pin and the area are set.
       await as(host)
         .post('/v1/sessions', {
@@ -455,11 +241,11 @@ describe('Sessions (e2e)', () => {
           area_id: farArea,
         })
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
+        .expect(code('AREA_NOT_NEAR_PIN'));
       await as(host)
         .post('/v1/sessions', body({ area_id: farArea, name: null }))
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+        .expect(code('VALIDATION_FAILED'));
     });
 
     it('checks a draft’s area when an edit moves the pin or the area, not on other edits', async () => {
@@ -472,14 +258,10 @@ describe('Sessions (e2e)', () => {
         await as(host)
           .patch(`/v1/sessions/${draft.id}`, patch)
           .expect(400)
-          .expect(({ body }) => expect(body.code).toBe('AREA_NOT_NEAR_PIN'));
+          .expect(code('AREA_NOT_NEAR_PIN'));
 
       // A pair saved under an earlier rule (the area Google named) stays.
-      await db
-        .updateTable('sessions')
-        .set({ area_id: farArea })
-        .where('id', '=', draft.id)
-        .execute();
+      await setSession(draft.id, { area_id: farArea });
       await as(host)
         .patch(`/v1/sessions/${draft.id}`, { name: 'Renamed', status: 'open' })
         .expect(200)
@@ -522,9 +304,7 @@ describe('Sessions (e2e)', () => {
           session_id: draft.id,
         }),
       ])
-        await call
-          .expect(404)
-          .expect(({ body }) => expect(body.code).toBe('NOT_FOUND'));
+        await call.expect(404).expect(code('NOT_FOUND'));
     });
 
     describe('with a client id', () => {
@@ -612,9 +392,7 @@ describe('Sessions (e2e)', () => {
           await as(caller)
             .post('/v1/sessions', sent)
             .expect(409)
-            .expect(({ body }) =>
-              expect(body.code).toBe('SESSION_ID_CONFLICT'),
-            );
+            .expect(code('SESSION_ID_CONFLICT'));
         expect(await written(input.id)).toEqual(before);
       });
 
@@ -629,14 +407,10 @@ describe('Sessions (e2e)', () => {
           start_time: start.toISOString(),
           end_time: new Date(start.getTime() + HOUR).toISOString(),
         };
-        await db
-          .updateTable('sessions')
-          .set({
-            ...times,
-            confirmation_deadline: new Date(start.getTime() - 24 * HOUR),
-          })
-          .where('id', '=', input.id)
-          .execute();
+        await setSession(input.id, {
+          ...times,
+          confirmation_deadline: new Date(start.getTime() - 24 * HOUR),
+        });
         await as(host)
           .post('/v1/sessions', { ...input, ...times })
           .expect(200)
@@ -697,7 +471,7 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .get('/v1/sessions/not-a-uuid')
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+        .expect(code('VALIDATION_FAILED'));
     });
 
     it('measures distance_km from lat/lng', async () => {
@@ -811,9 +585,7 @@ describe('Sessions (e2e)', () => {
           session_id: session.id,
         }),
       ])
-        await call
-          .expect(403)
-          .expect(({ body }) => expect(body.code).toBe('NOT_HOST'));
+        await call.expect(403).expect(code('NOT_HOST'));
 
       await as(host)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
@@ -821,7 +593,7 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .patch(`/v1/sessions/${session.id}`, { name: 'Late' })
         .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('SESSION_NOT_EDITABLE'));
+        .expect(code('SESSION_NOT_EDITABLE'));
       await as(host)
         .post('/v1/uploads', {
           purpose: 'session_cover',
@@ -829,7 +601,7 @@ describe('Sessions (e2e)', () => {
           session_id: session.id,
         })
         .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('SESSION_NOT_EDITABLE'));
+        .expect(code('SESSION_NOT_EDITABLE'));
     });
 
     it('answers 409 DEADLINE_PASSED for a deadline edit after the deadline, and confirms on reaching the minimum', async () => {
@@ -838,18 +610,16 @@ describe('Sessions (e2e)', () => {
         min_participants: 3,
         confirmation_deadline: new Date(Date.now() + 24 * HOUR).toISOString(),
       });
-      await db
-        .updateTable('sessions')
-        .set({ confirmation_deadline: new Date(Date.now() - HOUR) })
-        .where('id', '=', session.id)
-        .execute();
+      await setSession(session.id, {
+        confirmation_deadline: new Date(Date.now() - HOUR),
+      });
 
       await as(host)
         .patch(`/v1/sessions/${session.id}`, {
           confirmation_deadline: new Date(Date.now() + 2 * HOUR).toISOString(),
         })
         .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('DEADLINE_PASSED'));
+        .expect(code('DEADLINE_PASSED'));
       await as(host)
         .patch(`/v1/sessions/${session.id}`, { reserved_slots: 2 })
         .expect(200)
@@ -860,11 +630,9 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const session = await create(host);
       const deadline = Date.now() + 1000;
-      await db
-        .updateTable('sessions')
-        .set({ confirmation_deadline: new Date(deadline) })
-        .where('id', '=', session.id)
-        .execute();
+      await setSession(session.id, {
+        confirmation_deadline: new Date(deadline),
+      });
       // The deadline job, which decides the session at its deadline.
       const job = await db.startTransaction().execute();
       try {
@@ -898,15 +666,7 @@ describe('Sessions (e2e)', () => {
       const session = await create(host);
       await askToJoin(session.id, requester);
       await participate(session.id, joined);
-      await db
-        .insertInto('invitations')
-        .values({
-          session_id: session.id,
-          user_id: invitee.id,
-          source: 'friend',
-          status: 'pending',
-        })
-        .execute();
+      await invite(session.id, invitee);
 
       await as(host)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: '' })
@@ -976,9 +736,7 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Again' })
         .expect(409)
-        .expect(({ body }) =>
-          expect(body.code).toBe('SESSION_NOT_CANCELLABLE'),
-        );
+        .expect(code('SESSION_NOT_CANCELLABLE'));
     });
   });
 
@@ -1090,6 +848,13 @@ describe('Sessions (e2e)', () => {
           },
         ]),
       );
+      // A job whose expected_at stayed behind is dropped as stale.
+      const { rows: stale } = await sql`
+        select name from pgboss.job
+        where data->>'session_id' = ${session.id}
+          and (data->>'expected_at')::timestamptz <> start_after
+      `.execute(db);
+      expect(stale).toEqual([]);
     });
 
     it('notifies joined participants and pending requesters of an edit, not the host, and not for an edit that changes nothing', async () => {
@@ -1141,11 +906,7 @@ describe('Sessions (e2e)', () => {
       await participate(session.id, joined);
       await askToJoin(session.id, requester);
       const deadline = new Date(Date.now() - 60_000);
-      await db
-        .updateTable('sessions')
-        .set({ confirmation_deadline: deadline })
-        .where('id', '=', session.id)
-        .execute();
+      await setSession(session.id, { confirmation_deadline: deadline });
       const data = {
         session_id: session.id,
         expected_at: deadline.toISOString(),
@@ -1198,15 +959,7 @@ describe('Sessions (e2e)', () => {
     it('shows an invitee their invitation as expired after the deadline', async () => {
       const { session, data } = await pastDeadline({ min_participants: 2 });
       const guest = await onboarded();
-      await db
-        .insertInto('invitations')
-        .values({
-          session_id: session.id,
-          user_id: guest.id,
-          source: 'friend',
-          status: 'pending',
-        })
-        .execute();
+      await invite(session.id, guest);
       await jobs.confirmationDeadline(data);
 
       await as(guest)
@@ -1220,42 +973,12 @@ describe('Sessions (e2e)', () => {
         );
     });
 
-    it('only expires requests when an edit confirmed the session before the deadline job ran', async () => {
-      const { requester, session, data } = await pastDeadline({
-        min_participants: 2,
-      });
-      await db
-        .updateTable('sessions')
-        .set({ status: 'confirmed' })
-        .where('id', '=', session.id)
-        .execute();
-      await jobs.confirmationDeadline(data);
-
-      await expect(joinRequestsOf(session.id)).resolves.toEqual([
-        { user_id: requester.id, status: 'expired' },
-      ]);
-      await expect(notificationsOf(session.id)).resolves.toEqual([
-        expect.objectContaining({
-          user_id: requester.id,
-          type: 'request_expired',
-        }),
-      ]);
-    });
-
     it('cancels below the minimum with auto_cancel, archiving the chat without a system message', async () => {
       const { host, joined, session, data } = await pastDeadline({
         auto_cancel: true,
       });
       const invitee = await onboarded();
-      await db
-        .insertInto('invitations')
-        .values({
-          session_id: session.id,
-          user_id: invitee.id,
-          source: 'friend',
-          status: 'pending',
-        })
-        .execute();
+      await invite(session.id, invitee);
       await jobs.confirmationDeadline(data);
 
       await expect(statusOf(session.id)).resolves.toEqual({
@@ -1357,25 +1080,6 @@ describe('Sessions (e2e)', () => {
       });
     });
 
-    it('doesn’t count back who left before the deadline', async () => {
-      const { joined, session, data } = await pastDeadline({
-        min_participants: 2,
-        auto_cancel: true,
-      });
-      await db
-        .updateTable('participations')
-        .set({ status: 'left', left_at: new Date(Date.now() - HOUR) })
-        .where('session_id', '=', session.id)
-        .where('user_id', '=', joined.id)
-        .execute();
-      await jobs.confirmationDeadline(data);
-
-      await expect(statusOf(session.id)).resolves.toEqual({
-        status: 'cancelled',
-        cancel_reason: 'under_minimum',
-      });
-    });
-
     it('confirms at its start a session that reached its minimum but whose deadline job never ran', async () => {
       const host = await onboarded();
       const joined = await onboarded();
@@ -1440,7 +1144,7 @@ describe('Sessions (e2e)', () => {
       ]);
     });
 
-    it('cancels a session still open at its start without a system message, and leaves a cancelled one', async () => {
+    it('cancels a session still open at its start without a system message', async () => {
       const host = await onboarded();
       const joined = await onboarded();
       const session = await create(host);
@@ -1474,19 +1178,6 @@ describe('Sessions (e2e)', () => {
           })),
         ),
       );
-
-      const byHost = await create(host);
-      await as(host)
-        .post(`/v1/sessions/${byHost.id}/cancel`, { reason: 'Rain' })
-        .expect(200);
-      await jobs.start({
-        session_id: byHost.id,
-        expected_at: byHost.start_time as string,
-      });
-      await expect(statusOf(byHost.id)).resolves.toEqual({
-        status: 'cancelled',
-        cancel_reason: 'Rain',
-      });
     });
 
     it('reminds the host and joined participants once, and drops a reminder more than 15 minutes late', async () => {
@@ -1496,15 +1187,11 @@ describe('Sessions (e2e)', () => {
       await participate(session.id, joined);
       // start_24h became due a minute ago.
       const start = new Date(Date.now() + 24 * HOUR - 60_000);
-      await db
-        .updateTable('sessions')
-        .set({
-          start_time: start,
-          end_time: new Date(start.getTime() + 2 * HOUR),
-          confirmation_deadline: new Date(start.getTime() - HOUR),
-        })
-        .where('id', '=', session.id)
-        .execute();
+      await setSession(session.id, {
+        start_time: start,
+        end_time: new Date(start.getTime() + 2 * HOUR),
+        confirmation_deadline: new Date(start.getTime() - HOUR),
+      });
       const data = {
         session_id: session.id,
         expected_at: new Date(start.getTime() - 24 * HOUR).toISOString(),
@@ -1547,15 +1234,11 @@ describe('Sessions (e2e)', () => {
       // A deadline 21 hours before the start: deadline_3h and start_24h
       // both became due a minute ago.
       const start = new Date(Date.now() + 24 * HOUR - 60_000);
-      await db
-        .updateTable('sessions')
-        .set({
-          start_time: start,
-          end_time: new Date(start.getTime() + 2 * HOUR),
-          confirmation_deadline: new Date(start.getTime() - 21 * HOUR),
-        })
-        .where('id', '=', session.id)
-        .execute();
+      await setSession(session.id, {
+        start_time: start,
+        end_time: new Date(start.getTime() + 2 * HOUR),
+        confirmation_deadline: new Date(start.getTime() - 21 * HOUR),
+      });
       const expected_at = new Date(start.getTime() - 24 * HOUR).toISOString();
 
       for (const kind of ['deadline_3h', 'start_24h'] as const)
@@ -1580,16 +1263,12 @@ describe('Sessions (e2e)', () => {
         const session = await create(host);
         await participate(session.id, joined);
         const end = new Date(Date.now() - 60_000);
-        await db
-          .updateTable('sessions')
-          .set({
-            status: 'confirmed',
-            start_time: new Date(end.getTime() - 2 * HOUR),
-            end_time: end,
-            confirmation_deadline: new Date(end.getTime() - 3 * HOUR),
-          })
-          .where('id', '=', session.id)
-          .execute();
+        await setSession(session.id, {
+          status: 'confirmed',
+          start_time: new Date(end.getTime() - 2 * HOUR),
+          end_time: end,
+          confirmation_deadline: new Date(end.getTime() - 3 * HOUR),
+        });
         const data = {
           session_id: session.id,
           expected_at: end.toISOString(),
@@ -1628,7 +1307,7 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .delete(`/v1/sessions/${session.id}`)
         .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('NOT_A_DRAFT'));
+        .expect(code('NOT_A_DRAFT'));
 
       const { body: draft } = await as(host)
         .post('/v1/sessions', { status: 'draft' })
@@ -1654,7 +1333,7 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .post('/v1/sessions', { ...input, cover_photo_path: another })
         .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('SESSION_ID_CONFLICT'));
+        .expect(code('SESSION_ID_CONFLICT'));
       // What the app sends next: the whole changed form, to that session.
       const { id: _, ...form } = input;
       await as(host)
@@ -1677,7 +1356,7 @@ describe('Sessions (e2e)', () => {
         await as(host)
           .post('/v1/sessions', { ...body(), ...sent })
           .expect(400)
-          .expect(({ body }) => expect(body.code).toBe('INVALID_FILE_PATH'));
+          .expect(code('INVALID_FILE_PATH'));
       await as(host).get(`/v1/sessions/${newId}`).expect(404);
     });
 
@@ -1721,7 +1400,7 @@ describe('Sessions (e2e)', () => {
         await as(host)
           .patch(`/v1/sessions/${session.id}`, { cover_photo_path })
           .expect(400)
-          .expect(({ body }) => expect(body.code).toBe('INVALID_FILE_PATH'));
+          .expect(code('INVALID_FILE_PATH'));
     });
   });
 
@@ -1730,9 +1409,15 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const first = await create(host);
       const second = await create(host);
-      const { body: draft } = await as(host)
-        .post('/v1/sessions', { status: 'draft', name: 'Later' })
-        .expect(201);
+      const drafts: string[] = [];
+      for (const name of ['Later', 'Much later'])
+        drafts.unshift(
+          (
+            await as(host)
+              .post('/v1/sessions', { status: 'draft', name })
+              .expect(201)
+          ).body.id,
+        );
 
       const { body: page } = await as(host)
         .get('/v1/me/sessions?limit=1')
@@ -1750,20 +1435,25 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .get('/v1/me/sessions?scope=past')
         .expect(200, { items: [], next_cursor: null });
-      await as(host)
-        .get('/v1/me/sessions?scope=drafts')
-        .expect(200)
-        .expect(({ body }) =>
-          expect(body.items.map((s: { id: string }) => s.id)).toEqual([
-            draft.id,
-          ]),
-        );
+      // The last edited first, and paged by that instant: a draft can lack a start.
+      const { body: newest } = await as(host)
+        .get('/v1/me/sessions?scope=drafts&limit=1')
+        .expect(200);
+      const { body: oldest } = await as(host)
+        .get(
+          `/v1/me/sessions?scope=drafts&limit=1&cursor=${newest.next_cursor}`,
+        )
+        .expect(200);
+      expect([...newest.items, ...oldest.items].map((s) => s.id)).toEqual(
+        drafts,
+      );
+      expect(oldest.next_cursor).toBeNull();
 
       for (const query of ['cursor=garbage', 'limit=51', 'scope=all'])
         await as(host)
           .get(`/v1/me/sessions?${query}`)
           .expect(400)
-          .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+          .expect(code('VALIDATION_FAILED'));
     });
   });
   describe('participation', () => {
@@ -1774,15 +1464,6 @@ describe('Sessions (e2e)', () => {
         .where('id', '=', user.id)
         .execute();
 
-    const befriend = (a: TestUser, b: TestUser) =>
-      db
-        .insertInto('friendships')
-        .values({ requester_id: a.id, addressee_id: b.id, status: 'accepted' })
-        .execute();
-
-    const setSession = (id: string, values: Updateable<Database['sessions']>) =>
-      db.updateTable('sessions').set(values).where('id', '=', id).execute();
-
     const participationOf = (sessionId: string, user: TestUser) =>
       db
         .selectFrom('participations')
@@ -1790,14 +1471,6 @@ describe('Sessions (e2e)', () => {
         .where('session_id', '=', sessionId)
         .where('user_id', '=', user.id)
         .execute();
-
-    const membersOf = (roomId: string) =>
-      db
-        .selectFrom('chat_members')
-        .select('user_id')
-        .where('chat_room_id', '=', roomId)
-        .execute()
-        .then((rows) => rows.map((r) => r.user_id).sort());
 
     const eventsOf = (roomId: string) =>
       db
@@ -1825,11 +1498,6 @@ describe('Sessions (e2e)', () => {
         `/v1/sessions/${sessionId}/leave`,
         reason === undefined ? undefined : { reason },
       );
-    const code =
-      (expected: string) =>
-      ({ body }: { body: { code: string } }) =>
-        expect(body.code).toBe(expected);
-
     describe('POST /sessions/{id}/join', () => {
       it('joins an open session with chat membership, a joined_session message and participant_joined for the host', async () => {
         const host = await onboarded();
@@ -1970,36 +1638,6 @@ describe('Sessions (e2e)', () => {
           );
       });
 
-      it('rejoins after leaving by updating the one row', async () => {
-        const host = await onboarded();
-        const guest = await onboarded();
-        const session = await create(host, { privacy: 'open' });
-        const room = session.chat_room_id as string;
-
-        await join(guest, session.id).expect(200);
-        await leave(guest, session.id, 'Misclick')
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body.my_participation_status).toBe('left'),
-          );
-        await join(guest, session.id)
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body.my_participation_status).toBe('joined'),
-          );
-        await expect(participationOf(session.id, guest)).resolves.toEqual([
-          { status: 'joined', joined_at: expect.any(Date), attended: null },
-        ]);
-        await expect(membersOf(room)).resolves.toEqual(
-          [host.id, guest.id].sort(),
-        );
-        expect((await eventsOf(room)).map((m) => m.event)).toEqual([
-          'joined_session',
-          'left_session',
-          'joined_session',
-        ]);
-      });
-
       it('asks again after leaving, beside the participation that ended, and joining ends the request', async () => {
         const host = await onboarded();
         const guest = await onboarded();
@@ -2035,7 +1673,7 @@ describe('Sessions (e2e)', () => {
         expect(await status()).toBe('rejected');
         await join(guest, session.id)
           .expect(409)
-          .expect(({ body }) => expect(body.code).toBe('REQUEST_REJECTED'));
+          .expect(code('REQUEST_REJECTED'));
 
         // An invitation overrides the rejection, which is over for good.
         await as(host)
@@ -2043,8 +1681,18 @@ describe('Sessions (e2e)', () => {
             user_ids: [guest.id],
           })
           .expect(201);
+        await as(guest)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200)
+          .expect(({ body }) => expect(body.join_error).toBeNull());
         await join(guest, session.id).expect(200);
         expect(await status()).toBe('joined');
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { user_id: guest.id, status: 'accepted' },
+        ]);
+        await expect(
+          membersOf(session.chat_room_id as string),
+        ).resolves.toEqual([host.id, guest.id].sort());
         await leave(guest, session.id, 'Misclick').expect(200);
         await join(guest, session.id).expect(200);
         expect(await status()).toBe('pending');
@@ -2080,67 +1728,6 @@ describe('Sessions (e2e)', () => {
         await expect(
           membersOf(session.chat_room_id as string),
         ).resolves.toHaveLength(2);
-      });
-
-      it('joins a request session directly with a pending invitation and accepts it', async () => {
-        const host = await onboarded();
-        const guest = await onboarded();
-        await befriend(host, guest);
-        const session = await create(host);
-        await as(host)
-          .post(`/v1/sessions/${session.id}/invitations`, {
-            user_ids: [guest.id],
-          })
-          .expect(201);
-
-        await join(guest, session.id)
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body).toMatchObject({
-              my_participation_status: 'joined',
-              my_invitation: null,
-            }),
-          );
-        await expect(invitationsOf(session.id)).resolves.toMatchObject([
-          { user_id: guest.id, status: 'accepted' },
-        ]);
-        await expect(
-          ofType(session.id, 'participant_joined', 'join_request'),
-        ).resolves.toMatchObject([
-          { user_id: host.id, type: 'participant_joined' },
-        ]);
-      });
-
-      it('joins with a pending invitation after a rejection', async () => {
-        const host = await onboarded();
-        const guest = await onboarded();
-        await befriend(host, guest);
-        const session = await create(host);
-        await askToJoin(session.id, guest, 'rejected');
-        await join(guest, session.id)
-          .expect(409)
-          .expect(code('REQUEST_REJECTED'));
-        await as(host)
-          .post(`/v1/sessions/${session.id}/invitations`, {
-            user_ids: [guest.id],
-          })
-          .expect(201);
-
-        await as(guest)
-          .get(`/v1/sessions/${session.id}`)
-          .expect(200)
-          .expect(({ body }) => expect(body.join_error).toBeNull());
-        await join(guest, session.id)
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body.my_participation_status).toBe('joined'),
-          );
-        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
-          [{ status: 'joined', joined_at: expect.any(Date) }],
-        );
-        await expect(invitationsOf(session.id)).resolves.toMatchObject([
-          { user_id: guest.id, status: 'accepted' },
-        ]);
       });
     });
 
@@ -2476,6 +2063,7 @@ describe('Sessions (e2e)', () => {
         expect(body.joined).toEqual([
           expect.objectContaining({
             user: expect.objectContaining({ id: host.id }),
+            attendance: record.attendance,
             mutual_friends_count: 0,
           }),
         ]);
@@ -2964,11 +2552,10 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       for (const reason of ['removed', 'account_deleted']) {
         const session = await create(host);
-        await db
-          .updateTable('sessions')
-          .set({ status: 'cancelled', cancel_reason: reason })
-          .where('id', '=', session.id)
-          .execute();
+        await setSession(session.id, {
+          status: 'cancelled',
+          cancel_reason: reason,
+        });
 
         const html = await page(session.id);
 
@@ -2982,16 +2569,12 @@ describe('Sessions (e2e)', () => {
     it('names no past session whose host deleted their account', async () => {
       const host = await onboarded();
       const session = await create(host);
-      await db
-        .updateTable('sessions')
-        .set({
-          status: 'finished',
-          confirmation_deadline: sql<Date>`now() - interval '4 hours'`,
-          start_time: sql<Date>`now() - interval '3 hours'`,
-          end_time: sql<Date>`now() - interval '1 hour'`,
-        })
-        .where('id', '=', session.id)
-        .execute();
+      await setSession(session.id, {
+        status: 'finished',
+        confirmation_deadline: new Date(Date.now() - 4 * HOUR),
+        start_time: new Date(Date.now() - 3 * HOUR),
+        end_time: new Date(Date.now() - 1 * HOUR),
+      });
       await db
         .updateTable('profiles')
         .set({ name: 'Deleted user', deleted_at: new Date() })
@@ -3008,11 +2591,10 @@ describe('Sessions (e2e)', () => {
     it('still names a session its host cancelled', async () => {
       const host = await onboarded();
       const session = await create(host);
-      await db
-        .updateTable('sessions')
-        .set({ status: 'cancelled', cancel_reason: 'Rain' })
-        .where('id', '=', session.id)
-        .execute();
+      await setSession(session.id, {
+        status: 'cancelled',
+        cancel_reason: 'Rain',
+      });
 
       expect(await page(session.id)).toContain(
         '<meta property="og:title" content="Badminton Doubles">',

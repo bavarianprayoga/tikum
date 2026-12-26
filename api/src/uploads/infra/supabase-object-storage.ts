@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { StorageClient, StorageUnknownError } from '@supabase/storage-js';
+import { UpstreamUnavailable } from '../../common/domain-error.js';
 import { timeoutFetch } from '../../common/timeout-fetch.js';
 import type { AppConfigService } from '../../config/env.js';
 import {
   ObjectStorage,
-  StorageUnavailable,
   type Bucket,
   type SignedUpload,
 } from '../domain/object-storage.js';
@@ -83,7 +83,7 @@ export class SupabaseObjectStorage extends ObjectStorage {
   /**
    * storage-js wraps a fetch that rejected (the timeout, a network error) in
    * `StorageUnknownError`, and an error answer in `StorageApiError`
-   * (storage-js: `handleError`). The first is `StorageUnavailable`; any other
+   * (storage-js: `handleError`). The first is `UpstreamUnavailable`; any other
    * error is thrown as it is.
    */
   private failure(error: unknown): unknown {
@@ -92,6 +92,8 @@ export class SupabaseObjectStorage extends ObjectStorage {
     this.logger.error(
       `Storage request failed: ${error.message}${cause instanceof Error ? ` (${cause.message})` : ''}`,
     );
-    return new StorageUnavailable();
+    return new UpstreamUnavailable(
+      'Supabase Storage timed out or could not be reached',
+    );
   }
 }

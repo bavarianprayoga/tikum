@@ -1,101 +1,35 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { Kysely, sql } from 'kysely';
+import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
-import type { Database, Executor } from '../src/database/executor.js';
+import type request from 'supertest';
+import type { Executor } from '../src/database/executor.js';
 import { SafetyService } from '../src/safety/safety.service.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
 import { UsersService } from '../src/users/users.service.js';
-
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
-const HOUR = 60 * 60 * 1000;
-const PIN = { lat: -6.2722, lng: 106.7183 };
-
-interface TestUser {
-  id: string;
-  token: string;
-}
+import {
+  app,
+  as,
+  askToJoin,
+  befriend,
+  code,
+  createSession,
+  db,
+  HOUR,
+  invite,
+  onboarded,
+  pair,
+  roomOf,
+  SECRET_KEY,
+  softDelete,
+  startApp,
+  stopApp,
+  SUPABASE_URL,
+  type TestUser,
+  untilBlockedBy,
+} from './harness.js';
 
 describe('Blocks and reports (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
   let safety: SafetyService;
   let usersService: UsersService;
-  let nearArea: number;
-  const users: TestUser[] = [];
-
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string) => agent.get(url).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-      patch: (url: string, body: object) =>
-        agent.patch(url).set(auth).send(body),
-      delete: (url: string) => agent.delete(url).set(auth),
-    };
-  }
-
-  async function onboarded(name = 'Test'): Promise<TestUser> {
-    const caller = await signUp();
-    users.push(caller);
-    await as(caller)
-      .post('/v1/me', { username: `s${caller.id.slice(0, 8)}`, name })
-      .expect(201);
-    return caller;
-  }
-
-  /** An `open` session starting in 3 days. */
-  async function create(host: TestUser, overrides: object = {}) {
-    const start = new Date(Date.now() + 72 * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    const { body: session } = await as(host)
-      .post('/v1/sessions', {
-        status: 'open',
-        name: 'Badminton Doubles',
-        category_id: 1,
-        start_time: start.toISOString(),
-        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        place_name: 'GOR Bintaro',
-        address:
-          'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
-        location: PIN,
-        area_id: nearArea,
-        fee_type: 'free',
-        min_participants: 2,
-        max_participants: 10,
-        privacy: 'open',
-        auto_cancel: false,
-        ...overrides,
-      })
-      .expect(201);
-    return session as { id: string };
-  }
-
-  const befriend = (a: TestUser, b: TestUser, status = 'accepted') =>
-    db
-      .insertInto('friendships')
-      .values({ requester_id: a.id, addressee_id: b.id, status })
-      .execute();
-
-  const askToJoin = (sessionId: string, user: TestUser) =>
-    db
-      .insertInto('join_requests')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status: 'pending',
-        requested_at: new Date(),
-      })
-      .execute();
 
   /** Closes the report as a review that found nothing. */
   const closeReport = (executor: Executor, id: string) =>
@@ -124,17 +58,6 @@ describe('Blocks and reports (e2e)', () => {
       .where('id', '=', id)
       .execute();
 
-  const invite = (sessionId: string, user: TestUser) =>
-    db
-      .insertInto('invitations')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        source: 'friend',
-        status: 'pending',
-      })
-      .execute();
-
   const statusIn =
     (table: 'participations' | 'join_requests') =>
     (sessionId: string, user: TestUser) =>
@@ -157,18 +80,6 @@ describe('Blocks and reports (e2e)', () => {
       .executeTakeFirst()
       .then((i) => i?.status ?? null);
 
-  const pair = (a: TestUser, b: TestUser) =>
-    db
-      .selectFrom('friendships')
-      .selectAll()
-      .where(
-        sql<boolean>`least(requester_id, addressee_id) = least(${a.id}::uuid, ${b.id}::uuid)`,
-      )
-      .where(
-        sql<boolean>`greatest(requester_id, addressee_id) = greatest(${a.id}::uuid, ${b.id}::uuid)`,
-      )
-      .execute();
-
   const blocks = (blocker: TestUser) =>
     db
       .selectFrom('blocks')
@@ -177,147 +88,35 @@ describe('Blocks and reports (e2e)', () => {
       .execute()
       .then((rows) => rows.map((r) => r.blocked_id));
 
-  const softDelete = (user: TestUser) =>
-    db
-      .updateTable('profiles')
-      .set({ deleted_at: new Date() })
-      .where('id', '=', user.id)
-      .execute();
-
-  const code =
-    (expected: string) =>
-    ({ body }: { body: { code: string } }) =>
-      expect(body.code).toBe(expected);
-
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
+    await startApp();
     safety = app.get(SafetyService);
     usersService = app.get(UsersService);
-    nearArea = await db
-      .selectFrom('areas')
-      .select('id')
-      .where('code', '=', '36.74.03.1004')
-      .executeTakeFirstOrThrow()
-      .then((a) => a.id);
   });
 
-  afterAll(async () => {
-    const userIds = users.map((u) => u.id);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', userIds)
-        .execute()
-    ).map((s) => s.id);
-    await db
-      .deleteFrom('reports')
-      .where((eb) =>
-        eb.or([eb('reporter_id', 'in', userIds), eb('user_id', 'in', userIds)]),
-      )
-      .execute();
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([eb('user_id', 'in', userIds), eb('actor_id', 'in', userIds)]),
-      )
-      .execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      const rooms = db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', 'in', sessions);
-      await db
-        .deleteFrom('messages')
-        .where('chat_room_id', 'in', rooms)
-        .execute();
-      await db
-        .deleteFrom('chat_rooms')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('invitations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('participations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('join_requests')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-    }
-    await db
-      .deleteFrom('friendships')
-      .where((eb) =>
-        eb.or([
-          eb('requester_id', 'in', userIds),
-          eb('addressee_id', 'in', userIds),
-        ]),
-      )
-      .execute();
-    await db
-      .deleteFrom('blocks')
-      .where((eb) =>
-        eb.or([
-          eb('blocker_id', 'in', userIds),
-          eb('blocked_id', 'in', userIds),
-        ]),
-      )
-      .execute();
-    await db
-      .deleteFrom('participations')
-      .where('user_id', 'in', userIds)
-      .execute();
-    await db
-      .deleteFrom('join_requests')
-      .where('user_id', 'in', userIds)
-      .execute();
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', userIds)
-      .execute();
-    for (const id of userIds)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
-    await app.close();
-  });
+  afterAll(stopApp);
 
   describe('POST /blocks', () => {
     it('blocks silently, removing the friendship, invitations and pending requests between the two', async () => {
       const caller = await onboarded();
-      const target = await onboarded('Bima');
+      const target = await onboarded({ name: 'Bima' });
       const other = await onboarded();
       await befriend(target, caller);
 
       // The caller's sessions: the target's request, invitation and spot.
-      const requested = await create(caller);
+      const requested = await createSession(caller);
       await askToJoin(requested.id, target);
-      const invited = await create(caller);
+      const invited = await createSession(caller);
       await invite(invited.id, target);
-      const joined = await create(caller);
+      const joined = await createSession(caller);
       await as(target).post(`/v1/sessions/${joined.id}/join`).expect(200);
       // The target's sessions: the caller's request and invitation.
-      const theirs = await create(target);
+      const theirs = await createSession(target);
       await askToJoin(theirs.id, caller);
-      const theirInvite = await create(target);
+      const theirInvite = await createSession(target);
       await invite(theirInvite.id, caller);
       // Someone else's session is untouched.
-      const elsewhere = await create(other);
+      const elsewhere = await createSession(other);
       await askToJoin(elsewhere.id, target);
       await invite(elsewhere.id, caller);
       const notifications = await db
@@ -332,7 +131,7 @@ describe('Blocks and reports (e2e)', () => {
       expect(body).toEqual({
         user: {
           id: target.id,
-          username: `s${target.id.slice(0, 8)}`,
+          username: target.username,
           name: 'Bima',
           photo_path: null,
           photo_url: null,
@@ -370,7 +169,7 @@ describe('Blocks and reports (e2e)', () => {
       ).toEqual(notifications);
 
       // A repeat is 200 with the same block, and runs no effects.
-      const again = await create(caller);
+      const again = await createSession(caller);
       await askToJoin(again.id, target);
       const { body: repeat } = await as(caller)
         .post('/v1/blocks', { user_id: target.id })
@@ -391,7 +190,7 @@ describe('Blocks and reports (e2e)', () => {
     it('does not bring a declined invitation back to life after an unblock', async () => {
       const host = await onboarded();
       const guest = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       await invite(session.id, guest);
       const { id } = await db
         .updateTable('invitations')
@@ -415,7 +214,7 @@ describe('Blocks and reports (e2e)', () => {
       const blockedByHost = await onboarded();
       const blockingHost = await onboarded();
       const outsider = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       for (const user of [blockedByHost, blockingHost])
         await as(user).post(`/v1/sessions/${session.id}/join`).expect(200);
       for (const user of [blockedByHost, outsider])
@@ -497,7 +296,7 @@ describe('Blocks and reports (e2e)', () => {
       async (_what, table, released) => {
         const caller = await onboarded();
         const target = await onboarded();
-        const session = await create(caller);
+        const session = await createSession(caller);
         let response!: Promise<request.Response>;
         // A join or invitation in progress holds the session lock, and its
         // row isn't committed yet.
@@ -528,19 +327,10 @@ describe('Blocks and reports (e2e)', () => {
                 requested_at: new Date(),
               })
               .execute();
-          const { rows } = await sql<{
-            pid: number;
-          }>`select pg_backend_pid() as pid`.execute(trx);
           response = as(caller)
             .post('/v1/blocks', { user_id: target.id })
             .then((r) => r);
-          await vi.waitFor(async () => {
-            const { rows: waiting } =
-              await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
-                db,
-              );
-            expect(waiting).toHaveLength(1);
-          });
+          await untilBlockedBy(trx);
         });
 
         expect((await response).status).toBe(201);
@@ -628,7 +418,7 @@ describe('Blocks and reports (e2e)', () => {
     it('reports a visible session, and a repeat while pending returns it unchanged', async () => {
       const caller = await onboarded();
       const host = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
 
       const { body } = await as(caller)
         .post('/v1/reports', {
@@ -683,7 +473,7 @@ describe('Blocks and reports (e2e)', () => {
 
     it('hides the session on a repeat report, and a later one without it keeps it hidden', async () => {
       const caller = await onboarded();
-      const session = await create(await onboarded());
+      const session = await createSession(await onboarded());
       const file = async (extra: object, status: number) => {
         const { body } = await as(caller)
           .post('/v1/reports', {
@@ -704,7 +494,7 @@ describe('Blocks and reports (e2e)', () => {
     it('settles simultaneous reports of one target on one report', async () => {
       const caller = await onboarded();
       const host = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       const responses = await Promise.all(
         [0, 1, 2].map(() =>
           as(caller).post('/v1/reports', {
@@ -727,8 +517,8 @@ describe('Blocks and reports (e2e)', () => {
       const { body: draft } = await as(host)
         .post('/v1/sessions', { status: 'draft', name: 'Draft' })
         .expect(201);
-      const byBlocker = await create(blocker);
-      const byBlocked = await create(blocked);
+      const byBlocker = await createSession(blocker);
+      const byBlocked = await createSession(blocked);
       await as(blocker).post('/v1/blocks', { user_id: caller.id }).expect(201);
       await as(caller).post('/v1/blocks', { user_id: blocked.id }).expect(201);
       for (const id of [draft.id, byBlocker.id, byBlocked.id, randomUUID()])
@@ -743,7 +533,7 @@ describe('Blocks and reports (e2e)', () => {
       const { body: draft } = await as(host)
         .post('/v1/sessions', { status: 'draft', name: 'Draft' })
         .expect(201);
-      const session = await create(host);
+      const session = await createSession(host);
       for (const id of [draft.id, session.id]) {
         const { body } = await as(host)
           .post('/v1/reports', { session_id: id, reason: 'something_else' })
@@ -794,7 +584,7 @@ describe('Blocks and reports (e2e)', () => {
       const caller = await onboarded();
       const user = await onboarded();
       await befriend(caller, user);
-      const session = await create(caller);
+      const session = await createSession(caller);
       await askToJoin(session.id, user);
 
       const { body } = await as(caller)
@@ -845,7 +635,7 @@ describe('Blocks and reports (e2e)', () => {
       const host = await onboarded();
       const sender = await onboarded();
       const outsider = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
       const room = await db
         .selectFrom('chat_rooms')
@@ -904,7 +694,7 @@ describe('Blocks and reports (e2e)', () => {
     it('answers 404 for system lines and unsent messages', async () => {
       const host = await onboarded();
       const sender = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
       const room = await db
         .selectFrom('chat_rooms')
@@ -937,7 +727,7 @@ describe('Blocks and reports (e2e)', () => {
     it('validates the target, reason, details and options', async () => {
       const caller = await onboarded();
       const user = await onboarded();
-      const session = await create(user);
+      const session = await createSession(user);
       const id = randomUUID();
       const cases: [object, PropertyKey[]][] = [
         [{ reason: 'something_else' }, []],
@@ -1065,13 +855,6 @@ describe('Blocks and reports (e2e)', () => {
         .where('id', '=', id)
         .executeTakeFirstOrThrow();
 
-    const roomOf = (sessionId: string) =>
-      db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', '=', sessionId)
-        .executeTakeFirstOrThrow();
-
     it('closes every pending report on the target with none and notifies each reporter once', async () => {
       const first = await onboarded();
       const second = await onboarded();
@@ -1137,7 +920,7 @@ describe('Blocks and reports (e2e)', () => {
     it('removes a warned message and its pin, adds a strike and warns its sender', async () => {
       const host = await onboarded();
       const sender = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
       const room = await roomOf(session.id);
       const messageId = randomUUID();
@@ -1227,7 +1010,7 @@ describe('Blocks and reports (e2e)', () => {
       const host = await onboarded();
       const guest = await onboarded();
       const invitee = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
       await invite(session.id, invitee);
       const id = await fileReport(
@@ -1279,13 +1062,13 @@ describe('Blocks and reports (e2e)', () => {
     });
 
     it('suspends: requests answer 403 until unsuspended, tokens go, hosted sessions are removed and joined ones left', async () => {
-      const offender = await onboarded('Bima');
+      const offender = await onboarded({ name: 'Bima' });
       const guest = await onboarded();
       const otherHost = await onboarded();
       const reporter = await onboarded();
-      const hosted = await create(offender);
+      const hosted = await createSession(offender);
       await as(guest).post(`/v1/sessions/${hosted.id}/join`).expect(200);
-      const joined = await create(otherHost);
+      const joined = await createSession(otherHost);
       await as(offender).post(`/v1/sessions/${joined.id}/join`).expect(200);
       await db
         .insertInto('device_tokens')
@@ -1412,7 +1195,7 @@ describe('Blocks and reports (e2e)', () => {
     it('leaves a message its sender unsends meanwhile unsent', async () => {
       const host = await onboarded();
       const sender = await onboarded();
-      const session = await create(host);
+      const session = await createSession(host);
       await as(sender).post(`/v1/sessions/${session.id}/join`).expect(200);
       const room = await roomOf(session.id);
       const messageId = randomUUID();
@@ -1429,15 +1212,7 @@ describe('Blocks and reports (e2e)', () => {
           unsend,
         );
         const review = safety.reviewReport(id, { type: 'warn' });
-        await expect
-          .poll(async () => {
-            const { rows } = await sql`
-              select 1 from pg_stat_activity
-              where wait_event_type = 'Lock' and query like '%from "chat_rooms"%for update%'
-            `.execute(db);
-            return rows.length;
-          })
-          .toBeGreaterThan(0);
+        await untilBlockedBy(unsend);
         await unsend
           .updateTable('messages')
           .set({ content: null, unsent_at: new Date() })
@@ -1459,7 +1234,7 @@ describe('Blocks and reports (e2e)', () => {
 
     it('lets others join and report the offender’s session while Auth bans', async () => {
       const offender = await onboarded();
-      const session = await create(offender);
+      const session = await createSession(offender);
       const id = await fileReport(await onboarded(), { user_id: offender.id });
       const guest = await onboarded();
       const ban = vi
@@ -1490,15 +1265,7 @@ describe('Blocks and reports (e2e)', () => {
         // The other review holds the report's lock until it commits.
         await closeReport(other, id);
         const review = safety.reviewReport(id, { type: 'ban' });
-        await expect
-          .poll(async () => {
-            const { rows } = await sql`
-              select 1 from pg_stat_activity
-              where wait_event_type = 'Lock' and query like '%from "reports"%for update%'
-            `.execute(db);
-            return rows.length;
-          })
-          .toBeGreaterThan(0);
+        await untilBlockedBy(other);
         await other.commit().execute();
         await expect(review).resolves.toEqual({ outcome: 'already_reviewed' });
         expect(ban).not.toHaveBeenCalled();
@@ -1529,7 +1296,7 @@ describe('Blocks and reports (e2e)', () => {
   describe('the notification feed across a block', () => {
     it('leaves out the session of a notice without an actor once a block hides the session', async () => {
       const [host, guest] = await Promise.all([onboarded(), onboarded()]);
-      const { id: sessionId } = await create(host);
+      const { id: sessionId } = await createSession(host);
       await as(guest).post(`/v1/sessions/${sessionId}/join`).expect(200);
       // As the deadline job confirms a session: no actor.
       const { id } = await db
@@ -1567,7 +1334,7 @@ describe('Blocks and reports (e2e)', () => {
 
     it('hides a blocked actor’s notifications from items, counts and marking, until unblocked', async () => {
       const caller = await onboarded();
-      const actor = await onboarded('Andre');
+      const actor = await onboarded({ name: 'Andre' });
       const blocker = await onboarded();
       // A notification from each, and one without an actor.
       await as(actor).post('/v1/friends', { user_id: caller.id }).expect(201);

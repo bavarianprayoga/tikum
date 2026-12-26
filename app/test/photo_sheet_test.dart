@@ -12,24 +12,24 @@ import 'package:tikum/main.dart';
 
 import 'test_app.dart';
 
-/// The camera gives [photo] (null: closed without one), or throws
-/// [cameraError].
+/// The camera and the photo picker give [photo] (null: closed without one),
+/// or throw [cameraError].
 class _FakeUploader implements MediaUploader {
   _FakeUploader({this.photo, this.cameraError});
 
   final PickedImage? photo;
   final Exception? cameraError;
-  final sources = <MediaSource>[];
+  final picks = <({bool camera, double maxWidth})>[];
   final uploads = <PickedMedia>[];
 
   @override
-  Future<List<PickedMedia>> pickMedia(
-    MediaSource source, {
-    required int limit,
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
   }) async {
-    sources.add(source);
+    picks.add((camera: camera, maxWidth: maxWidth));
     if (cameraError case final error?) throw error;
-    return [?photo];
+    return photo;
   }
 
   @override
@@ -82,10 +82,14 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
-Future<void> _takePhoto(WidgetTester tester, String button) async {
+Future<void> _takePhoto(
+  WidgetTester tester,
+  String button, {
+  String from = 'Take photo',
+}) async {
   await tester.tap(find.text(button));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Take photo'));
+  await tester.tap(find.text(from));
   await tester.pumpAndSettle();
 }
 
@@ -98,7 +102,7 @@ void main() {
 
     await _takePhoto(tester, 'Add a cover photo');
 
-    expect(uploader.sources, [MediaSource.photoCamera]);
+    expect(uploader.picks, [(camera: true, maxWidth: 2048.0)]);
     expect(_memoryImage(), findsOneWidget);
     expect(find.text('Change photo'), findsOneWidget);
   });
@@ -141,7 +145,22 @@ void main() {
 
     await _takePhoto(tester, 'Change photo');
 
-    expect(uploader.sources, [MediaSource.photoCamera]);
+    expect(uploader.picks, [(camera: true, maxWidth: 640.0)]);
     expect(uploader.uploads, [uploader.photo]);
+  });
+
+  testWidgets('a chosen profile photo is picked small, a cover is not', (
+    tester,
+  ) async {
+    final profile = _FakeUploader(photo: _photo());
+    await _open(tester, profile, '/profile/edit');
+    await _takePhoto(tester, 'Change photo', from: 'Choose a photo');
+    expect(profile.picks, [(camera: false, maxWidth: 640.0)]);
+
+    await tester.pumpWidget(const SizedBox());
+    final cover = _FakeUploader(photo: _photo());
+    await _open(tester, cover, '/create/new');
+    await _takePhoto(tester, 'Add a cover photo', from: 'Choose a photo');
+    expect(cover.picks, [(camera: false, maxWidth: 2048.0)]);
   });
 }

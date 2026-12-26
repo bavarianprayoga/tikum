@@ -1,42 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type ExpressionBuilder } from 'kysely';
-import { jsonObjectFrom } from 'kysely/helpers/postgres';
-import type { Database, Executor } from '../../database/executor.js';
+import { sql } from 'kysely';
+import type { Executor } from '../../database/executor.js';
 import {
   attendedCount,
   recordedCount,
 } from '../../sessions/data/session.query.js';
 import type { ParticipationStatus } from '../../read-models/participation.js';
-import {
-  mutualFriendsCount,
-  relationshipTo,
-} from '../../read-models/visibility.js';
+import { profileOf } from '../../read-models/profile-select.js';
+import { mutualFriendsCount } from '../../read-models/visibility.js';
 
-/** The person of a Participant, `profiles as u`, as `viewerId` sees them. */
-function person(
-  eb: ExpressionBuilder<Database & { u: Database['profiles'] }, 'u'>,
-  viewerId: string,
-) {
+/** The person of a Participant, `userRef`, as `viewerId` sees them. */
+function person(userRef: string, viewerId: string) {
   return [
-    jsonObjectFrom(
-      eb
-        .selectFrom('profiles')
-        .select([
-          'profiles.id',
-          'profiles.username',
-          'profiles.name',
-          'profiles.photo_path',
-          relationshipTo('profiles.id', viewerId).as('relationship'),
-        ])
-        .whereRef('profiles.id', '=', 'u.id'),
-    )
-      .$notNull()
-      .as('user'),
+    profileOf(userRef, viewerId).$notNull().as('user'),
     // The overall record, as `attended_count` / `attendance_recorded_count`
     // of Me: participations in other people's sessions.
-    attendedCount('u.id').as('attended_count'),
-    recordedCount('u.id').as('recorded_count'),
-    mutualFriendsCount('u.id', viewerId).as('mutual_friends_count'),
+    attendedCount(userRef).as('attended_count'),
+    recordedCount(userRef).as('recorded_count'),
+    mutualFriendsCount(userRef, viewerId).as('mutual_friends_count'),
   ] as const;
 }
 
@@ -61,8 +42,8 @@ export class ParticipantQuery {
       .selectFrom('participations as p')
       .innerJoin('profiles as u', 'u.id', 'p.user_id')
       .innerJoin('sessions as s', 's.id', 'p.session_id')
-      .select((eb) => [
-        ...person(eb, viewerId),
+      .select([
+        ...person('p.user_id', viewerId),
         sql<ParticipationStatus>`p.status`.as('status'),
         'p.joined_at',
         'p.attended',
@@ -97,8 +78,8 @@ export class ParticipantQuery {
     return db
       .selectFrom('join_requests as jr')
       .innerJoin('profiles as u', 'u.id', 'jr.user_id')
-      .select((eb) => [
-        ...person(eb, viewerId),
+      .select([
+        ...person('jr.user_id', viewerId),
         sql<ParticipationStatus>`jr.status`.as('status'),
         sql<Date | null>`null::timestamptz`.as('joined_at'),
         sql<boolean | null>`null::boolean`.as('attended'),
@@ -111,18 +92,13 @@ export class ParticipantQuery {
   invited(db: Executor, sessionId: string, viewerId: string) {
     return db
       .selectFrom('invitations as i')
-      .innerJoin('profiles as u', 'u.id', 'i.user_id')
       .select([
         'i.id',
         'i.session_id',
         'i.source',
         'i.status',
         'i.sent_at',
-        'u.id as user_id',
-        'u.username',
-        'u.name',
-        'u.photo_path',
-        relationshipTo('u.id', viewerId).as('relationship'),
+        profileOf('i.user_id', viewerId).$notNull().as('user'),
       ])
       .where('i.session_id', '=', sessionId)
       .where('i.status', '=', 'pending')

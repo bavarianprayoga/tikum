@@ -87,16 +87,7 @@ export class ParticipantsController {
       requests: requests.map((p) => presentParticipant(p, this.uploads)),
       invited: invited.map((i) => ({
         invitation: presentInvitation(i, session.confirmation_deadline, host),
-        user: presentProfileSummary(
-          {
-            id: i.user_id,
-            username: i.username,
-            name: i.name,
-            photo_path: i.photo_path,
-            relationship: i.relationship,
-          },
-          this.uploads,
-        ),
+        user: presentProfileSummary(i.user, this.uploads),
       })),
       reserved_slots: session.reserved_slots,
       max_participants: session.max_participants,

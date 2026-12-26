@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { StorageApiError } from '@supabase/storage-js';
 import type { AppConfigService } from '../../config/env.js';
-import { StorageUnavailable } from '../domain/object-storage.js';
+import { UpstreamUnavailable } from '../../common/domain-error.js';
 import { SupabaseObjectStorage } from './supabase-object-storage.js';
 
 const config = {
@@ -24,28 +24,21 @@ describe('SupabaseObjectStorage', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([
-    ['a network error', new TypeError('fetch failed')],
-    [
-      'the timeout',
+  it('answers 502 UPSTREAM_UNAVAILABLE when the fetch times out', async () => {
+    fetchMock.mockRejectedValue(
       new DOMException(
         'The operation was aborted due to timeout',
         'TimeoutError',
       ),
-    ],
-  ])(
-    'answers 502 UPSTREAM_UNAVAILABLE when the fetch rejects with %s',
-    async (_, failure) => {
-      fetchMock.mockRejectedValue(failure);
-      await expect(
-        storage.createSignedUploadUrl('avatars', 'u/a.jpg'),
-      ).rejects.toBeInstanceOf(StorageUnavailable);
-      await expect(storage.exists('avatars', 'u/a.jpg')).rejects.toMatchObject({
-        status: 502,
-        code: 'UPSTREAM_UNAVAILABLE',
-      });
-    },
-  );
+    );
+    await expect(
+      storage.createSignedUploadUrl('avatars', 'u/a.jpg'),
+    ).rejects.toBeInstanceOf(UpstreamUnavailable);
+    await expect(storage.exists('avatars', 'u/a.jpg')).rejects.toMatchObject({
+      status: 502,
+      code: 'UPSTREAM_UNAVAILABLE',
+    });
+  });
 
   it('keeps an error answer as it is, and a missing object as false', async () => {
     fetchMock.mockImplementation(() =>

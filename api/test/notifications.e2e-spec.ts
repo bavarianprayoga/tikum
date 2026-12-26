@@ -1,13 +1,5 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { Kysely, sql, type Insertable, type Updateable } from 'kysely';
+import { sql, type Insertable } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
 import type { Database } from '../src/database/executor.js';
 import { JobScheduler } from '../src/jobs/job-scheduler.js';
 import {
@@ -16,16 +8,21 @@ import {
 } from '../src/notifications/domain/push.js';
 import { NotificationsService } from '../src/notifications/notifications.service.js';
 import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
-
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
-const HOUR = 60 * 60 * 1000;
-const PIN = { lat: -6.2722, lng: 106.7183 };
-
-interface TestUser {
-  id: string;
-  token: string;
-}
+import {
+  app,
+  as,
+  befriend,
+  code,
+  createSession,
+  db,
+  HOUR,
+  nearArea,
+  onboarded,
+  setSession,
+  startApp,
+  stopApp,
+  type TestUser,
+} from './harness.js';
 
 interface FeedItem {
   id: string;
@@ -35,12 +32,8 @@ interface FeedItem {
 }
 
 describe('Notifications (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
   let jobs: SessionJobsService;
   let notifications: NotificationsService;
-  let nearArea: number;
-  const users: TestUser[] = [];
   // No test calls Firebase. The app's own worker may deliver the same jobs,
   // so the fake answers by token, and tests read what was sent by id.
   const fcmAnswers = new Map<string, string>();
@@ -50,65 +43,13 @@ describe('Notifications (e2e)', () => {
       .flatMap(([messages]) => messages)
       .filter((m) => m.data.notification_id === notificationId);
 
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string) => agent.get(url).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-      patch: (url: string, body: object) =>
-        agent.patch(url).set(auth).send(body),
-      put: (url: string, body: object) => agent.put(url).set(auth).send(body),
-    };
-  }
-
-  async function onboarded(): Promise<TestUser> {
-    const caller = await signUp();
-    users.push(caller);
-    await as(caller)
-      .post('/v1/me', { username: `n${caller.id.slice(0, 8)}`, name: 'Test' })
-      .expect(201);
-    return caller;
-  }
-
   /** The contract's example body, a `request` session starting in 3 days. */
-  async function create(host: TestUser, overrides: object = {}) {
-    const start = new Date(Date.now() + 72 * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    const { body: session } = await as(host)
-      .post('/v1/sessions', {
-        status: 'open',
-        name: 'Badminton Doubles',
-        category_id: 1,
-        start_time: start.toISOString(),
-        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        place_name: 'GOR Bintaro',
-        address:
-          'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
-        location: PIN,
-        area_id: nearArea,
-        fee_type: 'free',
-        min_participants: 5,
-        max_participants: 10,
-        privacy: 'request',
-        auto_cancel: false,
-        ...overrides,
-      })
-      .expect(201);
-    return session as { id: string; [key: string]: unknown };
-  }
-
-  const befriend = (a: TestUser, b: TestUser, status = 'accepted') =>
-    db
-      .insertInto('friendships')
-      .values({ requester_id: a.id, addressee_id: b.id, status })
-      .returning('id')
-      .executeTakeFirstOrThrow()
-      .then((f) => f.id);
-
-  const setSession = (id: string, values: Updateable<Database['sessions']>) =>
-    db.updateTable('sessions').set(values).where('id', '=', id).execute();
+  const create = (host: TestUser, overrides: object = {}) =>
+    createSession(host, {
+      min_participants: 5,
+      privacy: 'request',
+      ...overrides,
+    });
 
   /** A row of a type no endpoint creates yet. */
   const insert = (
@@ -137,31 +78,10 @@ describe('Notifications (e2e)', () => {
   const itemOf = async (user: TestUser, type: string, query = '') =>
     (await feed(user, query)).items.find((n) => n.type === type);
 
-  const code =
-    (expected: string) =>
-    ({ body }: { body: { code: string } }) =>
-      expect(body.code).toBe(expected);
-
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(PushSender)
-      .useValue(push)
-      .compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
+    await startApp([PushSender, push]);
     jobs = app.get(SessionJobsService);
     notifications = app.get(NotificationsService);
-    nearArea = await db
-      .selectFrom('areas')
-      .select('id')
-      .where('code', '=', '36.74.03.1004')
-      .executeTakeFirstOrThrow()
-      .then((a) => a.id);
   });
 
   beforeEach(() => {
@@ -170,74 +90,7 @@ describe('Notifications (e2e)', () => {
     );
   });
 
-  afterAll(async () => {
-    const ids = users.map((u) => u.id);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', ids)
-        .execute()
-    ).map((s) => s.id);
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([
-          eb('user_id', 'in', ids),
-          eb('actor_id', 'in', ids),
-          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
-        ]),
-      )
-      .execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      const rooms = db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', 'in', sessions);
-      await db
-        .deleteFrom('messages')
-        .where('chat_room_id', 'in', rooms)
-        .execute();
-      await db
-        .deleteFrom('chat_rooms')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('participations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('join_requests')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('invitations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-    }
-    await db
-      .deleteFrom('friendships')
-      .where((eb) =>
-        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
-      )
-      .execute();
-    await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
-    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', ids)
-      .execute();
-    for (const id of ids)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
-    await app.close();
-  });
+  afterAll(stopApp);
 
   describe('GET /notifications', () => {
     it('embeds the session and the actor, and asks the host to act on a join request until it is approved', async () => {
@@ -276,7 +129,7 @@ describe('Notifications (e2e)', () => {
           },
           actor: {
             id: guest.id,
-            username: `n${guest.id.slice(0, 8)}`,
+            username: guest.username,
             name: 'Test',
             photo_path: null,
             photo_url: null,

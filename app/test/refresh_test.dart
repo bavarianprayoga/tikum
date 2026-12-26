@@ -14,6 +14,7 @@ import 'package:tikum/core/api/tikum_api.dart'
     show ApiTransport, TikumApiException;
 import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/local_store.dart';
+import 'package:tikum/core/clock.dart' show tikumNow;
 import 'package:tikum/core/models/models.dart' show Json, Me, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
@@ -771,6 +772,33 @@ void main() {
       },
     );
 
+    test("of a session takes the action's answer", () async {
+      final store = LocalStore(root, me['id'] as String);
+      final live = _RecordingTransport(backend);
+      final app = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          apiProvider.overrideWithValue(TikumApi(backend: backend, live: live)),
+          localStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(app.dispose);
+      final before = await app.read(sessionProvider('s2').future);
+      expect(before.isJoined, isFalse);
+
+      await app.read(sessionActionsProvider).join('s2');
+      final copy = asJson(await store.read('session/s2'));
+      expect(copy['my_participation_status'], 'joined');
+      expect(copy['distance_km'], before.distanceKm);
+      expect(app.read(sessionProvider('s2')).requireValue.isJoined, isTrue);
+      expect(live.paths.where((p) => p == '/sessions/s2'), hasLength(1));
+
+      // A session no page has loaded isn't loaded for the answer.
+      await app.read(sessionActionsProvider).join('s26');
+      expect(app.read(sessionProvider('s26').exists), isFalse);
+      expect(live.paths, isNot(contains('/sessions/s26')));
+    });
+
     test("is only the signed-in user's", () async {
       await LocalStore(root, 'u-before').write('me', me);
 
@@ -778,6 +806,87 @@ void main() {
       // (whose sign-out was cut short).
       expect(await LocalStore(root, 'u-next').read('me'), isNull);
       expect(await LocalStore(root, 'u-before').read('me'), isNull);
+    });
+
+    // The one copy that is the answer: the API isn't asked for a day.
+    group('of the districts', () {
+      late LocalStore store;
+      late _RecordingTransport live;
+      setUp(() {
+        store = LocalStore(root, me['id'] as String);
+        live = _RecordingTransport(backend);
+      });
+      tearDown(() => store.close());
+
+      Json copy({required Duration age}) => {
+        'kept_at': tikumNow().subtract(age).toIso8601String(),
+        'items': [
+          {'code': '31.74.01', 'name': 'Kept copy', 'city_label': 'Jakarta'},
+        ],
+      };
+
+      /// The first district of a new app run with [store].
+      Future<String> first(LocalStore? store) async {
+        final app = ProviderContainer(
+          retry: (_, _) => null,
+          overrides: [
+            apiProvider.overrideWithValue(
+              TikumApi(backend: backend, live: live),
+            ),
+            localStoreProvider.overrideWithValue(store),
+          ],
+        );
+        addTearDown(app.dispose);
+        return (await app.read(districtsProvider.future)).first.name;
+      }
+
+      test('answers without a request while younger than a day', () async {
+        await store.write(
+          'districts',
+          copy(age: const Duration(hours: 23, minutes: 59)),
+        );
+        expect(await first(store), 'Kept copy');
+        expect(live.paths, isEmpty);
+      });
+
+      test('is replaced once a day old', () async {
+        await store.write('districts', copy(age: const Duration(days: 1)));
+        expect(await first(store), isNot('Kept copy'));
+        expect(live.paths, ['/areas/districts']);
+
+        // The next app run opens on the new copy.
+        expect(await first(store), isNot('Kept copy'));
+        expect(live.paths, ['/areas/districts']);
+      });
+
+      test("counts as none when it can't be used", () async {
+        final young = copy(age: Duration.zero);
+        final unusable = <Object>[
+          copy(age: const Duration(minutes: -1)), // the clock was set back
+          {...young}..remove('kept_at'),
+          {...young, 'kept_at': 'yesterday'},
+          {...young}..remove('items'),
+          {
+            ...young,
+            'items': [
+              {'name': 'Kept copy'},
+            ],
+          },
+          young['items']!,
+        ];
+        for (final json in unusable) {
+          live.paths.clear();
+          await store.write('districts', json);
+          expect(await first(store), isNot('Kept copy'), reason: '$json');
+          expect(live.paths, ['/areas/districts'], reason: '$json');
+        }
+      });
+
+      test('is neither read nor kept without a store', () async {
+        await first(null);
+        await first(null);
+        expect(live.paths, ['/areas/districts', '/areas/districts']);
+      });
     });
   });
 }

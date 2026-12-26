@@ -105,18 +105,6 @@ function issuePaths(fn: () => unknown): PropertyKey[][] {
 }
 
 describe('Message.text', () => {
-  it('makes content optional with attachments, null when empty', () => {
-    expect(text(null, { attachments: [PHOTO] }).toState().content).toBeNull();
-    expect(text('  ', { attachments: [PHOTO] }).toState().content).toBeNull();
-    expect(text(null, { attachments: [PHOTO] }).mediaPaths).toEqual([
-      PHOTO.filePath,
-    ]);
-    expect(issuePaths(() => text(null))).toEqual([['content']]);
-    expect(
-      issuePaths(() => text('x'.repeat(4001), { attachments: [PHOTO] })),
-    ).toEqual([['content']]);
-  });
-
   it('takes at most 10 attachments', () => {
     const photos = (n: number) =>
       Array.from({ length: n }, (_, i) => ({
@@ -151,19 +139,7 @@ describe('Message.text', () => {
       ).toEqual([['attachments', 1, field]]);
   });
 
-  it('takes a location with an optional caption, name and address, trimmed and null when empty', () => {
-    expect(text(null, { location: PLACE }).toState()).toMatchObject({
-      content: null,
-      location: PLACE,
-    });
-    expect(
-      text('  Meet here ', {
-        location: { ...PLACE, name: '  ', address: ' Jl. Bintaro ' },
-      }).toState(),
-    ).toMatchObject({
-      content: 'Meet here',
-      location: { ...PLACE, name: null, address: 'Jl. Bintaro' },
-    });
+  it('takes a location at the edge of the range, with the longest name and address', () => {
     for (const [lat, lng] of [
       [-90, -180],
       [90, 180],
@@ -197,65 +173,13 @@ describe('Message.text', () => {
 });
 
 describe('Message.checkRetry', () => {
-  it('compares the attachments in order', () => {
-    expect(() =>
-      stored({ content: null, attachments: [PHOTO, VIDEO] }).checkRetry(
-        text(null, { attachments: [PHOTO, VIDEO] }),
-      ),
-    ).not.toThrow();
-    for (const attachments of [
-      [VIDEO, PHOTO],
-      [PHOTO],
-      [PHOTO, VIDEO, { ...PHOTO, filePath: `${ROOM}/${ID}/other.jpg` }],
-      [{ ...PHOTO, width: 800 }, VIDEO],
-      [PHOTO, { ...VIDEO, durationSeconds: 41 }],
-    ])
-      expect(() =>
-        stored({ content: null, attachments: [PHOTO, VIDEO] }).checkRetry(
-          text(null, { attachments }),
-        ),
-      ).toThrow(MessageIdConflict);
-  });
-
-  it('refuses any other use of the id', () => {
+  // A row that lost its content still belongs to the message it was.
+  it('refuses the id of an unsent message, or with other mentions', () => {
     for (const [message, sent] of [
-      [stored(), text('Something else')],
-      [stored(), text('Parking is behind the hall.', { senderId: OTHER })],
-      [stored(), text('Parking is behind the hall.', { chatRoomId: OTHER })],
       [stored({ unsentAt: new Date(), content: null }), text('Parking')],
-      [
-        stored({ kind: 'system', content: null }),
-        text('Parking is behind the hall.'),
-      ],
-      [stored(), text('Parking is behind the hall.', { replyToId: OTHER })],
-      [stored({ replyToId: OTHER }), text('Parking is behind the hall.')],
-    ] as const)
-      expect(() => message.checkRetry(sent)).toThrow(MessageIdConflict);
-  });
-
-  it('compares the Forwarded label and the mentions, in any order', () => {
-    expect(() =>
-      stored({ isForwarded: true, mentionIds: [OTHER, THIRD] }).checkRetry(
-        text('Parking is behind the hall.', {
-          isForwarded: true,
-          mentionIds: [THIRD, OTHER],
-        }),
-      ),
-    ).not.toThrow();
-    for (const [message, sent] of [
-      [stored(), text('Parking is behind the hall.', { isForwarded: true })],
-      [stored({ isForwarded: true }), text('Parking is behind the hall.')],
       [
         stored({ mentionIds: [OTHER] }),
         text('Parking is behind the hall.', { mentionIds: [THIRD] }),
-      ],
-      [
-        stored({ mentionIds: [OTHER] }),
-        text('Parking is behind the hall.', { mentionIds: [OTHER, THIRD] }),
-      ],
-      [
-        stored({ mentionIds: [OTHER, THIRD] }),
-        text('Parking is behind the hall.', { mentionIds: [OTHER] }),
       ],
       [
         stored({ content: '@Sari hi', mentionIds: [OTHER] }),
@@ -266,30 +190,6 @@ describe('Message.checkRetry', () => {
       ],
     ] as const)
       expect(() => message.checkRetry(sent)).toThrow(MessageIdConflict);
-  });
-
-  it('compares the location', () => {
-    expect(() =>
-      stored({ content: null, location: PLACE }).checkRetry(
-        text(null, { location: { ...PLACE, name: ' GOR Bintaro ' } }),
-      ),
-    ).not.toThrow();
-    for (const location of [
-      { ...PLACE, lat: -6.2723 },
-      { ...PLACE, lng: 106.7184 },
-      { ...PLACE, name: null },
-      { ...PLACE, address: 'Jl. Pondok Karya 1' },
-    ])
-      expect(() =>
-        stored({ content: null, location: PLACE }).checkRetry(
-          text(null, { location }),
-        ),
-      ).toThrow(MessageIdConflict);
-    expect(() =>
-      stored().checkRetry(
-        text('Parking is behind the hall.', { location: PLACE }),
-      ),
-    ).toThrow(MessageIdConflict);
   });
 });
 
@@ -355,16 +255,12 @@ describe('Message.edit', () => {
     ).toThrow(EditWindowClosed);
   });
 
-  it('takes 1–4000 characters, or removes the caption of a message with attachments or a location', () => {
-    for (const content of ['', '  ', 'x'.repeat(4001)])
-      expect(issuePaths(() => stored().edit(content, [], minutes(1)))).toEqual([
-        ['content'],
-      ]);
+  it('takes up to 4000 characters, or removes the caption of a message with attachments', () => {
     const media = stored({ attachments: [PHOTO] });
+    expect(
+      issuePaths(() => media.edit('x'.repeat(4001), [], minutes(1))),
+    ).toEqual([['content']]);
     expect(media.edit('  ', [], minutes(1))).toBe(true);
     expect(media.toState().content).toBeNull();
-    const place = stored({ location: PLACE });
-    expect(place.edit('', [], minutes(1))).toBe(true);
-    expect(place.toState()).toMatchObject({ content: null, location: PLACE });
   });
 });

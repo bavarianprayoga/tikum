@@ -14,14 +14,14 @@ import 'package:tikum/features/sessions/session_detail_screen.dart';
 
 import '../test_app.dart';
 
-/// Answers from the sample backend. [holdSessionGet] holds GET
-/// /sessions/s26 until it completes; [refuseJoin] refuses every join with
-/// 409, as the API does when the session filled up meanwhile.
+/// Answers from the sample backend. [holdJoin] holds the answer to a join
+/// until it completes; [refuseJoin] refuses every join with 409, as the API
+/// does when the session filled up meanwhile.
 class _Transport implements ApiTransport {
   _Transport(this._backend);
 
   final SampleBackend _backend;
-  Completer<void>? holdSessionGet;
+  Completer<void>? holdJoin;
   bool refuseJoin = false;
 
   @override
@@ -38,10 +38,7 @@ class _Transport implements ApiTransport {
         code: 'SESSION_FULL',
       );
     }
-    final hold = holdSessionGet;
-    if (hold != null && method == 'GET' && path == '/sessions/s26') {
-      await hold.future;
-    }
+    if (method == 'POST' && path.endsWith('/join')) await holdJoin?.future;
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -106,23 +103,22 @@ Future<void> _pumpFrames(WidgetTester tester, int frames) async {
 
 void main() {
   group('join', () {
-    testWidgets('join keeps the button busy until the refreshed session '
-        'arrives', (tester) async {
+    testWidgets('join keeps the button busy until its answer arrives', (
+      tester,
+    ) async {
       final transport = await _pumpDetail(tester, 's26');
       await _openJoinDialog(tester);
 
-      final refetch = Completer<void>();
-      transport.holdSessionGet = refetch;
+      final answer = transport.holdJoin = Completer<void>();
       await tester.tap(find.text('Join session'));
-      // The popup closes and the join returns; the refetch is held.
+      // The popup closes; the join's answer is held.
       await _pumpFrames(tester, 30);
 
       expect(_joinButton(tester).busy, isTrue);
       expect(find.text('Leave'), findsNothing);
       expect(find.textContaining('You joined'), findsNothing);
 
-      transport.holdSessionGet = null;
-      refetch.complete();
+      answer.complete();
       await tester.pumpAndSettle();
 
       expect(find.text('Leave'), findsOneWidget);

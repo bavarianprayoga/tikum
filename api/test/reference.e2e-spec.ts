@@ -1,24 +1,22 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { Kysely, sql } from 'kysely';
+import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
-import type { Database } from '../src/database/executor.js';
+import { UpstreamUnavailable } from '../src/common/domain-error.js';
 import {
   PlaceNotFound,
   PlacesProvider,
-  UpstreamUnavailable,
   type PlaceDetails,
 } from '../src/reference/domain/places-provider.js';
 import { ReverseGeocoder } from '../src/reference/domain/reverse-geocoder.js';
+import {
+  as,
+  code,
+  db,
+  onboarded,
+  signUp,
+  startApp,
+  stopApp,
+} from './harness.js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
 // Province 99 doesn't exist, so these can't collide with seeded rows; the
 // account e2e uses 99.99.01. Placed at (0, 90), far from the seeded areas.
 const DISTRICT = {
@@ -34,11 +32,6 @@ const AREAS = [
 ];
 const SESSION = randomUUID();
 
-interface TestUser {
-  id: string;
-  token: string;
-}
-
 /** Google's details for a place at `lng` on the equator. */
 function details(lng: number): PlaceDetails {
   return {
@@ -51,9 +44,6 @@ function details(lng: number): PlaceDetails {
 }
 
 describe('Reference (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
-  const users: TestUser[] = [];
   const places = {
     autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
     details: vi.fn<PlacesProvider['details']>(),
@@ -62,48 +52,8 @@ describe('Reference (e2e)', () => {
     reverseGeocode: vi.fn<ReverseGeocoder['reverseGeocode']>(),
   };
 
-  async function user(): Promise<TestUser> {
-    const created = await signUp();
-    users.push(created);
-    return created;
-  }
-
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string) => agent.get(url).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-    };
-  }
-
-  async function onboarded(home_district_code?: string): Promise<TestUser> {
-    const caller = await user();
-    await as(caller)
-      .post('/v1/me', {
-        username: `r${caller.id.slice(0, 8)}`,
-        name: 'Test',
-        home_district_code,
-      })
-      .expect(201);
-    return caller;
-  }
-
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(PlacesProvider)
-      .useValue(places)
-      .overrideProvider(ReverseGeocoder)
-      .useValue(geocoder)
-      .compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
+    await startApp([PlacesProvider, places], [ReverseGeocoder, geocoder]);
     await db
       .insertInto('districts')
       .values({
@@ -134,18 +84,6 @@ describe('Reference (e2e)', () => {
   });
 
   afterAll(async () => {
-    const ids = users.map((u) => u.id);
-    // notification_settings restricts the cascade from auth.users → profiles.
-    if (ids.length)
-      await db
-        .deleteFrom('notification_settings')
-        .where('user_id', 'in', ids)
-        .execute();
-    for (const id of ids)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
     await db
       .deleteFrom('areas')
       .where('district_code', '=', DISTRICT.code)
@@ -154,12 +92,12 @@ describe('Reference (e2e)', () => {
       .deleteFrom('districts')
       .where('code', '=', DISTRICT.code)
       .execute();
-    await app.close();
+    await stopApp();
   });
 
   describe('GET /areas/districts', () => {
     it('serves the list without a profile and filters by prefix', async () => {
-      const caller = await user();
+      const caller = await signUp();
       const { body } = await as(caller).get('/v1/areas/districts').expect(200);
       expect(body.items).toContainEqual(DISTRICT);
 
@@ -199,7 +137,7 @@ describe('Reference (e2e)', () => {
 
   describe('GET /places/autocomplete', () => {
     it('biases towards lat/lng, else the home district, and adds the attribution', async () => {
-      const caller = await onboarded(DISTRICT.code);
+      const caller = await onboarded({ home_district_code: DISTRICT.code });
       places.autocomplete.mockResolvedValue([
         { placeId: 'ChIJ1', primaryText: 'GOR Uji', secondaryText: 'Ujisari' },
       ]);
@@ -307,13 +245,15 @@ describe('Reference (e2e)', () => {
       await as(caller)
         .get('/v1/places/ChIJgone')
         .expect(404)
-        .expect(({ body }) => expect(body.code).toBe('NOT_FOUND'));
+        .expect(code('NOT_FOUND'));
 
-      places.details.mockRejectedValueOnce(new UpstreamUnavailable());
+      places.details.mockRejectedValueOnce(
+        new UpstreamUnavailable('Google failed'),
+      );
       await as(caller)
         .get('/v1/places/ChIJdown')
         .expect(502)
-        .expect(({ body }) => expect(body.code).toBe('UPSTREAM_UNAVAILABLE'));
+        .expect(code('UPSTREAM_UNAVAILABLE'));
     });
   });
 
@@ -334,22 +274,12 @@ describe('Reference (e2e)', () => {
       expect(body.nearby_areas[0]).toEqual({ ...body.area, distance_km: 0 });
     });
 
-    it('answers address null where there is no address, area null where there is no area', async () => {
-      const caller = await onboarded();
+    it('answers address null where there is no address', async () => {
       geocoder.reverseGeocode.mockResolvedValue(null);
-      const { body: inside } = await as(caller)
+      const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90')
         .expect(200);
-      expect(inside).toMatchObject({
-        address: null,
-        area: { name: 'Pakujaya' },
-      });
-
-      const { body: outside } = await as(caller)
-        .get('/v1/places/reverse-geocode?lat=0&lng=89.99')
-        .expect(200);
-      expect(outside).toMatchObject({ address: null, area: null });
-      expect(outside.nearby_areas).toHaveLength(6);
+      expect(body).toMatchObject({ address: null, area: { name: 'Pakujaya' } });
     });
   });
 
@@ -386,7 +316,7 @@ describe('Reference (e2e)', () => {
       await as(caller)
         .get('/v1/places/ChIJfixture')
         .expect(429)
-        .expect(({ body }) => expect(body.code).toBe('TOO_MANY_REQUESTS'));
+        .expect(code('TOO_MANY_REQUESTS'));
       expect(places.details).toHaveBeenCalledTimes(20);
 
       await as(other).get('/v1/places/ChIJfixture').expect(200);

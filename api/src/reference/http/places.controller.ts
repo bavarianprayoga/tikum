@@ -8,6 +8,7 @@ import { presentArea, presentNearbyArea } from './area.presenter.js';
 import {
   autocompleteQuerySchema,
   autocompleteResponseSchema,
+  originOf,
   placeIdParamSchema,
   placeQuerySchema,
   placeResponseSchema,
@@ -41,9 +42,7 @@ export class PlacesController {
       user.id,
       query.q,
       query.session_token,
-      query.lat !== undefined && query.lng !== undefined
-        ? { lat: query.lat, lng: query.lng }
-        : null,
+      originOf(query),
     );
     return {
       items: suggestions.map((s) => ({

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
-import { ValidationFailed } from '../common/domain-error.js';
+import { invalid } from '../common/domain-error.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
@@ -69,13 +69,7 @@ export class FriendsService {
     userId: string,
   ): Promise<{ friendship: FriendshipView; created: boolean }> {
     if (userId === callerId)
-      throw new ValidationFailed([
-        {
-          path: ['user_id'],
-          code: 'custom',
-          message: "You can't send yourself a friend request",
-        },
-      ]);
+      throw invalid('user_id', "You can't send yourself a friend request");
     return this.db.transaction().execute(async (trx) => {
       await lockPair(trx, callerId, userId);
       if (!(await this.friendships.isRequestable(trx, callerId, userId)))

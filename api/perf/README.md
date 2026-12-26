@@ -76,9 +76,9 @@ Toxiproxy v2.13.0 sits between the API and the project:
 
 Each proxy adds 2 ms upstream and 2 ms downstream (jitter 0), so every query and HTTP call pays about 4 ms of round trip. This stands in for the network between the production API and its hosted database, which a same-host stack would otherwise hide. The admin API is on `127.0.0.1:55325`. `run.sh` saves the live proxy and toxic config into each run directory, so a run without the latency is visible.
 
-`api.sh up <ref>` builds `tikum-api:perf-<sha12>` with `docker build -f api/Dockerfile` from `git archive <ref>`, so the image is that commit whatever the worktree holds. It runs the container on `127.0.0.1:18080` with `~/.cache/tikum-perf/api.env`, which sets DATABASE_URL and SUPABASE_URL through the proxy and placeholder Google Maps and Firebase values. It then waits for the image's own health check.
+`api.sh up <ref>` (or `api.sh build <ref>`, which needs no stack) builds `tikum-api:perf-<sha12>` with `docker build -f api/Dockerfile` from `git archive <ref>`, so the image is that commit whatever the worktree holds. It runs the container on `127.0.0.1:18080` with `~/.cache/tikum-perf/api.env`, which sets DATABASE_URL and SUPABASE_URL through the proxy and placeholder Google Maps and Firebase values. It then waits for the image's own health check.
 
-k6 v2.4.0 and toxiproxy v2.13.0 are pinned in `lib.sh` with their SHA-256 values, taken from each release's checksums file. `tools.sh` refuses a download that doesn't match.
+k6 v2.4.0 and toxiproxy v2.13.0 are pinned in `lib.sh` with their SHA-256 values for arm64 and amd64, taken from each release's checksums file. `tools.sh` refuses a download that doesn't match.
 
 ## Seed
 
@@ -191,7 +191,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2 min), unless the pull request carries the label `perf`: then two more jobs, `perf-load`, compare base and head under load beside it, and `perf-gate` gives the verdict (about 16 min in all), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. The load comparison runs on two GitHub-hosted `ubuntu-24.04-arm` runners (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster.
 
 ### CI mode
 
@@ -202,13 +202,12 @@ Repeat the baseline after anything that changes the host or the caps.
 | Step | Time |
 | --- | ---: |
 | Checkout, `pnpm install`, user manager, `tools.sh` | 15 s |
-| `stack.sh up` | 50–75 s |
-| `api.sh up` the base (load comparison only), then the head (build and start) | 26 s, 45 s with the base |
-| `contract.sh check` on the head: it must pass | 40 s |
-| **Without the `perf` label** | **about 2.5 min** |
-| Four passes, base and head as A B B A | 26–27.5 min |
-| Gate, summary, artifact | 5 s |
-| **With the `perf` label, or dispatched** | **28–30 min** |
+| `stack.sh up` and, beside it, `api.sh build` for the head (and the base, for the load comparison) | 50–80 s |
+| `api.sh up` and `contract.sh check` on the head: it must pass | 20–30 s |
+| **`perf`: the contract lock** | **about 2 min** |
+| Two passes on each load runner: base then head on one, head then base on the other | 13–14 min |
+| `perf-gate` | 10 s |
+| **With the `perf` label, or dispatched** | **15.5–16.5 min** |
 
 On a pull request the head is the merge commit and the base is its first parent, so the two sides differ by exactly the pull request's change. A dispatched run takes `base` (default `origin/main`) and `head` (default the ref it runs on).
 
@@ -217,7 +216,7 @@ One pass is two runs against one side's image:
 1. `run.sh mixed --rate 12 --warmup 30 --duration 90`: every endpoint at production weights, 1,080 requests measured, from a fresh seed and a fresh API.
 2. `run.sh isolated --no-seed --keep-api --requests 150 --warmup 5` over `home`, `sessions_search`, `users_search`, `user_friends`, `friends_list`, `chat_messages` and `participants`, at `home:4,sessions_search:5,users_search:10,user_friends:15,chat_messages:15,friends_list:20` and 25 req/s for `participants`.
 
-The mixed run covers every endpoint at once, the high-volume ones (`chats_list`, `me`, `chat_get`) included, and is judged on its `(all)` row. The isolated run gives a per-endpoint p99 to the endpoints with the most DB time per request, where a regression in a query shows first. `chat_messages` and `participants` are cheap but sit on the most-used screens. Its rates keep each endpoint well under Postgres's 0.7-CPU cap at the runner's speed (`home` 0.30 s and `sessions_search` 0.14 s of DB time a second), and 150 requests bound the pass. At 10 req/s, `sessions_search` queued: its p99 rose from about 130 to 200 ms and its spread doubled. The isolated run reuses the mixed run's seed and warm API, so its warm-up is short. The four passes run A B B A: a drift of the runner over the job, linear in time, then weighs on base and head alike.
+The mixed run covers every endpoint at once, the high-volume ones (`chats_list`, `me`, `chat_get`) included, and is judged on its `(all)` row. The isolated run gives a per-endpoint p99 to the endpoints with the most DB time per request, where a regression in a query shows first. `chat_messages` and `participants` are cheap but sit on the most-used screens. Its rates keep each endpoint well under Postgres's 0.7-CPU cap at the runner's speed (`home` 0.30 s and `sessions_search` 0.14 s of DB time a second), and 150 requests bound the pass. At 10 req/s, `sessions_search` queued: its p99 rose from about 130 to 200 ms and its spread doubled. The isolated run reuses the mixed run's seed and warm API, so its warm-up is short. Each load runner measures both sides once, so a slow runner weighs on base and head alike, and the opposite orders cancel what a runner's first or second pass adds.
 
 Both sides send the same requests in the same order ([Load test](#load-test)). The fixtures are built per API revision, because their deep pages are harvested through the API. For an A/A run, or a change that doesn't touch pagination, they are the same.
 
@@ -225,12 +224,12 @@ Both sides send the same requests in the same order ([Load test](#load-test)). T
 
 `node report.mjs gate api/perf/ci-noise.json --base <run-dir>… --head <run-dir>…` takes each side's best (lowest) p99 of its two runs per row. A row is an endpoint of the isolated run, or `mixed (all)`. Runner noise only ever adds latency, and mostly to one run's tail: a pause pushes one of a run's two or three slowest requests up, and with 150 requests that is the p99. A real regression slows both runs. Over the A/A jobs the best-of-two difference was 2 ms at most for `participants`, where the mean of two reached 31 ms. The job fails when:
 
-- the contract check fails, before any load;
+- the contract check fails (the check `perf`; the load comparison still finishes);
 - head's best p99 exceeds base's by more than the row's floor in `ci-noise.json` and by more than 5% of base's;
 - any run ended other than `ok` (`saturated`, `invalid`, `error`): it measured nothing comparable;
 - a row has no floor, or the two sides have different numbers of runs.
 
-p95 is shown, not judged. The table goes to the job's summary, and every run directory, the contract output and `gate.md` to the artifact `perf-runs` (30 days).
+p95 is shown, not judged. The table goes to the job's summary, and the run directories and the contract output to one artifact per job, `perf-runs <part>` (30 days).
 
 ### CI noise floor
 
@@ -253,11 +252,13 @@ What went in, and what was left out:
 - `sessions_search` comes only from jobs 7–15, at 5 req/s. Jobs 1–5 ran it at 10.
 - Jobs 1–5 ran before the checkpoint. They are kept: noisier data only raises a floor.
 
-Runners differ. Job 13 was about 25% faster across the board (`mixed (all)` at 70 ms against 130). Base and head always share a runner, so this cancels out, but the percentage column is against the fastest runner seen. `sessions_search`, `chat_messages` and `home` stay the weakest rows: a p99 rests on the two slowest of 150 requests, and on these endpoints the slowest requests vary by tens of ms between runs of the same commit. The gate catches a regression of 55–90% of p99 there, and of 10–35% on the other rows. A smaller regression shows in `report.mjs compare` on the VM, with 2,000 requests per endpoint.
+Those jobs ran all four passes on one runner. The floors were checked for two runners on 26 Dec 2026: pairing the passes of 14 of the jobs as if from two runners gave 1,346 null comparisons, none over its floor (the closest: `sessions_search`, 54.0 ms against 56), and three A/A runs of pull request #262 passed.
+
+Runners differ. Job 13 was about 25% faster across the board (`mixed (all)` at 70 ms against 130). Each runner measures both base and head, so this cancels out, but the percentage column is against the fastest runner seen. `sessions_search`, `chat_messages` and `home` stay the weakest rows: a p99 rests on the two slowest of 150 requests, and on these endpoints the slowest requests vary by tens of ms between runs of the same commit. The gate catches a regression of 55–90% of p99 there, and of 10–35% on the other rows. A smaller regression shows in `report.mjs compare` on the VM, with 2,000 requests per endpoint.
 
 ### Rerunning
 
-- Re-run the `perf` job from the pull request's checks: a new runner, a new A B B A. A re-run keeps the labels its run started with, so after adding `perf` to a pull request use the run the label started, not a re-run of an older one.
+- Re-run the workflow from the pull request's checks: new runners, new passes. A re-run keeps the labels its run started with, so after adding `perf` to a pull request use the run the label started, not a re-run of an older one.
 - Any two commits: `gh workflow run perf.yml -f base=<ref> -f head=<ref>`. The workflow must be on `main` for `workflow_dispatch`.
 - Measure the floors again after a change to the suite, the caps or the runner type: dispatch five A/A runs at once (`for i in 1 2 3 4 5; do gh workflow run perf.yml -f aa=true; done`), download their artifacts, and compute the null differences and floors as above.
 

@@ -1,5 +1,6 @@
 import {
   DomainError,
+  invalid,
   ValidationFailed,
   type ValidationIssue,
 } from '../../common/domain-error.js';
@@ -66,7 +67,7 @@ export interface SessionRules {
  * Request field names, in the order of the `POST /sessions` body. Issue paths
  * and `important_fields` use them.
  */
-const FIELD_NAMES = {
+export const FIELD_NAMES = {
   name: 'name',
   description: 'description',
   categoryId: 'category_id',
@@ -580,8 +581,7 @@ export class Session {
   /** `POST /sessions/{id}/invitations`: joinable, before the deadline, a free spot, in that order. */
   checkInvite(now: Date): void {
     if (!this.isBeforeStart(now)) throw new SessionNotJoinable();
-    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
-    if (availableSlots(this.state) === 0) throw new SessionFull();
+    this.checkApprove(now);
   }
 
   /**
@@ -590,7 +590,7 @@ export class Session {
    * a free spot.
    */
   checkApprove(now: Date): void {
-    if (now >= this.state.confirmationDeadline!) throw new DeadlinePassed();
+    if (this.isPastDeadline(now)) throw new DeadlinePassed();
     if (availableSlots(this.state) === 0) throw new SessionFull();
   }
 
@@ -602,7 +602,7 @@ export class Session {
   acceptsParticipants(now: Date): boolean {
     return (
       this.isBeforeStart(now) &&
-      now < this.state.confirmationDeadline! &&
+      !this.isPastDeadline(now) &&
       availableSlots(this.state)! > 0
     );
   }
@@ -683,7 +683,7 @@ export class Session {
       confirmationDeadline: s.confirmationDeadline!,
       placeName: s.placeName!,
       minParticipants: s.minParticipants!,
-      filled: s.joinedCount + s.reservedSlots,
+      filled: this.filled,
     };
   }
 
@@ -945,13 +945,7 @@ export class Session {
   ): { changed: Field[]; confirmed: boolean } {
     this.checkEditable(rules.now);
     if (status !== undefined && status !== this.state.status)
-      throw new ValidationFailed([
-        {
-          path: ['status'],
-          code: 'custom',
-          message: 'status can only be set on a draft',
-        },
-      ]);
+      throw invalid('status', 'status can only be set on a draft');
 
     // `null` asks for the default, like on creation.
     if (fields.confirmationDeadline === null)
@@ -1000,7 +994,7 @@ export class Session {
       throw new ImportantChange(important.map((f) => FIELD_NAMES[f]));
 
     const deadlineChanged = changed.includes('confirmationDeadline');
-    if (deadlineChanged && rules.now >= this.state.confirmationDeadline!)
+    if (deadlineChanged && this.isPastDeadline(rules.now))
       throw new DeadlinePassed();
 
     const next = merge({ ...this.state }, fields);
@@ -1008,12 +1002,12 @@ export class Session {
 
     // After the deadline only regular edits can change the count against the
     // minimum (jobs.md § session-confirmation-deadline).
+    this.state = next;
     const confirmed =
       next.status === 'open' &&
-      rules.now >= next.confirmationDeadline! &&
-      next.joinedCount + next.reservedSlots >= next.minParticipants!;
+      this.isPastDeadline(rules.now) &&
+      this.hasMinimum;
     if (confirmed) next.status = 'confirmed';
-    this.state = next;
     return { changed, confirmed };
   }
 }

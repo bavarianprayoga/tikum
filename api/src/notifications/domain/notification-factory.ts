@@ -1,3 +1,5 @@
+import { JAKARTA_DATE, JAKARTA_TIME } from '../../common/time.js';
+
 /** A published session's details, as the session templates render them. */
 export interface NoticeSession {
   id: string;
@@ -74,32 +76,13 @@ export type Notice =
     })
   | (SystemEvent & { actorId: null });
 
-export interface Recipient {
-  id: string;
-}
-
-/** A `notifications` row to insert. */
+/** The columns of a notice's `notifications` rows, the same for every recipient. */
 export interface NewNotification {
-  user_id: string;
   session_id: string | null;
   actor_id: string | null;
   type: NoticeEvent['type'];
   content: string;
 }
-
-const TIME_ZONE = 'Asia/Jakarta';
-const DATE = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-const TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
 
 const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 
@@ -132,7 +115,7 @@ export const AFTER_ACTOR = {
 
 /** "Sun 15 Nov at 19:00", in Asia/Jakarta (conventions.md § Time). */
 function at(instant: Date): string {
-  return `${DATE.format(instant)} at ${TIME.format(instant)}`;
+  return `${JAKARTA_DATE.format(instant)} at ${JAKARTA_TIME.format(instant)}`;
 }
 
 /**
@@ -178,7 +161,7 @@ function render(notice: Notice, actorName: string | null): string {
         case 'start_24h':
           return `${s.name} starts ${at(s.startTime)}.`;
         case 'start_1h': {
-          const time = TIME.format(s.startTime);
+          const time = JAKARTA_TIME.format(s.startTime);
           return `${s.name} starts at ${time} at ${s.placeName}.`;
         }
         case 'attendance':
@@ -219,17 +202,12 @@ function render(notice: Notice, actorName: string | null): string {
  * participation templates name; `null` without an actor.
  */
 export class NotificationFactory {
-  build(
-    notice: Notice,
-    recipients: readonly Recipient[],
-    actorName: string | null,
-  ): NewNotification[] {
-    return recipients.map((recipient) => ({
-      user_id: recipient.id,
+  build(notice: Notice, actorName: string | null): NewNotification {
+    return {
       session_id: 'session' in notice ? notice.session.id : null,
       actor_id: notice.actorId,
       type: notice.type,
       content: render(notice, actorName),
-    }));
+    };
   }
 }

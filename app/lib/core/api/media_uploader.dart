@@ -30,8 +30,8 @@ final videoUploadOptions = BaseOptions(
 
 /// How long a photo may take through the Storage client, which has no limit
 /// of its own. Two minutes sends 10 MB, the most a cover may be (storage.md
-/// § Buckets), at about 0.7 Mbit/s; a picked photo is scaled to 2048 px and
-/// far smaller.
+/// § Buckets), at about 0.7 Mbit/s; a picked photo is at most 2048 px wide
+/// and far smaller.
 const Duration photoUploadTimeout = Duration(minutes: 2);
 
 /// What an upload of [media] that failed with [error] throws, so the screens
@@ -95,6 +95,16 @@ class PickedVideo extends PickedMedia {
   int get durationSeconds => math.max(1, (durationMs / 1000).round());
 }
 
+/// How wide a picked photo may be, in stored pixels: a cover or a chat photo
+/// fills the screen.
+const double photoMaxWidth = 2048;
+
+/// The same for a profile photo, which is never shown larger than 88 logical
+/// px (308 px on a 3.5x screen) and is downloaded in every list of people.
+/// The width counts before the photo is rotated, so it leaves room for the
+/// short side: 360 px at 16:9.
+const double profilePhotoMaxWidth = 640;
+
 /// Where chat media comes from: the camera takes a photo or records a
 /// video, the system photo picker offers both.
 enum MediaSource { photoCamera, videoCamera, library }
@@ -104,8 +114,12 @@ enum MediaSource { photoCamera, videoCamera, library }
 /// picks, the app uploads the file, then records the returned path
 /// (photo_path, cover_photo_path, attachments).
 abstract interface class MediaUploader {
-  /// The system photo picker; null when cancelled.
-  Future<PickedImage?> pickImage();
+  /// One photo from the system photo picker, or from the [camera], scaled
+  /// down to [maxWidth]; null when cancelled.
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
+  });
 
   /// Chat media: one photo or video from the camera, or up to [limit]
   /// photos and videos from the system photo picker; empty when cancelled.
@@ -189,12 +203,15 @@ class LiveMediaUploader implements ProgressMediaUploader {
   final _compressed = <String>{};
 
   @override
-  Future<PickedImage?> pickImage() async {
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
+  }) async {
     // Downscaled and re-encoded on the device (architecture.md § Uploads:
     // compress photos).
     final file = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 2048,
+      source: camera ? ImageSource.camera : ImageSource.gallery,
+      maxWidth: maxWidth,
       imageQuality: 85,
     );
     return file == null ? null : _picked(file);
@@ -210,7 +227,7 @@ class LiveMediaUploader implements ProgressMediaUploader {
       MediaSource.photoCamera => [
         ?await picker.pickImage(
           source: ImageSource.camera,
-          maxWidth: 2048,
+          maxWidth: photoMaxWidth,
           imageQuality: 85,
         ),
       ],
@@ -221,7 +238,7 @@ class LiveMediaUploader implements ProgressMediaUploader {
         ),
       ],
       MediaSource.library => await picker.pickMultipleMedia(
-        maxWidth: 2048,
+        maxWidth: photoMaxWidth,
         imageQuality: 85,
         limit: limit,
       ),

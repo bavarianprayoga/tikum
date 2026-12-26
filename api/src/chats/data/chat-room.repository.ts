@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
+import { insertSystemMessage } from '../../database/system-message.js';
 import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
 import type { MessagePermission } from '../../users/domain/profile.js';
 import { ChatMember, type OrganizationContext } from '../domain/chat-member.js';
@@ -10,6 +11,7 @@ import {
   type RequestStatus,
 } from '../domain/chat-room.js';
 import {
+  hasUnread,
   inMessages,
   isArchived,
   isDirectRoomOf,
@@ -193,15 +195,7 @@ export class ChatRoomRepository {
       )
       .returning('user_id')
       .execute();
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: id,
-        sender_id: createdBy,
-        kind: 'system',
-        event: 'group_created',
-      })
-      .execute();
+    await insertSystemMessage(db, id, createdBy, 'group_created');
     return { id, members: rows.map((r) => r.user_id) };
   }
 
@@ -271,15 +265,7 @@ export class ChatRoomRepository {
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
       .execute();
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: roomId,
-        sender_id: userId,
-        kind: 'system',
-        event: 'left_group',
-      })
-      .execute();
+    await insertSystemMessage(db, roomId, userId, 'left_group');
   }
 
   async update(db: Executor, room: ChatRoom): Promise<void> {
@@ -305,23 +291,6 @@ export class ChatRoomRepository {
       .set({ pinned_message_id: null })
       .where('id', '=', roomId)
       .where('pinned_message_id', '=', messageId)
-      .execute();
-  }
-
-  /** The `message_pinned` line of a group or session chat, from the member who pinned. Callers hold the room lock. */
-  async insertPinnedLine(
-    db: Executor,
-    roomId: string,
-    pinnedBy: string,
-  ): Promise<void> {
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: roomId,
-        sender_id: pinnedBy,
-        kind: 'system',
-        event: 'message_pinned',
-      })
       .execute();
   }
 
@@ -411,32 +380,20 @@ export class ChatRoomRepository {
       .innerJoin('chat_members as m', (join) =>
         join.onRef('m.chat_room_id', '=', 'r.id').on('m.user_id', '=', userId),
       )
-      .select(['m.last_read_at', 'r.request_status', 'r.created_by'])
+      .select(['r.request_status', 'r.created_by'])
       .where('r.id', '=', roomId)
       .forKeyShare('r')
       .executeTakeFirst();
     if (!member) return null;
-    const since = member.last_read_at;
-    const unread = await db
-      .selectFrom('messages')
-      .select('id')
-      .where('chat_room_id', '=', roomId)
-      .where('kind', '=', 'text')
-      .where('sender_id', '<>', userId)
-      .$if(since !== null, (q) => q.where('sent_at', '>', since!))
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom('message_hides as h')
-              .select('h.message_id')
-              .whereRef('h.message_id', '=', 'messages.id')
-              .where('h.user_id', '=', userId),
-          ),
-        ),
-      )
-      .limit(1)
-      .executeTakeFirst();
+    // A statement of its own after the lock: its snapshot has what a send
+    // that held the lock committed.
+    const { read_new } = await db
+      .selectFrom('chat_members as m')
+      .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+      .select(hasUnread(userId).as('read_new'))
+      .where('m.chat_room_id', '=', roomId)
+      .where('m.user_id', '=', userId)
+      .executeTakeFirstOrThrow();
     await db
       .updateTable('chat_members')
       .set({ last_read_at: sql`now()` })
@@ -444,7 +401,7 @@ export class ChatRoomRepository {
       .where('user_id', '=', userId)
       .execute();
     return {
-      readNew: unread !== undefined,
+      readNew: read_new,
       requestStatus: member.request_status as RequestStatus | null,
       createdBy: member.created_by,
     };

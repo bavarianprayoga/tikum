@@ -25,12 +25,6 @@ import {
 } from './domain/push.js';
 
 /**
- * The recipients per `recipients` query and multi-row insert in `notify`,
- * well under Postgres's 65,535 bind parameters per statement.
- */
-const NOTIFY_CHUNK = 500;
-
-/**
  * Creates notifications in the caller's transaction
  * (docs/backend/notifications.md § How a notification is created), delivers
  * them by push (`notification-delivery`, docs/backend/jobs.md), sends the
@@ -57,29 +51,23 @@ export class NotificationsService implements OnApplicationBootstrap {
 
   /**
    * One row per recipient. The actor is never notified; their name is read
-   * with the recipients, for the templates that name them. The recipients
-   * are read and inserted in chunks of `NOTIFY_CHUNK`, so a fan-out of any
-   * size stays within the statement limits.
+   * for the templates that name them.
    */
   async notify(
     db: Executor,
     notice: Notice,
     userIds: readonly string[],
   ): Promise<void> {
-    const ids = userIds.filter((id) => id !== notice.actorId);
-    for (let i = 0; i < ids.length; i += NOTIFY_CHUNK) {
-      const chunk = ids.slice(i, i + NOTIFY_CHUNK);
-      const profiles = await this.notifications.recipients(
-        db,
-        notice.actorId === null ? chunk : [...chunk, notice.actorId],
-      );
-      const actor = profiles.find((p) => p.id === notice.actorId);
-      const recipients = profiles.filter((p) => p !== actor);
-      await this.notifications.insert(
-        db,
-        this.factory.build(notice, recipients, actor ? actor.name : null),
-      );
-    }
+    const { actorId } = notice;
+    const recipients = userIds.filter((id) => id !== actorId);
+    if (recipients.length === 0) return;
+    const actorName =
+      actorId === null ? null : await this.notifications.nameOf(db, actorId);
+    await this.notifications.insert(
+      db,
+      this.factory.build(notice, actorName),
+      recipients,
+    );
   }
 
   /** A deleted account's new `name` in the notifications it caused (me.md § DELETE /me). */

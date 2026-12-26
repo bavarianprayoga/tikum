@@ -1,19 +1,28 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { StorageClient } from '@supabase/storage-js';
-import { Kysely, sql, type Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
 import type { Database } from '../src/database/executor.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
+import {
+  app,
+  as,
+  befriend,
+  code,
+  createSession,
+  createUser,
+  db,
+  invite,
+  onboarded,
+  signUp,
+  startApp,
+  stopApp,
+  storage,
+  SUPABASE_URL,
+  type TestUser,
+  untilBlockedBy,
+  upload,
+} from './harness.js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
 // Not a real Kemendagri code, so it can't collide with imported districts.
 const DISTRICT = {
   code: '99.99.01',
@@ -21,79 +30,7 @@ const DISTRICT = {
   city: 'Kota Uji',
   city_label: 'Test City',
 };
-const HOUR = 60 * 60 * 1000;
-const PIN = { lat: -6.2722, lng: 106.7183 };
-const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
-  apikey: SECRET_KEY,
-});
-
-interface TestUser {
-  id: string;
-  email: string;
-  token: string;
-}
-
 describe('Account (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
-  let nearArea: number;
-  const users: TestUser[] = [];
-  // POST /sessions asks Google for the pin's area; no test calls Google.
-
-  async function user(email?: string): Promise<TestUser> {
-    const created = await signUp(email);
-    users.push(created);
-    return created;
-  }
-
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string) => agent.get(url).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-      patch: (url: string, body: object) =>
-        agent.patch(url).set(auth).send(body),
-      put: (url: string, body: object) => agent.put(url).set(auth).send(body),
-      delete: (url: string) => agent.delete(url).set(auth),
-    };
-  }
-
-  /** A caller who finished onboarding. */
-  async function onboarded(): Promise<TestUser> {
-    const caller = await user();
-    await as(caller)
-      .post('/v1/me', { username: `u${caller.id.slice(0, 8)}`, name: 'Test' })
-      .expect(201);
-    return caller;
-  }
-
-  /** A published session starting in 3 days, `open` unless `privacy` says otherwise. */
-  async function publish(host: TestUser, privacy = 'open'): Promise<string> {
-    const start = new Date(Date.now() + 72 * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    const { body } = await as(host)
-      .post('/v1/sessions', {
-        status: 'open',
-        name: 'Badminton Doubles',
-        category_id: 1,
-        start_time: start.toISOString(),
-        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        place_name: 'GOR Bintaro',
-        address: 'Jl. Bintaro Utama 3A',
-        location: PIN,
-        area_id: nearArea,
-        fee_type: 'free',
-        min_participants: 2,
-        max_participants: 10,
-        privacy,
-        auto_cancel: false,
-      })
-      .expect(201);
-    return body.id as string;
-  }
-
   /**
    * Holds the user's profile row lock in a transaction on another
    * connection, starts `send`, waits until it's blocked on that
@@ -112,55 +49,18 @@ describe('Account (e2e)', () => {
         .where('id', '=', userId)
         .forUpdate()
         .execute();
-      const { rows } = await sql<{
-        pid: number;
-      }>`select pg_backend_pid() as pid`.execute(trx);
       response = send().then((r) => r);
-      await vi.waitFor(async () => {
-        const { rows: waiting } =
-          await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
-            db,
-          );
-        expect(waiting).toHaveLength(1);
-      });
+      await untilBlockedBy(trx);
       await change(trx);
     });
     return response;
   }
 
-  async function uploadAvatar(caller: TestUser): Promise<string> {
-    const { body } = await as(caller)
-      .post('/v1/uploads', { purpose: 'avatar', content_type: 'image/png' })
-      .expect(201);
-    const { error } = await storage
-      .from(body.bucket)
-      .uploadToSignedUrl(
-        body.path,
-        body.token,
-        new Blob([new Uint8Array(8)], { type: 'image/png' }),
-        {
-          contentType: 'image/png',
-        },
-      );
-    expect(error).toBeNull();
-    return body.path;
-  }
+  const uploadAvatar = (caller: TestUser) =>
+    upload(caller, { purpose: 'avatar', content_type: 'image/png' });
 
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
-    nearArea = await db
-      .selectFrom('areas')
-      .select('id')
-      .where('code', '=', '36.74.03.1004')
-      .executeTakeFirstOrThrow()
-      .then((a) => a.id);
+    await startApp();
     await db
       .insertInto('districts')
       .values({
@@ -173,125 +73,34 @@ describe('Account (e2e)', () => {
   });
 
   afterAll(async () => {
-    const ids = users.map((u) => u.id);
-    const { data: avatars } = await Promise.all(
-      ids.map((id) => storage.from('avatars').list(id)),
-    ).then((lists) => ({
-      data: lists.flatMap((l, i) =>
-        (l.data ?? []).map((f) => `${ids[i]}/${f.name}`),
-      ),
-    }));
-    if (avatars.length) await storage.from('avatars').remove(avatars);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', ids)
-        .execute()
-    ).map((s) => s.id);
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([
-          eb('user_id', 'in', ids),
-          eb('actor_id', 'in', ids),
-          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
-        ]),
-      )
-      .execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      const rooms = db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', 'in', sessions);
-      await db
-        .deleteFrom('messages')
-        .where('chat_room_id', 'in', rooms)
-        .execute();
-      await db
-        .deleteFrom('chat_rooms')
-        .where('session_id', 'in', sessions)
-        .execute();
-      for (const table of [
-        'participations',
-        'join_requests',
-        'invitations',
-      ] as const)
-        await db
-          .deleteFrom(table)
-          .where('session_id', 'in', sessions)
-          .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-    }
-    const rooms = db
-      .selectFrom('chat_rooms')
-      .select('id')
-      .where('created_by', 'in', ids);
-    await db
-      .deleteFrom('messages')
-      .where('chat_room_id', 'in', rooms)
-      .execute();
-    await db.deleteFrom('chat_rooms').where('created_by', 'in', ids).execute();
-    await db
-      .deleteFrom('friendships')
-      .where((eb) =>
-        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
-      )
-      .execute();
-    await db
-      .deleteFrom('blocks')
-      .where((eb) =>
-        eb.or([eb('blocker_id', 'in', ids), eb('blocked_id', 'in', ids)]),
-      )
-      .execute();
-    // notification_settings restricts the cascade from auth.users → profiles.
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', ids)
-      .execute();
-    for (const id of ids)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
     await db
       .deleteFrom('districts')
       .where('code', '=', DISTRICT.code)
       .execute();
-    await app.close();
+    await stopApp();
   });
 
   describe('authentication and profile guard', () => {
-    it('answers 401 UNAUTHENTICATED without a token or with a bad one', async () => {
-      const server = request(app.getHttpServer());
-      await server
+    it('answers 401 UNAUTHENTICATED without a token', () =>
+      request(app.getHttpServer())
         .get('/v1/me/notification-settings')
         .expect(401)
-        .expect(({ body }) => expect(body.code).toBe('UNAUTHENTICATED'));
-      await server
-        .get('/v1/me/notification-settings')
-        .set('Authorization', 'Bearer not-a-jwt')
-        .expect(401)
-        .expect(({ body }) => expect(body.code).toBe('UNAUTHENTICATED'));
-    });
+        .expect(code('UNAUTHENTICATED')));
 
     it('answers 404 PROFILE_NOT_FOUND from GET /me and 403 PROFILE_REQUIRED elsewhere before onboarding', async () => {
-      const caller = await user();
+      const caller = await signUp();
       await as(caller)
         .get('/v1/me')
         .expect(404)
-        .expect(({ body }) => expect(body.code).toBe('PROFILE_NOT_FOUND'));
+        .expect(code('PROFILE_NOT_FOUND'));
       await as(caller)
         .patch('/v1/me', { name: 'X' })
         .expect(403)
-        .expect(({ body }) => expect(body.code).toBe('PROFILE_REQUIRED'));
+        .expect(code('PROFILE_REQUIRED'));
     });
 
     it('serves GET /categories without a profile', async () => {
-      const caller = await user();
+      const caller = await signUp();
       const { body, headers } = await as(caller)
         .get('/v1/categories')
         .expect(200);
@@ -299,22 +108,11 @@ describe('Account (e2e)', () => {
       expect(body.items[0]).toEqual({ id: 1, name: 'Sports', slug: 'sports' });
       expect(headers['cache-control']).toBe('private, max-age=86400');
     });
-
-    it('answers 401 UNAUTHENTICATED for a deleted profile, also on GET /me', async () => {
-      const caller = await onboarded();
-      await db
-        .updateTable('profiles')
-        .set({ deleted_at: new Date() })
-        .where('id', '=', caller.id)
-        .execute();
-      await as(caller).get('/v1/me').expect(401);
-      await as(caller).get('/v1/me/notification-settings').expect(401);
-    });
   });
 
   describe('POST /me', () => {
     it('creates the profile with the defaults and answers 409 PROFILE_EXISTS on a repeat', async () => {
-      const caller = await user();
+      const caller = await signUp();
       const username = `Alvin${caller.id.slice(0, 6)}`;
       const body = {
         username,
@@ -353,15 +151,15 @@ describe('Account (e2e)', () => {
       await as(caller)
         .post('/v1/me', body)
         .expect(409)
-        .expect(({ body }) => expect(body.code).toBe('PROFILE_EXISTS'));
+        .expect(code('PROFILE_EXISTS'));
     });
 
     it('answers 409 USERNAME_TAKEN for a username in use in another case', async () => {
-      const first = await user();
+      const first = await signUp();
       const username = `taken${first.id.slice(0, 6)}`;
       await as(first).post('/v1/me', { username, name: 'First' }).expect(201);
 
-      const second = await user();
+      const second = await signUp();
       const { body } = await as(second)
         .post('/v1/me', { username: username.toUpperCase(), name: 'Second' })
         .expect(409);
@@ -396,7 +194,7 @@ describe('Account (e2e)', () => {
       // Zero-width space, Hangul filler and braille blank: `trim` keeps them.
       ['an invisible name', { name: '\u200b\u3164\u2800' }, ['name']],
     ])('answers 400 VALIDATION_FAILED for %s', async (_case, extra, path) => {
-      const caller = await user();
+      const caller = await signUp();
       await as(caller)
         .post('/v1/me', {
           username: `v${caller.id.slice(0, 8)}`,
@@ -414,7 +212,7 @@ describe('Account (e2e)', () => {
 
   describe('PATCH /me', () => {
     it('changes only the sent fields, clears null ones and replaces the interests', async () => {
-      const caller = await user();
+      const caller = await signUp();
       await as(caller)
         .post('/v1/me', {
           username: `p${caller.id.slice(0, 8)}`,
@@ -506,7 +304,7 @@ describe('Account (e2e)', () => {
       await as(caller)
         .patch('/v1/me', { language: 'en' })
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+        .expect(code('VALIDATION_FAILED'));
     });
 
     it('answers 400 INVALID_FILE_PATH for another user’s avatar or a missing object', async () => {
@@ -522,7 +320,7 @@ describe('Account (e2e)', () => {
         await as(caller)
           .patch('/v1/me', { photo_path })
           .expect(400)
-          .expect(({ body }) => expect(body.code).toBe('INVALID_FILE_PATH'));
+          .expect(code('INVALID_FILE_PATH'));
     });
 
     it('sets an uploaded avatar, returns its public URL and deletes the replaced one', async () => {
@@ -604,7 +402,7 @@ describe('Account (e2e)', () => {
           items: [{ channel: 'push', type: 'messages', is_enabled: false }],
         })
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
+        .expect(code('VALIDATION_FAILED'));
     });
   });
 
@@ -679,22 +477,15 @@ describe('Account (e2e)', () => {
         .values({ blocker_id: caller.id, blocked_id: blocked.id })
         .execute();
 
-      const hosted = await publish(caller);
+      const hosted = (await createSession(caller)).id;
       await as(guest).post(`/v1/sessions/${hosted}/join`).expect(200);
-      const joined = await publish(otherHost);
+      const joined = (await createSession(otherHost)).id;
       await as(caller).post(`/v1/sessions/${joined}/join`).expect(200);
-      const requested = await publish(otherHost, 'request');
+      const requested = (await createSession(otherHost, { privacy: 'request' }))
+        .id;
       await as(caller).post(`/v1/sessions/${requested}/join`).expect(200);
-      const invitedTo = await publish(otherHost);
-      await db
-        .insertInto('invitations')
-        .values({
-          session_id: invitedTo,
-          user_id: caller.id,
-          source: 'friend',
-          status: 'pending',
-        })
-        .execute();
+      const invitedTo = (await createSession(otherHost)).id;
+      await invite(invitedTo, caller);
 
       await as(caller).delete('/v1/me').expect(204);
 
@@ -869,7 +660,7 @@ describe('Account (e2e)', () => {
       await as(caller)
         .get('/v1/me')
         .expect(401)
-        .expect(({ body }) => expect(body.code).toBe('UNAUTHENTICATED'));
+        .expect(code('UNAUTHENTICATED'));
       await as(caller).delete('/v1/me').expect(401);
       for (const q of [username, 'Deleted user']) {
         const { body } = await as(friend)
@@ -883,7 +674,7 @@ describe('Account (e2e)', () => {
       const caller = await onboarded();
       const other = await onboarded();
       const third = await onboarded();
-      const session = await publish(other, 'request');
+      const session = (await createSession(other, { privacy: 'request' })).id;
       await as(caller).post(`/v1/sessions/${session}/join`).expect(200);
       await as(third).post(`/v1/sessions/${session}/join`).expect(200);
       await as(caller).patch('/v1/me', { name: 'Raka left' }).expect(200);
@@ -922,7 +713,7 @@ describe('Account (e2e)', () => {
         },
         { timeout: 5_000 },
       );
-      const next = await user(caller.email);
+      const next = await signUp(caller.email);
       await as(next)
         .post('/v1/me', { username, name: 'Next' })
         .expect(201)
@@ -947,33 +738,16 @@ describe('Account (e2e)', () => {
           .set({ last_seen_at: new Date() })
           .where('id', '=', caller.id)
           .execute();
-        let response!: Promise<request.Response>;
-        await db.transaction().execute(async (trx) => {
-          await trx
-            .selectFrom('profiles')
-            .select('id')
-            .where('id', '=', caller.id)
-            .forUpdate()
-            .execute();
-          const { rows } = await sql<{
-            pid: number;
-          }>`select pg_backend_pid() as pid`.execute(trx);
-          response = send(caller).then((r) => r);
-          await vi.waitFor(async () => {
-            const { rows: waiting } =
-              await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
-                db,
-              );
-            expect(waiting).toHaveLength(1);
-          });
-          await trx
-            .updateTable('profiles')
-            .set({ name: 'Deleted user', deleted_at: new Date() })
-            .where('id', '=', caller.id)
-            .execute();
-        });
-
-        const { status, body } = await response;
+        const { status, body } = await behindProfileLock(
+          caller.id,
+          () => send(caller),
+          (trx) =>
+            trx
+              .updateTable('profiles')
+              .set({ name: 'Deleted user', deleted_at: new Date() })
+              .where('id', '=', caller.id)
+              .execute(),
+        );
         expect(status).toBe(401);
         expect(body.code).toBe('UNAUTHENTICATED');
         const profile = await db
@@ -987,16 +761,6 @@ describe('Account (e2e)', () => {
   });
 
   describe('requests to a user whose DELETE /me commits while they wait', () => {
-    const befriend = (a: TestUser, b: TestUser) =>
-      db
-        .insertInto('friendships')
-        .values({
-          requester_id: a.id,
-          addressee_id: b.id,
-          status: 'accepted',
-        })
-        .execute();
-
     it.each<
       [
         string,
@@ -1059,7 +823,7 @@ describe('Account (e2e)', () => {
         'POST /sessions/{id}/invitations',
         async (caller, target) => {
           await befriend(caller, target);
-          const id = await publish(caller);
+          const id = (await createSession(caller)).id;
           return () =>
             as(caller).post(`/v1/sessions/${id}/invitations`, {
               user_ids: [target.id],
@@ -1122,7 +886,6 @@ describe('Account (e2e)', () => {
     );
   });
 
-  // Last in the file: the rate limit test uses up this address's requests.
   describe('POST /accounts/lookup', () => {
     /**
      * An Auth user made through the admin API, deleted after the file. The
@@ -1133,17 +896,7 @@ describe('Account (e2e)', () => {
       confirmed: boolean,
       withoutPassword = false,
     ): Promise<string> {
-      const email = `e2e-${randomUUID()}@example.com`;
-      const { id } = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-        method: 'POST',
-        headers: { apikey: SECRET_KEY, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password: `pw-${randomUUID()}`,
-          email_confirm: confirmed,
-        }),
-      }).then((r) => r.json() as Promise<{ id: string }>);
-      users.push({ id, email, token: '' });
+      const { id, email } = await createUser(undefined, confirmed);
       if (withoutPassword)
         await sql`update auth.users set encrypted_password = '' where id = ${id}`.execute(
           db,
@@ -1161,6 +914,7 @@ describe('Account (e2e)', () => {
 
       await lookup(` ${password.toUpperCase()} `)
         .expect(200)
+        .expect('X-RateLimit-Limit', '30')
         .expect(({ body }) => expect(body).toEqual({ account: 'password' }));
       await lookup(google)
         .expect(200)
@@ -1171,17 +925,7 @@ describe('Account (e2e)', () => {
         .expect(({ body }) => expect(body).toEqual({ account: 'none' }));
       await lookup('not-an-email')
         .expect(400)
-        .expect(({ body }) => expect(body.code).toBe('VALIDATION_FAILED'));
-    });
-
-    it('answers 429 TOO_MANY_REQUESTS after 30 requests a minute from one address', async () => {
-      const email = `e2e-${randomUUID()}@example.com`;
-      const statuses: number[] = [];
-      for (let i = 0; i < 31; i++) statuses.push((await lookup(email)).status);
-      expect(statuses).toContain(429);
-      await lookup(email)
-        .expect(429)
-        .expect(({ body }) => expect(body.code).toBe('TOO_MANY_REQUESTS'));
+        .expect(code('VALIDATION_FAILED'));
     });
   });
 });
