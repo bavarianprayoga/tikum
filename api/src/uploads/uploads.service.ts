@@ -179,7 +179,7 @@ export class UploadsService implements OnApplicationBootstrap {
     return this.remove('session-covers', [path]);
   }
 
-  /** As `removeAvatar`, for the files of an unsent message. */
+  /** As `removeAvatar`, for the files of an unsent or removed message. */
   removeChatMedia(paths: string[]): Promise<void> {
     return this.remove('chat-media', paths);
   }

@@ -146,11 +146,9 @@ export class GooglePlacesProvider
     );
     // 404 NOT_FOUND: the place id is obsolete (Places API: Place IDs).
     if (response.status === 404) throw new PlaceNotFound();
-    // 400 INVALID_ARGUMENT "The provided Place ID: … is not valid": an id
-    // Google never issued (observed 29 Nov 2026). That body carries no
-    // ErrorInfo, so its message is matched. Every other 400, such as an
-    // invalid key (ErrorInfo reason API_KEY_INVALID, observed 14 Dec 2026),
-    // is a provider failure.
+    // 400: an id Google never issued (observed 29 Nov 2026). That body carries
+    // no ErrorInfo, so its message is matched. Every other 400, such as an
+    // invalid key, is a provider failure.
     if (
       response.status === 400 &&
       (JSON.parse(response.body) as ErrorResponse).error.message.startsWith(

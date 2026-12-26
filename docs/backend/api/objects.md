@@ -35,7 +35,7 @@ Table `areas`: one row per kelurahan.
 | `city` | string | City or regency, Indonesian name. |
 | `city_label` | string | English label of the city (`South Jakarta`, `Tangerang Regency`), from `districts.city_label`. |
 
-`center` is not exposed. Endpoints that need distances return `distance_km` instead.
+Endpoints that need distances return `distance_km`.
 
 ## District
 
@@ -409,7 +409,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 | `is_pinned` | boolean | *Computed.* The caller pinned the room (`chat_members.pinned_at`) and it is in their `active` list, so a pin of a room that left the list (a cancelled session, a declined request) never shows ([chats.md § Pin and archive chats](chats.md#pin-and-archive-chats)). |
 | `is_archived_for_me` | boolean | *Computed.* The caller archived the room for themself (`chat_members.archived_at`). Not to be confused with `is_archived`. |
 | `unread_count` | integer | *Computed.* Text messages from others after the caller's `last_read_at`, all of them when it's `null`. System messages don't count; unsent text messages do. |
-| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Inbox can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `location` is the shared location, as on [Message](#message), so the app can show "📍 GOR Bintaro" or "📍 Location"; `null` when unsent or not a location. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". `unsent_at` and `is_removed` are as on [Message](#message). |
+| `last_message` | MessagePreview? | *Computed.* `event` is the system message's event, as on [Message](#message), and `null` for text messages. `sender_name` and `subject_name` are the `profiles.name` of the sender and of the subject (the added person of `member_added`), so the Social tab can write "Bima joined the session"; `null` when there is none or the profile is gone. `content` is `null` when unsent. `location` is the shared location, as on [Message](#message), so the app can show "📍 GOR Bintaro" or "📍 Location"; `null` when unsent or not a location. `media_types` lists the attachments' `media_type` values, so the app can show "Photo", "Video" or "N items". `unsent_at` and `is_removed` are as on [Message](#message). |
 
 `GET /chats/{id}` and `POST /chats/{id}/members` add `members`, ordered by `joined_at`, then user id, `other_last_seen_at`, `pinned_message` and `is_host`:
 

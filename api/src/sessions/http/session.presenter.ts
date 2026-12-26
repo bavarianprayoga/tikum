@@ -126,7 +126,6 @@ export function presentInvitation(
   };
 }
 
-/** [Session](docs/backend/api/objects.md#session). */
 export function presentSession(
   session: SessionView,
   uploads: UploadsService,

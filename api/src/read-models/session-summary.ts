@@ -97,7 +97,6 @@ export interface SessionSummaryRow {
   cover_photo_path: string | null;
 }
 
-/** [SessionSummary](docs/backend/api/objects.md#sessionsummary): a session embedded in notifications, chats and profiles. */
 export function presentSessionSummary(
   session: SessionSummaryRow,
   uploads: UploadsService,

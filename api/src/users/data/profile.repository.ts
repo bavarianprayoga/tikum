@@ -41,13 +41,10 @@ function toDomainError(error: unknown): unknown {
 @Injectable()
 export class ProfileRepository {
   /**
-   * Locks the live profile, or `null` for a deleted one. A request that
-   * waited for a concurrent deletion's lock gets `null` too: Postgres checks
-   * the `deleted_at` filter again on the row the deletion committed. The
-   * lock is taken in a statement of its own, as `SessionRepository.load`
-   * does: a statement that waited re-reads only the locked row, and its
-   * interests subquery would keep the snapshot from before the wait, so a
-   * concurrent `PATCH /me` would write the interests it replaced back.
+   * Locks the live profile, or `null` for a deleted one. The lock is taken in
+   * a statement of its own, as `SessionRepository.load` does: a statement
+   * that waited re-reads only the locked row, and would return the interests
+   * from before a concurrent `PATCH /me`.
    */
   async findForUpdate(db: Executor, id: string): Promise<Profile | null> {
     const locked = await db

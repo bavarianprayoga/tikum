@@ -13,6 +13,13 @@ import type { Database } from './executor.js';
 
 const MIN_CONNECTIONS = 4;
 
+/** Also pg-boss's pool's (jobs.module.ts). */
+export const POOL_IDLE_SETTINGS = {
+  idleTimeoutMillis: 300_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 30_000,
+};
+
 @Global()
 @Module({
   providers: [
@@ -34,9 +41,7 @@ const MIN_CONNECTIONS = 4;
           // TCP keepalive after 30 s idle keeps an unused connection open
           // across NAT and firewall idle timeouts and detects a dead one.
           min: MIN_CONNECTIONS,
-          idleTimeoutMillis: 300_000,
-          keepAlive: true,
-          keepAliveInitialDelayMillis: 30_000,
+          ...POOL_IDLE_SETTINGS,
           // Supavisor's session pooler drops startup parameters, so the
           // `statement_timeout` client options and `options: '-c …'` would
           // leave the server defaults; a `SET` on the session holds. The pool

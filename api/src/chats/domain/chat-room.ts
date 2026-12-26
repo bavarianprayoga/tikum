@@ -155,8 +155,8 @@ export class ChatRoom {
 
   /**
    * `POST /chats/{id}/messages` (chats.md): not archived; in a direct room
-   * no block either way and no declined request. The sender of a pending
-   * request keeps sending.
+   * the caller hasn't blocked the other member (`SendContext`) and the
+   * request isn't declined. The sender of a pending request keeps sending.
    */
   checkSend(context: SendContext): void {
     this.checkWritable();

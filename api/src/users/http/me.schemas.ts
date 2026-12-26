@@ -48,7 +48,7 @@ export const deviceTokenSchema = z.strictObject({ token: deviceToken });
 
 export const deviceTokenParamSchema = z.string().min(1);
 
-/** Optional as a whole: app versions from before `device_token` send no body. */
+/** Optional as a whole: the app sends no body yet. */
 export const passwordChangedSchema = z
   .strictObject({ device_token: deviceToken.nullable().optional() })
   .optional();

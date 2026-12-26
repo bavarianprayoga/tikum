@@ -38,7 +38,7 @@ Each Storage call from the API gets 10 s: the client's `fetch` aborts with `Abor
 ## Upload flow
 
 1. `POST /v1/uploads` authorises the purpose and target, picks `{uuid}.{ext}`, and returns `{bucket, path, token, signed_url, expires_at}` (valid 2 hours).
-2. The app uploads the bytes with `uploadToSignedUrl(path, token, file)`.
+2. The app uploads the bytes to the signed URL: a photo with `uploadBinaryToSignedUrl(path, token, bytes)`, a video as a streamed `PUT` ([uploads.md](api/uploads.md)).
 3. The app sends `path` to the endpoint that records it. That endpoint verifies the prefix and that the object exists before writing the row.
 
 Chat attachments use the client-generated message id in the path, so files can be uploaded before the message exists. The message then references them in one `POST`. A new session's cover works the same way, with the client-generated session id.

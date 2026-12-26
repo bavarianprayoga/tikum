@@ -51,7 +51,7 @@ describe('Notifications (e2e)', () => {
       ...overrides,
     });
 
-  /** A row of a type no endpoint creates yet. */
+  /** A notification inserted directly, without the action behind it. */
   const insert = (
     user: TestUser,
     values: Partial<Insertable<Database['notifications']>> & { type: string },

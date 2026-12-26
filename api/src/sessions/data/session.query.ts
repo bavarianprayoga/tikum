@@ -102,7 +102,7 @@ export function viewerOrigin(viewer: Viewer) {
  * /sessions): `open` or `confirmed` and not started, hosted by someone else,
  * visible (the status leaves drafts out; no block either way), not hidden by
  * the caller's report, and `friend_only` only from a friend. A report hides
- * the session whatever its `status`: v1 reviews no report.
+ * the session whatever its `status` (social.md § POST /reports).
  */
 export function discoverable(eb: SessionExpressions, userId: string) {
   return eb.and([

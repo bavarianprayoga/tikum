@@ -76,7 +76,6 @@ export class Friendship {
     return direction(this.state.requesterId, viewerId);
   }
 
-  /** Whether `userId` is the requester or the addressee. */
   involves(userId: string): boolean {
     return (
       this.state.requesterId === userId || this.state.addresseeId === userId

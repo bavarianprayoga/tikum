@@ -144,11 +144,9 @@ export function notificationMessages(
 }
 
 /**
- * The longest chat `body`, in UTF-8 bytes. FCM rejects a message whose
- * payload passes 4096 bytes (`messaging/invalid-argument`, dropped without a
- * push), and a message's `content` may hold 4000 characters of up to 4 bytes
- * each (chats.md). 1000 bytes leaves room for the title, `data` and the
- * Android options, and is more than the tray shows.
+ * The longest chat `body`, in UTF-8 bytes. FCM rejects a payload over 4096
+ * bytes (`messaging/invalid-argument`, dropped without a push); 1000 leaves
+ * room for the title, `data` and the Android options.
  */
 export const MAX_BODY_BYTES = 1000;
 
@@ -202,12 +200,7 @@ function mediaSummary(mediaTypes: readonly string[]): string {
 /**
  * The messages of a chat message, one per token (notifications.md § Chat
  * messages): titled with the room's name or, in a direct room, the sender's;
- * the body names the sender outside direct rooms. A location without a
- * caption reads "📍 <name>", or "📍 Location" without a name; media without
- * a caption "Photo", "Video", "N photos", "N videos" or "N items" for a
- * mix, as the app's chat list reads it (app-structure.md § Social). The
- * message opening a request reads "Kevin wants to send you a message". A
- * long text is clipped to `MAX_BODY_BYTES`.
+ * the body names the sender outside direct rooms.
  */
 export function chatMessages(
   message: PushedChatMessage,

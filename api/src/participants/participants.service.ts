@@ -141,12 +141,8 @@ export class ParticipantsService {
   /**
    * `DELETE /me` steps 1 and 2 (me.md), in the caller's transaction, also
    * for a user a report decision suspends or bans (social.md § Reviewing
-   * reports). Each upcoming `open` or `confirmed` session the user is in is
-   * locked in id order, so concurrent deletions can't deadlock. One they
-   * host is cancelled with `account_deleted`, or removed when `hosted` is
-   * `removed`; in the others a `joined` participation leaves with a leave's
-   * effects, without a reason, and a pending request is withdrawn.
-   * Then their pending invitations expire.
+   * reports). Sessions are locked in id order, so concurrent deletions can't
+   * deadlock. `hosted` is the reason the sessions they host end with.
    */
   async withdrawAccount(
     trx: Executor,

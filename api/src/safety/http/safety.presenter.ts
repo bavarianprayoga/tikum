@@ -21,7 +21,6 @@ export const reportSchema = z.strictObject({
   created_at: timestampSchema,
 });
 
-/** A block (social.md § GET /blocks): the blocked user and when. */
 export function presentBlock(
   block: BlockView,
   uploads: UploadsService,
@@ -41,7 +40,6 @@ export function presentBlock(
   };
 }
 
-/** social.md § POST /reports. */
 export function presentReport(
   report: ReportView,
 ): z.infer<typeof reportSchema> {

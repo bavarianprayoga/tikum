@@ -257,55 +257,31 @@ PK (`user_id`, `type`). `type` check in (`session_updates`, `reminders`, `messag
 
 ## Row level security
 
-RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The exceptions are `messages` and `chat_room_changes`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.36), and Realtime's own `realtime.messages`, whose policies decide who may join a chat's private channel and send typing on it ([realtime.md § Typing](realtime.md#typing)). The migration that creates the chat tables also adds `messages` to the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
+RLS is enabled on every table with no policies, so the `anon` and `authenticated` roles (PostgREST and the app's keys) can't read or write anything. The exceptions are `messages` and `chat_room_changes`, which members read through Realtime (thesis §3.3.4a, after Tabel 3.36), and Realtime's own `realtime.messages`, whose policies decide who may join a chat's private channel and send typing on it ([realtime.md § Typing](realtime.md#typing)). `messages` and `chat_room_changes` each have a `grant select` to `authenticated`, one policy and a line in the `supabase_realtime` publication ([realtime.md § Database setup](realtime.md#database-setup)):
 
-```sql
-create schema private;
+| Table | Policy | `using` |
+| --- | --- | --- |
+| `messages` | members read messages | `private.is_chat_member(chat_room_id) and not private.is_message_hidden(id)` |
+| `chat_room_changes` | members read their rooms' changes | `private.is_chat_member(chat_room_id)` |
 
-create function private.is_chat_member(room_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select exists (
-    select 1
-    from public.chat_members m
-    where m.chat_room_id = room_id
-      and m.user_id = (select auth.uid())
-  );
-$$;
+The policies call these functions, which only `authenticated` can execute. Their current definitions are in the latest migration that names them.
 
-revoke execute on function private.is_chat_member(uuid) from public, anon;
-grant usage on schema private to authenticated;
-grant execute on function private.is_chat_member(uuid) to authenticated;
-
-grant select on public.messages to authenticated;
-
-create policy "members read messages"
-  on public.messages
-  for select
-  to authenticated
-  using (private.is_chat_member(chat_room_id));
-```
+| Function | True when |
+| --- | --- |
+| `private.is_chat_member(room_id)` | The caller is a member of the room and their profile is live and not suspended (`deleted_at` null, `suspended_until` null or past), as `ProfileGuard` checks on the API. Without the profile check a suspended or deleted account would still receive messages until its access token expires (`jwt_expiry` 3600 s, [social.md § Reviewing reports](api/social.md#reviewing-reports)). |
+| `private.is_message_hidden(msg_id)` | The message is hidden from the caller: a blocked sender's ([chats.md § Blocks](api/chats.md#blocks)), or one they deleted for themselves. It looks up `message_hides` by its primary key `(message_id, user_id)`. |
+| `private.can_read_chat_topic(topic)`, `private.can_type_in_chat_topic(topic)` | The caller may join the chat's private channel, or send typing on it ([realtime.md § Authorization](realtime.md#authorization)). |
 
 | Element | Why |
 | --- | --- |
-| `security definer` function | A subquery in a policy runs with the rights of the role executing the query (`authenticated`), and RLS applies to it. `chat_members` has RLS with no policy, so a plain `exists (select … from chat_members …)` in the policy sees no rows and every member reads 0 messages. The function runs as its owner (`postgres`), which bypasses RLS on `chat_members` ([Supabase: RLS § Use security definer functions](https://supabase.com/docs/guides/database/postgres/row-level-security#use-security-definer-functions), [PostgreSQL: CREATE POLICY](https://www.postgresql.org/docs/current/sql-createpolicy.html)). |
-| Schema `private` | Not in `api.schemas` (`supabase/config.jsonc` exposes `public` and `graphql_public`), so the Data API can't call the function as an RPC. |
+| `security definer` functions | A subquery in a policy runs with the rights of the role executing the query (`authenticated`), and RLS applies to it. `chat_members` has RLS with no policy, so a plain `exists (select … from chat_members …)` in the policy sees no rows and every member reads 0 messages. The function runs as its owner (`postgres`), which bypasses RLS on `chat_members`; `message_hides` has no policy either ([Supabase: RLS § Use security definer functions](https://supabase.com/docs/guides/database/postgres/row-level-security#use-security-definer-functions), [PostgreSQL: CREATE POLICY](https://www.postgresql.org/docs/current/sql-createpolicy.html)). |
+| Schema `private` | Not in `api.schemas` (`supabase/config.jsonc` exposes `public` and `graphql_public`), so the Data API can't call the functions as RPCs. |
 | `set search_path = ''` | Fully qualified names only; a caller's `search_path` can't substitute another `chat_members` ([PostgreSQL: writing security definer functions safely](https://www.postgresql.org/docs/current/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY)). |
 | `stable` | The result doesn't change within a statement. |
 | `(select auth.uid())` | Evaluated once per statement instead of once per row ([Supabase: RLS performance](https://supabase.com/docs/guides/database/postgres/row-level-security#rls-performance-recommendations)). |
 | Explicit `grant select` | Doesn't depend on the project's default privileges (`api.auto_expose_new_tables`). Other tables keep whatever the defaults grant, and RLS without a policy returns no rows from them. |
 
-The migration `add_chat_live_status` narrows the policy to `using (private.is_chat_member(chat_room_id) and not private.is_message_hidden(id))`, so Realtime doesn't pass a member the messages hidden from them: a blocked sender's ([chats.md § Blocks](api/chats.md#blocks)) or one they deleted for themselves. `private.is_message_hidden(msg_id)` is `security definer` like `is_chat_member`, because `message_hides` has RLS with no policy, and it looks up `message_hides` by its primary key `(message_id, user_id)`. The same migration adds `private.can_read_chat_topic(topic)` and `private.can_type_in_chat_topic(topic)` and the two policies on `realtime.messages` ([realtime.md § Authorization](realtime.md#authorization)). All three functions are executable by `authenticated` only.
-
-The migration `refuse_suspended_accounts_in_chat_rls` makes `is_chat_member` and `can_type_in_chat_topic` also need a live profile that isn't suspended (`deleted_at` null, `suspended_until` null or past), as `ProfileGuard` does on the API. A suspended or deleted account's access token works until it expires (`jwt_expiry` 3600 s), and through Realtime it would otherwise still receive messages and type ([social.md § Reviewing reports](api/social.md#reviewing-reports)). The profile is looked up by its primary key, joined to the member's row.
-
-The migration `derive_archived_chats_in_rls` makes `can_type_in_chat_topic` read the session's status and the room's two people instead of `is_archived` and `chat_members` ([§ chat_rooms](#chat_rooms)).
-
-`chat_room_changes` (migration `add_message_replies_reactions_hides`) has the same `grant select`, a policy "members read their rooms' changes" with the same `using (private.is_chat_member(chat_room_id))`, and its own line in the publication. `message_reactions`, `message_hides` and `message_mentions` have no policy: the app reads them through the API.
+`message_reactions`, `message_hides` and `message_mentions` have no policy: the app reads them through the API.
 
 `chat_members` itself keeps RLS on with no policy. The integration tests check this path as `authenticated` with `request.jwt.claims` set, the way PostgREST and Realtime evaluate policies (`api/test/integration/messages-rls.integration-spec.ts`).
 
@@ -356,7 +332,7 @@ pnpm --filter api db:types
 | Output | `api/src/database/database.types.ts`, interface `DB`. Not edited by hand. |
 | Alias | `api/src/database/executor.ts` exports `type Database = DB` next to `Executor`. Code imports `Database` from there, so the generated file stays untouched. |
 | CI | The `db` job regenerates the file after applying the migrations and fails on `git diff --exit-code` ([CONTRIBUTING.md](../../CONTRIBUTING.md#database-changes)). |
- PostGIS `geography` columns have no TypeScript equivalent. Repositories read them as `ST_Y(location::geometry) as lat, ST_X(location::geometry) as lng` and write them with `` sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography` `` ([Kysely: raw SQL](https://kysely.dev/docs/recipes/raw-sql)).
+ PostGIS `geography` columns have no TypeScript equivalent. Repositories read them as `ST_Y(location::geometry) as lat, ST_X(location::geometry) as lng` and write them with `` sql`extensions.st_point(${lng}, ${lat}, 4326)::extensions.geography` `` ([Kysely: raw SQL](https://kysely.dev/docs/recipes/raw-sql)).
 
 ## Connections
 
@@ -369,7 +345,7 @@ The API holds two pools of up to 10 connections each: Kysely's `pg.Pool` and pg-
 
 Kysely's pool waits at most 5 s for a free connection or a new one (`connectionTimeoutMillis`). Each of its connections runs `SET statement_timeout = '10s'` and `SET idle_in_transaction_session_timeout = '15s'` in the pool's `onConnect` before first use, so a request can't keep a statement or an open transaction running long after the app's 20 s receive timeout has given up on it. They are set with SQL because the session pooler drops startup parameters: the `statement_timeout` client option and `options=-c …` arrive as the server defaults (2 min and none, checked on hosted 17 Dec 2026). A failed `SET` ends that connection and fails its checkout. A checkout that times out and a cancelled statement (`57014`) answer `500 INTERNAL_ERROR`. pg-boss's pool keeps the server defaults.
 
-Kysely's pool keeps its connections open between requests, because opening one through the session pooler is slow: TCP, TLS, SCRAM authentication and the `SET`s take 25–40 ms, with a tail past 1 s. With pg-pool's default 10 s idle timeout, each request after a quiet spell and each 30 s health check opened new connections; in production (16–20 Dec 2026) requests after more than 60 s idle had a median of 393 ms against 15–30 ms otherwise, and Supavisor logged about 2,500 connects from the API in 24 h. The pool now opens 4 connections at startup, before the API listens, so the deploy's health check passes only once they exist. `min: 4` keeps those from idling out, since pg-pool's `min` stops eviction but opens nothing itself ([node-postgres: Pool](https://node-postgres.com/apis/pool)). Connections above 4 close after 5 min idle (`idleTimeoutMillis`). There is no maximum lifetime (`maxLifetimeSeconds`): the 4 open together, so they would expire together, and pg-pool opens nothing until a checkout needs it. TCP keepalive starts after 30 s idle (`keepAlive`, `keepAliveInitialDelayMillis`), so a connection that sits unused stays open across NAT and firewall idle timeouts, and an idle connection that dies is dropped from the pool (its `error` event) rather than handed to a request. pg-boss's pool gets the same idle timeout and keepalive, without `min` or the startup warm-up: pg-boss spreads its whole configuration into `pg.Pool` (`DbDefault` in pg-boss 12.38.2), though its constructor documents only `max` and `connectionTimeoutMillis` of the pool options ([pg-boss: constructor](https://pgboss.io/api/constructor)). Its polling and maintenance then reuse open connections, where they reconnected after every 10 s quiet spell (about 2,300 connects in 24 h in production).
+Kysely's pool keeps its connections open between requests, because opening one through the session pooler is slow: TCP, TLS, SCRAM authentication and the `SET`s take 25–40 ms, with a tail past 1 s. With pg-pool's default 10 s idle timeout, a request after a quiet spell would open a new one, which made its median 393 ms against 15–30 ms in production. The pool opens 4 connections at startup, before the API listens, so the deploy's health check passes only once they exist. `min: 4` keeps those from idling out, since pg-pool's `min` stops eviction but opens nothing itself ([node-postgres: Pool](https://node-postgres.com/apis/pool)). Connections above 4 close after 5 min idle (`idleTimeoutMillis`). There is no maximum lifetime (`maxLifetimeSeconds`): the 4 open together, so they would expire together, and pg-pool opens nothing until a checkout needs it. TCP keepalive starts after 30 s idle (`keepAlive`, `keepAliveInitialDelayMillis`), so a connection that sits unused stays open across NAT and firewall idle timeouts, and an idle connection that dies is dropped from the pool (its `error` event) rather than handed to a request. pg-boss's pool gets the same idle timeout and keepalive, without `min` or the startup warm-up: pg-boss spreads its whole configuration into `pg.Pool` (`DbDefault` in pg-boss 12.38.2), though its constructor documents only `max` and `connectionTimeoutMillis` of the pool options ([pg-boss: constructor](https://pgboss.io/api/constructor)). Its polling and maintenance then reuse open connections.
 
 ## Seed data
 

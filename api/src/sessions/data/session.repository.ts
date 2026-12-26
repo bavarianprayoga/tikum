@@ -84,7 +84,6 @@ function toRow(state: Readonly<SessionState>) {
  */
 @Injectable()
 export class SessionRepository {
-  /** The session as stored, or `null`, without a lock. */
   find(db: Executor, id: string): Promise<Session | null> {
     return this.load(db, id, false);
   }
@@ -95,13 +94,9 @@ export class SessionRepository {
   }
 
   /**
-   * With `forUpdate`, the lock is taken in a statement of its own. Under
-   * READ COMMITTED a statement that waits for a row lock re-reads only the
-   * locked row afterwards; its subqueries keep the snapshot from before the
-   * wait, so a `joined_count` counted in the locking statement would miss
-   * the join committed by the transaction it waited for
-   * ([PostgreSQL: Read Committed](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED)).
-   * The count runs in the next statement, on a snapshot taken after the lock.
+   * The lock is a statement of its own, and the count runs in the next: a
+   * statement that waited for the lock would miss the join it waited for
+   * (participation.md § Capacity).
    */
   private async load(
     db: Executor,
@@ -307,12 +302,9 @@ export class SessionRepository {
 
   /**
    * Who hears about `session` as it's published (notifications.md §
-   * Recommendations): the category in their interests, the centre of their
-   * home district within 10 km of the venue, fewer than 2 recommendations
-   * in the last 24 hours, not deleted, not the host, not blocked either way,
-   * a friend of the host for a `friend_only` session, and not joined in the
-   * session a reschedule replaces (they're invited instead). The
-   * `recommendations` toggle decides only the push, at delivery.
+   * Recommendations). Participants of the session it replaces are left out:
+   * they're invited instead. The `recommendations` toggle decides only the
+   * push, at delivery.
    */
   async recommendationRecipients(
     db: Executor,

@@ -14,7 +14,7 @@ import { FriendsService } from './friends.service.js';
   imports: [NotificationsModule, UploadsModule],
   controllers: [FriendsController, SuggestionsController],
   providers: [FriendsService, FriendshipRepository, FriendshipQuery],
-  // Participants check accepted friendships (friend_only, invitations).
+  // Other modules check accepted friendships.
   exports: [FriendshipRepository],
 })
 export class FriendsModule {}
