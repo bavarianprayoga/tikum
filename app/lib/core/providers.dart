@@ -1425,14 +1425,16 @@ class ChatActions {
   /// doesn't: my read changes nothing in it.
   Future<void> markRead(String chatId, {required bool counted}) async {
     await _api.post('/chats/$chatId/read');
-    _refreshLists();
+    refreshLists();
     if (counted) _ref.invalidate(meProvider);
   }
 
   /// Loads the room and its loaded messages again, without marking it read
-  /// (realtime.md § Handling events). Done once both are in, or failed.
+  /// (realtime.md § Handling events). Done once both are in, or failed. The
+  /// lists are left to the chat screen, which knows when ([refreshLists]).
   Future<void> reload(String chatId) async {
-    _refresh(chatId);
+    _ref.invalidate(chatProvider(chatId));
+    _ref.invalidate(chatMessagesProvider(chatId));
     void failed(Object _) {}
     await _ref.read(chatProvider(chatId).future).then((_) {}, onError: failed);
     await _ref
@@ -1477,7 +1479,7 @@ class ChatActions {
       '/chats',
       body: {'type': 'direct', 'user_id': userId},
     );
-    _refreshLists();
+    refreshLists();
     return asJson(json)['id'] as String;
   }
 
@@ -1488,7 +1490,7 @@ class ChatActions {
       '/chats',
       body: {'type': 'group', 'name': name, 'member_ids': memberIds},
     );
-    _refreshLists();
+    refreshLists();
     return asJson(json)['id'] as String;
   }
 
@@ -1558,7 +1560,7 @@ class ChatActions {
       asJson(json),
       meId: _ref.read(meProvider).value?.id,
     );
-    _refreshLists();
+    refreshLists();
     _ref.invalidate(chatProvider(chatId));
     // Answering a request, archiving and pinning (which unarchives) change
     // Me's unread_chat_count and message_request_count: the Social tab dot.
@@ -1567,7 +1569,7 @@ class ChatActions {
   }
 
   /// The lists load again once they're on screen.
-  void _refreshLists() {
+  void refreshLists() {
     if (!_ref.mounted) return; // signed out meanwhile
     _ref.invalidate(chatsProvider);
     _ref.invalidate(chatRequestsProvider);
@@ -1575,7 +1577,7 @@ class ChatActions {
 
   void _refresh(String chatId) {
     if (!_ref.mounted) return;
-    _refreshLists();
+    refreshLists();
     _ref.invalidate(chatProvider(chatId));
     _ref.invalidate(chatMessagesProvider(chatId));
   }
@@ -1585,7 +1587,7 @@ class ChatActions {
   /// send shows the room has, and a reply accepts a message request.
   void _afterSends(String chatId, {String? sent, required bool changed}) {
     if (changed) return _refresh(chatId);
-    _refreshLists();
+    refreshLists();
     // Not for a chat that isn't loaded (a forward).
     if (sent != null && _ref.read(chatMessagesProvider(chatId).exists)) {
       unawaited(

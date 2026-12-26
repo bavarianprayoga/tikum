@@ -264,6 +264,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// chat has one reload running and at most one waiting.
   bool _reloading = false, _reloadAgain = false;
 
+  /// The chat lists wait for the page to finish sliding in ([_refreshLists]).
+  bool _listsWaiting = false;
+
   /// An older page is on its way, or failed: then only Try again loads it.
   bool _loadingOlder = false, _olderFailed = false;
 
@@ -294,9 +297,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     retryFailed(ref, [meProvider]);
     do {
       _reloadAgain = false;
+      _refreshLists();
       await _actions.reload(widget.chatId);
     } while (_reloadAgain && mounted);
     _reloading = false;
+  }
+
+  /// The Social tab's lists load again once they're on screen. While this
+  /// page slides in over them they still are, so that waits until it's there,
+  /// or on its way back.
+  void _refreshLists() {
+    if (_route?.animation?.status == AnimationStatus.forward) {
+      _listsWaiting = true;
+    } else {
+      _actions.refreshLists();
+    }
+  }
+
+  void _onSlide(AnimationStatus status) {
+    if (!_listsWaiting || status == AnimationStatus.forward) return;
+    _listsWaiting = false;
+    // The page below is covered as of this frame's build.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _actions.refreshLists(),
+    );
   }
 
   /// [arrived], from others, are in the chat: read if it's in view.
@@ -329,8 +353,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final route = ModalRoute.of(context);
     if (route != _route) {
       _route?.secondaryAnimation?.removeStatusListener(_onCovered);
+      _route?.animation?.removeStatusListener(_onSlide);
       _route = route;
       route?.secondaryAnimation?.addStatusListener(_onCovered);
+      route?.animation?.addStatusListener(_onSlide);
     }
   }
 
@@ -444,7 +470,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _loadUnread();
       } else {
         // The list may still count what was read on another device.
-        ref.invalidate(chatsProvider);
+        _refreshLists();
         setState(() => _lastReadKnown = true);
       }
     } on Object catch (_) {
@@ -650,6 +676,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _route?.secondaryAnimation?.removeStatusListener(_onCovered);
+    _route?.animation?.removeStatusListener(_onSlide);
     _draft
       ..removeListener(_onDraftChange)
       ..text.removeListener(_onComposerChange)

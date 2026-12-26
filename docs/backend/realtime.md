@@ -118,7 +118,7 @@ The payload is only a signal: the messages themselves come from the API, as [Mes
 - **My own message** comes back as an event, often before its `POST` is answered. The event and the outbox share one request for it.
 - **Bursts.** A chat has at most one reload running and one waiting, however many events come in.
 - **Reads.** A `chat_room_changes` event never marks the room read: a reaction, a pin or someone else's read brings no new message. Marking it read there would let one new message in a room with k open chats cause k reads, each touching the row and waking the k chats again: k² more reads and reloads.
-- **Lists.** The Social tab's lists are refreshed too.
+- **Lists.** The Social tab's lists are refreshed too, once the chat has finished sliding in: until then they are on screen and would load behind it.
 
 ### Reconnects and gaps
 

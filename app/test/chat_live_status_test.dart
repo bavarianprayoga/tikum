@@ -10,6 +10,7 @@ import 'package:tikum/core/api/chat_live.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
     show ApiTransport, TikumApiException;
+import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/format.dart' show lastSeenLabel;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
@@ -18,6 +19,7 @@ import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/media_viewer_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
+import 'package:tikum/main.dart';
 
 import 'test_app.dart';
 
@@ -76,6 +78,9 @@ class _Transport implements ApiTransport {
   /// Older pages of messages fail.
   bool failOlder = false;
 
+  /// How long every answer takes.
+  Duration latency = Duration.zero;
+
   /// Called with the id of a message I send before its POST is answered,
   /// as Realtime often does.
   void Function(String id)? onStored;
@@ -120,6 +125,7 @@ class _Transport implements ApiTransport {
   }) async {
     calls.add('$method $path');
     bodies.add(body);
+    if (latency > Duration.zero) await Future<void>.delayed(latency);
     if (failOlder && query?['before'] != null) {
       throw const TikumApiException(400, 'Failed');
     }
@@ -779,6 +785,193 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       // The message stays, not sent, for Send again.
       expect(find.bySemanticsLabel(RegExp('Not sent')), findsWidgets);
+    });
+  });
+
+  group("the Social tab's lists behind a chat", () {
+    const lists = 'GET /chats';
+    const ms = Duration(milliseconds: 1);
+
+    /// Long enough for the page's motion and every answer.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(ms * 100);
+      }
+    }
+
+    /// The app on the Social tab, each answer taking 300 ms, after [setUp].
+    Future<(GoRouter, _FakeChatLive, _Transport)> openSocial(
+      WidgetTester tester, {
+      Future<void> Function(_Transport transport)? setUp,
+    }) async {
+      tester.view.physicalSize = const Size(1236, 2751);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final live = _FakeChatLive();
+      final backend = fileBackedBackend();
+      final transport = _Transport(backend);
+      await setUp?.call(transport);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: tikumRetry,
+          overrides: [
+            apiProvider.overrideWithValue(
+              TikumApi(backend: backend, live: transport),
+            ),
+            authProvider.overrideWith(
+              () => AuthNotifier(const Ready(sampleUserId)),
+            ),
+            chatLiveProvider.overrideWithValue(live),
+            fixedLocation(),
+          ],
+          child: const TikumApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first))
+        ..go('/inbox');
+      await tester.pumpAndSettle();
+      transport
+        ..latency = ms * 300
+        ..calls.clear();
+      return (router, live, transport);
+    }
+
+    int unread(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(Scaffold).first))
+            .read(chatsProvider)
+            .value!
+            .firstWhere((c) => c.id == 'c-dm-tika')
+            .unreadCount;
+
+    /// Opens the chat; the channel is joined while the page slides in.
+    Future<void> openChat(
+      WidgetTester tester,
+      GoRouter router,
+      _FakeChatLive live,
+    ) async {
+      unawaited(router.push('/chat/c-dm-tika'));
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(ms * 100);
+      }
+      live.onRoomChange!();
+      await settle(tester);
+      expect(find.byType(ChatScreen), findsOneWidget);
+    }
+
+    testWidgets('load once, on the way back, also for a reopened chat', (
+      tester,
+    ) async {
+      final (router, live, transport) = await openSocial(tester);
+      expect(unread(tester), 1);
+      for (var visit = 1; visit <= 2; visit++) {
+        await openChat(tester, router, live);
+        expect(transport.count(lists), 0, reason: 'visit $visit, open');
+        router.pop();
+        await settle(tester);
+        // Active, archived and requests.
+        expect(transport.count(lists), 3, reason: 'visit $visit, back');
+        expect(unread(tester), 0);
+        transport.calls.clear();
+      }
+    });
+
+    testWidgets('load on the way back under reduced motion', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final (router, live, transport) = await openSocial(tester);
+      for (var visit = 1; visit <= 2; visit++) {
+        await openChat(tester, router, live);
+        expect(transport.count(lists), 0, reason: 'visit $visit, open');
+        router.pop();
+        await settle(tester);
+        expect(transport.count(lists), 3, reason: 'visit $visit, back');
+        transport.calls.clear();
+      }
+    });
+
+    testWidgets('going back before the chat has slid in clears the badge', (
+      tester,
+    ) async {
+      final (router, _, transport) = await openSocial(tester);
+      transport.latency = ms * 150;
+      unawaited(router.push('/chat/c-dm-tika'));
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(ms * 50);
+      }
+      expect(transport.count('POST /chats/c-dm-tika/read'), 1);
+      router.pop();
+      await settle(tester);
+      expect(unread(tester), 0);
+      expect(transport.count(lists), 3);
+    });
+
+    testWidgets('going back from a reopened chat before it has loaded still '
+        'loads them', (tester) async {
+      final (router, live, transport) = await openSocial(tester);
+      await openChat(tester, router, live);
+      router.pop();
+      await settle(tester);
+      transport.calls.clear();
+
+      transport.latency = ms * 1000;
+      await transport.arrive('m-new', 'Running late');
+      unawaited(router.push('/chat/c-dm-tika'));
+      await tester.pump();
+      await tester.pump(ms * 100);
+      await tester.pump(ms * 100);
+      router.pop();
+      await settle(tester);
+      expect(transport.count(lists), 3);
+      expect(find.text('You: Running late'), findsOneWidget);
+    });
+
+    testWidgets("someone's unsend while the chat is open shows on the way "
+        'back', (tester) async {
+      late _Transport server;
+      final (router, live, transport) = await openSocial(
+        tester,
+        setUp: (t) => (server = t).arrive('m-new', 'Running late'),
+      );
+      expect(find.text('You: Running late'), findsOneWidget);
+      await openChat(tester, router, live);
+      await server._backend.handle('DELETE', '/chats/c-dm-tika/messages/m-new');
+      live.onRoomChange!();
+      await settle(tester);
+      expect(transport.count(lists), 0);
+      router.pop();
+      await settle(tester);
+      expect(transport.count(lists), 3);
+      expect(find.text('You: Running late'), findsNothing);
+    });
+
+    testWidgets('load again for a change in a chat opened from a link', (
+      tester,
+    ) async {
+      final live = _FakeChatLive();
+      final backend = fileBackedBackend();
+      final transport = _Transport(backend);
+      await _pumpChat(
+        tester,
+        'c-dm-tika',
+        live: live,
+        api: TikumApi(backend: backend, live: transport),
+      );
+      final sub = ProviderScope.containerOf(
+        tester.element(find.byType(ChatScreen)),
+      ).listen(chatsProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.pumpAndSettle();
+      transport.calls.clear();
+      live.onRoomChange!();
+      await tester.pumpAndSettle();
+      // Active and archived.
+      expect(transport.count(lists), 2);
     });
   });
 
