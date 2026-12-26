@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../auth/auth_state.dart' show authProvider;
+import '../auth/auth_state.dart' show Ready, authProvider;
 import '../clock.dart';
 import '../models/json.dart';
 import '../models/session_summary.dart' show attendanceWindow;
@@ -110,7 +110,16 @@ class FcmPushService implements PushService {
 
   // Once per app run, so the scope [TikumRoot] starts after a sign-out
   // (a new service) doesn't open the launching push again or ask again.
-  static bool _initialHandled = false;
+  @visibleForTesting
+  static bool initialHandled = false;
+
+  /// The ids of the tapped pushes so far: the plugin can give one again
+  /// (as an event, from memory and from the activity's intent).
+  static final _tappedIds = <String?>{};
+
+  /// A tapped push that waits for Me. A [start] that gave up leaves it to
+  /// the next one.
+  RemoteMessage? _tapped;
 
   /// Set once onboarding's Notifications step has asked (or was skipped).
   static bool _permissionAsked = false;
@@ -143,26 +152,48 @@ class FcmPushService implements PushService {
     _userId = _ref.read(authProvider).userId;
     // Signed in again: this run registers whichever token FCM has now.
     _retireRetry?.cancel();
+    // A tapped push opens once Me shows a profile; its device copy will do.
+    void openTapped([RemoteMessage? tapped]) {
+      if (tapped != null && _tappedIds.add(tapped.messageId) && _started) {
+        _tapped = tapped;
+      }
+      final message = _tapped;
+      if (message == null ||
+          _ref.read(authProvider) is! Ready ||
+          !_ref.container.read(meProvider).hasValue) {
+        return;
+      }
+      _tapped = null;
+      final route = pushRoute(message.data);
+      if (route != null) open(route);
+    }
+
+    // Before Me answers: the plugin drops a tap nobody listens to.
+    final taps = FirebaseMessaging.onMessageOpenedApp.listen(openTapped);
+    _subscriptions.add(taps);
+    final launched = initialHandled
+        ? null
+        : _messaging.getInitialMessage().then(openTapped, onError: (_) {});
     // Listened to, as Riverpod retries a failed load only then (readAnswer).
     // By the container: what a provider nobody listens to listens to is
     // paused.
-    final me = _ref.container.listen(meProvider.future, (_, _) {});
+    final me = _ref.container.listen(meProvider, (_, _) => openTapped());
     try {
       // No profile yet (PROFILE_REQUIRED): onboarding first, then start
       // runs again (and on resume, main.dart).
-      await me.read();
+      await _ref.container.read(meProvider.future);
     } on Object catch (_) {
+      await launched;
+      _subscriptions.remove(taps);
+      await taps.cancel();
       _started = false;
       return;
     } finally {
       me.close();
     }
     if (!_started) return;
-
-    void openMessage(RemoteMessage message) {
-      final route = pushRoute(message.data);
-      if (route != null) open(route);
-    }
+    initialHandled = true;
+    openTapped();
 
     _subscriptions.addAll([
       // ignore: deprecated_member_use
@@ -176,7 +207,6 @@ class FcmPushService implements PushService {
           ),
         ),
       ),
-      FirebaseMessaging.onMessageOpenedApp.listen(openMessage),
     ]);
     try {
       // Onboarding asks on its Notifications step; an account made before
@@ -188,15 +218,6 @@ class FcmPushService implements PushService {
       // No Play services: the app works without push.
     }
     await _registerToken();
-    if (!_initialHandled) {
-      _initialHandled = true;
-      try {
-        final initial = await _messaging.getInitialMessage();
-        if (initial != null && _started) openMessage(initial);
-      } on Object catch (_) {
-        // Opened without a tapped push.
-      }
-    }
   }
 
   @override
@@ -253,6 +274,8 @@ class FcmPushService implements PushService {
 
   @override
   Future<void> stop() async {
+    // Another account doesn't open it.
+    _tapped = null;
     if (!_started) return;
     _started = false;
     final subscriptions = [..._subscriptions];
