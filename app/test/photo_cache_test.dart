@@ -8,15 +8,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart';
+import 'package:tikum/core/auth/auth_state.dart';
+import 'package:tikum/core/local_store.dart';
+import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/image.dart';
 import 'package:tikum/features/chats/media_viewer_screen.dart';
+import 'package:tikum/main.dart';
 
 import 'test_app.dart';
 
 const _signed = 'https://x.supabase.co/storage/v1/object/sign/chat-media/r/m/p';
 const _public = 'https://x.supabase.co/storage/v1/object/public/avatars/u/p';
+const _covers = 'https://x.supabase.co/storage/v1/object/public/session-covers';
 
 /// Storage: answers every link with [photo], or 400 when it has expired.
 class _Storage extends Fake implements HttpClient {
@@ -134,8 +139,8 @@ Future<void> _show(WidgetTester tester, Widget photo) => tester.pumpWidget(
 );
 
 /// Lets the download and the decoding (real I/O) finish.
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
+Future<void> _settle(WidgetTester tester, {int rounds = 10}) async {
+  for (var i = 0; i < rounds; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
@@ -149,6 +154,72 @@ ui.Image? _picture(WidgetTester tester) => tester
     .map((r) => r.image)
     .nonNulls
     .firstOrNull;
+
+/// An empty folder for the photos the app keeps.
+Directory _photoFolder() {
+  final root = Directory.systemTemp.createTempSync('tikum_photos');
+  addTearDown(() {
+    TikumNetworkImage.store = null;
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+  return root;
+}
+
+List<File> _filesIn(Directory root) => root.existsSync()
+    ? root.listSync(recursive: true).whereType<File>().toList()
+    : const [];
+
+/// The app closed: no photo is left in memory.
+Future<void> _close(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  imageCache
+    ..clear()
+    ..clearLiveImages();
+}
+
+/// Shows [photo] in an app started anew, with what it kept in [root].
+Future<void> _start(WidgetTester tester, Directory root, Widget photo) async {
+  await _close(tester);
+  TikumNetworkImage.store = LocalStore(root, sampleUserId);
+  await _show(tester, photo);
+  await _settle(tester, rounds: 40);
+}
+
+/// Starts the whole app on Home, its covers behind public links, with the
+/// photos it kept in [root].
+Future<void> _startApp(WidgetTester tester, Directory root) async {
+  await _close(tester);
+  await tester.pumpWidget(
+    TikumRoot(
+      overrides: [
+        apiProvider.overrideWithValue(
+          TikumApi(
+            backend: SampleBackend(
+              loadAsset: (key) async =>
+                  File(key)
+                      .readAsStringSync()
+                      .replaceAll('assets/images/sessions', _covers),
+            ),
+          ),
+        ),
+        authProvider.overrideWith(
+          () => AuthNotifier(const Ready(sampleUserId)),
+        ),
+        fixedLocation(),
+        userStore(photoStoreProvider, root),
+      ],
+    ),
+  );
+  await tester.pumpAndSettle();
+  await _settle(tester, rounds: 100);
+}
+
+Future<void> _signOut(WidgetTester tester) async {
+  await ProviderScope.containerOf(tester.element(find.byType(TikumApp)))
+      .read(authProvider.notifier)
+      .signOut();
+  await tester.pumpAndSettle();
+}
 
 void main() {
   _testPhotos('a chat photo signed again stays up and loads once', (
@@ -250,5 +321,113 @@ void main() {
     answer.complete();
     await _settle(tester);
     expect(_picture(tester)?.width, 1600);
+  });
+
+  group('kept on the device', () {
+    _testPhotos('a profile photo downloads once, not on every app start', (
+      tester,
+      storage,
+    ) async {
+      final root = _photoFolder();
+      await _start(tester, root, tikumImage('$_public.jpg'));
+      expect(_picture(tester), isNotNull);
+      await _start(tester, root, tikumImage('$_public.jpg'));
+      expect(_picture(tester), isNotNull);
+      expect(storage.requests, ['$_public.jpg']);
+    });
+
+    // Chat photos are private, and unsending one deletes it.
+    _testPhotos('a chat photo is never kept', (tester, storage) async {
+      final root = _photoFolder();
+      await _start(tester, root, tikumImage('$_signed.jpg?token=1'));
+      expect(_picture(tester), isNotNull);
+      expect(_filesIn(root), isEmpty);
+    });
+
+    _testPhotos('a broken file is downloaded again', (tester, storage) async {
+      final root = _photoFolder();
+      await _start(tester, root, tikumImage('$_public.jpg'));
+      _filesIn(root).single.writeAsStringSync('not a photo');
+
+      await _start(tester, root, tikumImage('$_public.jpg'));
+      expect(_picture(tester), isNotNull);
+      expect(storage.requests, hasLength(2));
+      expect(_filesIn(root).single.readAsBytesSync(), storage.photo);
+    });
+
+    _testPhotos('a failed download keeps nothing', (tester, storage) async {
+      final root = _photoFolder();
+      storage.expired.add('$_public.jpg');
+      Object? error;
+      await _start(
+        tester,
+        root,
+        tikumImage(
+          '$_public.jpg',
+          errorBuilder: (_, e, _) {
+            error = e;
+            return const SizedBox();
+          },
+        ),
+      );
+      expect(
+        error,
+        isA<NetworkImageLoadException>()
+            .having((e) => e.uri, 'uri', Uri.parse('$_public.jpg'))
+            .having((e) => e.statusCode, 'statusCode', 400),
+      );
+      expect(_filesIn(root), isEmpty);
+    });
+
+    _testPhotos("Home's covers stay until the user signs out", (
+      tester,
+      storage,
+    ) async {
+      final root = _photoFolder();
+      await _startApp(tester, root);
+      final covers = storage.requests.toSet();
+      expect(covers, isNotEmpty);
+      expect(_filesIn(root), hasLength(covers.length));
+
+      storage.requests.clear();
+      await _startApp(tester, root);
+      expect(storage.requests, isEmpty);
+
+      await _signOut(tester);
+      await _settle(tester, rounds: 40);
+      expect(_filesIn(root), isEmpty);
+    });
+
+    _testPhotos('a cover that arrives after signing out is not kept', (
+      tester,
+      storage,
+    ) async {
+      final root = _photoFolder();
+      final answer = Completer<void>();
+      storage.hold = answer.future;
+      await _startApp(tester, root);
+      expect(storage.requests, isNotEmpty);
+
+      await _signOut(tester);
+      answer.complete();
+      await _settle(tester, rounds: 40);
+      expect(_filesIn(root), isEmpty);
+    });
+
+    test('the oldest go first once they take up too much', () async {
+      final root = _photoFolder();
+      final before = LocalStore(root, sampleUserId);
+      for (final (name, days) in [('new', 1), ('oldest', 3), ('old', 2)]) {
+        await before.keepFile(name, bytes: Uint8List(400));
+        before
+            .file(name)
+            .setLastModifiedSync(DateTime.now().subtract(Duration(days: days)));
+      }
+
+      final store = LocalStore(root, sampleUserId, maxBytes: 900);
+      expect(await store.readFile('oldest'), isNull);
+      expect(await store.readFile('old'), isNotNull);
+      expect(await store.readFile('new'), isNotNull);
+    });
   });
 }
