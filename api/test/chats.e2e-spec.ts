@@ -1178,6 +1178,8 @@ describe('Chats (e2e)', () => {
     it('pages before and after a message on (sent_at, id)', async () => {
       const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
+      const elsewhere = await group(caller, [friend]);
+      const foreignOlder = await send(caller, elsewhere.id);
       const sent = [];
       for (const n of [1, 2, 3, 4, 5])
         sent.push(await send(n % 2 ? caller : friend, room.id, `m${n}`));
@@ -1236,11 +1238,17 @@ describe('Chats (e2e)', () => {
       expect(rest).toMatchObject({ next_cursor: null });
       expect(contents(rest)).toEqual(['m4', 'm5']);
 
-      const elsewhere = await group(caller, [friend]);
-      const foreign = await send(caller, elsewhere.id);
+      const { body: none } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`, { after: sent[4].id })
+        .expect(200);
+      expect(none).toEqual({ items: [], next_cursor: null });
+
+      const foreignNewer = await send(caller, elsewhere.id);
       for (const [query, path] of [
         [{ before: sent[0].id, after: sent[1].id }, ['after']],
-        [{ before: foreign.id }, ['before']],
+        [{ before: foreignNewer.id }, ['before']],
+        [{ before: foreignNewer.id, q: 'm1' }, ['before']],
+        [{ after: foreignOlder.id }, ['after']],
         [{ after: randomUUID() }, ['after']],
         [{ before: 'nope' }, ['before']],
         [{ limit: 101 }, ['limit']],
@@ -2928,6 +2936,7 @@ describe('Chats (e2e)', () => {
         'm4',
         'm5',
       ]);
+      expect(contents(await around(sent[2].id, { limit: 1 }))).toEqual([]);
 
       const elsewhere = await group(caller, [friend]);
       const foreign = await send(caller, elsewhere.id);
@@ -3393,6 +3402,42 @@ describe('Chats (e2e)', () => {
   });
 
   describe('membership', () => {
+    it('never pages a room’s messages or media for a non-member or a former member, whatever the cursor', async () => {
+      const caller = await onboarded();
+      const former = await onboarded();
+      const outsider = await onboarded();
+      await befriend(caller, former);
+      const room = await group(caller, [former]);
+      await send(caller, room.id, 'Court 3 at 7pm');
+      const middle = await send(former, room.id, 'Court 3 it is');
+      await send(caller, room.id, 'Court 3 is booked');
+      await as(former).post(`/v1/chats/${room.id}/leave`).expect(204);
+      const elsewhere = await group(caller, [former]);
+      const foreign = await send(former, elsewhere.id);
+
+      for (const user of [former, outsider]) {
+        // A cursor from another room is 404 too: membership is checked first.
+        for (const query of [
+          {},
+          { q: 'court' },
+          ...[middle.id, foreign.id].flatMap((id) => [
+            { before: id },
+            { before: id, q: 'court' },
+            { after: id },
+            { around: id },
+          ]),
+        ])
+          await as(user)
+            .get(`/v1/chats/${room.id}/messages`, query)
+            .expect(404)
+            .expect(code('NOT_FOUND'));
+        await as(user)
+          .get(`/v1/chats/${room.id}/media`)
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      }
+    });
+
     it('answers 404 on every room route for non-members', async () => {
       const caller = await onboarded();
       const friend = await onboarded();
