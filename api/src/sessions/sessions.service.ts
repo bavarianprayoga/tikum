@@ -36,6 +36,12 @@ import {
   type SessionUpdate,
 } from './domain/session.js';
 
+/** Whether the fields set the place, the pin or the area. */
+const editsLocation = (fields: SessionPatch) =>
+  fields.placeId !== undefined ||
+  fields.location !== undefined ||
+  fields.areaId !== undefined;
+
 /**
  * Session use cases: docs/backend/api/sessions.md (UC-04, UC-06, UC-07) and
  * `GET /me/sessions`. Jobs and notifications are written in the transaction
@@ -122,10 +128,6 @@ export class SessionsService {
     // Storage is asked before the transaction, which never waits on HTTP.
     if (typeof patch.coverPhotoPath === 'string')
       await this.uploads.checkCover(id, patch.coverPhotoPath);
-    const editsLocation =
-      patch.placeId !== undefined ||
-      patch.location !== undefined ||
-      patch.areaId !== undefined;
     const categories = await this.categories.list(this.db);
 
     const { view, removedCover } = await this.db
@@ -139,7 +141,7 @@ export class SessionsService {
         const outcome = session.update(patch, { now, categories });
         // A published session's pin and area can't change (important
         // fields). A draft's stored pair was checked when it was saved.
-        if (wasDraft && editsLocation)
+        if (wasDraft && editsLocation(patch))
           await this.checkAreaNearPin(trx, session);
         await this.sessions.update(trx, session);
         if (!wasDraft) await this.recordEdit(trx, session, outcome, now);
@@ -187,51 +189,50 @@ export class SessionsService {
   ): Promise<void> {
     session.cancel(reason, now);
     await this.sessions.update(trx, session);
-    // Read as they expire: they're notified with the joined participants.
-    const { requesters, invitees } = await this.sessions.close(trx, session, {
-      event: 'cancelled',
-      senderId: session.hostId,
-    });
-    const joined = await this.sessions.participantIds(trx, session.id);
-    await this.notifications.notify(
-      trx,
-      {
-        type: 'session_cancelled',
-        by: 'host',
-        session: session.toNotice(),
-        actorId: session.hostId,
-      },
-      [...joined, ...requesters, ...invitees],
-    );
+    await this.closeCancelled(trx, session, 'host');
   }
 
   /**
    * Cancels a session the transaction has locked as a removal by a report
-   * decision (social.md § Reviewing reports): `cancel_reason = 'removed'`,
-   * closed like a system cancellation, without a system message, because
-   * there's no actor. The joined participants, the former pending
-   * requesters and the former pending invitees get `session_cancelled`; the
-   * host doesn't. The caller checks `isBeforeStart` first.
+   * decision (social.md § Reviewing reports): `cancel_reason = 'removed'`.
+   * The caller checks `isBeforeStart` first.
    */
   async removeLocked(trx: Executor, session: Session, now: Date) {
     session.cancel(REMOVED, now);
     await this.sessions.update(trx, session);
+    await this.closeCancelled(trx, session, 'removed');
+  }
+
+  /**
+   * Closes a session cancelled `by` its host, by a report decision or under
+   * the minimum, and sends `session_cancelled` to its joined participants and
+   * to those whose pending request or invitation expired, `expiredInvitees`
+   * just before. Only the host's cancellation has an actor and a system
+   * message, and a removal leaves the host out.
+   */
+  async closeCancelled(
+    trx: Executor,
+    session: Session,
+    by: 'host' | 'removed' | 'under_minimum',
+    expiredInvitees: readonly string[] = [],
+  ): Promise<void> {
+    const { hostId } = session;
     const { requesters, invitees } = await this.sessions.close(
       trx,
       session,
-      null,
+      by === 'host' ? { event: 'cancelled', senderId: hostId } : null,
     );
     const joined = await this.sessions.participantIds(trx, session.id);
     await this.notifications.notify(
       trx,
       {
         type: 'session_cancelled',
-        by: 'removed',
+        by,
         session: session.toNotice(),
-        actorId: null,
+        actorId: by === 'host' ? hostId : null,
       },
-      [...joined, ...requesters, ...invitees].filter(
-        (id) => id !== session.hostId,
+      [...joined, ...requesters, ...expiredInvitees, ...invitees].filter(
+        (id) => by !== 'removed' || id !== hostId,
       ),
     );
   }
@@ -250,10 +251,6 @@ export class SessionsService {
     fields: SessionPatch,
   ): Promise<SessionView> {
     const replacementId = randomUUID();
-    const editsLocation =
-      fields.placeId !== undefined ||
-      fields.location !== undefined ||
-      fields.areaId !== undefined;
     // Storage is asked before the transaction, which never waits on HTTP,
     // from an unlocked read, and only for a session the transaction
     // would reschedule. The transaction checks again under the lock; a copy
@@ -276,7 +273,7 @@ export class SessionsService {
         categories,
       });
       // The old session's pin and area were checked when it was saved.
-      if (editsLocation) await this.checkAreaNearPin(trx, replacement);
+      if (editsLocation(fields)) await this.checkAreaNearPin(trx, replacement);
       await this.sessions.insert(trx, replacement, session.id);
       await this.publish(trx, replacement, now);
       await this.sessions.update(trx, session);
@@ -361,13 +358,7 @@ export class SessionsService {
       !(await this.query.hasOrigin(this.db, viewer))
     )
       throw new LocationRequired();
-    const { rows, total } = await this.searchQuery.search(
-      this.db,
-      viewer,
-      filters,
-      page,
-    );
-    return { items: rows, total };
+    return this.searchQuery.search(this.db, viewer, filters, page);
   }
 
   /**
@@ -456,6 +447,20 @@ export class SessionsService {
         { ...notice, type: 'session_updated', change: 'edited' },
         edit.confirmed ? pending : [...joined, ...pending],
       );
+  }
+
+  /** The joined participants, the host among them, get the confirmation `session_updated`. */
+  async notifyConfirmed(trx: Executor, session: Session): Promise<void> {
+    await this.notifications.notify(
+      trx,
+      {
+        type: 'session_updated',
+        change: 'confirmed',
+        session: session.toNotice(),
+        actorId: null,
+      },
+      await this.sessions.participantIds(trx, session.id),
+    );
   }
 
   /**

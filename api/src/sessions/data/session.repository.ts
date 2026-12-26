@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { DatabaseError } from 'pg';
 import { invalid } from '../../common/domain-error.js';
 import type { Executor } from '../../database/executor.js';
+import { insertSystemMessage } from '../../database/system-message.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 import {
   Session,
@@ -428,15 +429,7 @@ export class SessionRepository {
       .forUpdate()
       .executeTakeFirstOrThrow();
     if (message !== null)
-      await db
-        .insertInto('messages')
-        .values({
-          chat_room_id: room.id,
-          sender_id: message.senderId,
-          kind: 'system',
-          event: message.event,
-        })
-        .execute();
+      await insertSystemMessage(db, room.id, message.senderId, message.event);
     return expired;
   }
 }

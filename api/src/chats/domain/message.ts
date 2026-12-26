@@ -286,13 +286,8 @@ export class Message {
       );
   }
 
-  /** Reactions (chats.md § Reactions) go on text messages that aren't unsent; `404` otherwise. */
-  checkReactable(): void {
-    if (!this.isLive) throw new MessageNotFound();
-  }
-
-  /** Pins (chats.md § Pinned message) go on text messages that aren't unsent; `404` otherwise. */
-  checkPinnable(): void {
+  /** Reactions and pins (chats.md § Reactions, § Pinned message) go on text messages that aren't unsent; `404` otherwise. */
+  checkLive(): void {
     if (!this.isLive) throw new MessageNotFound();
   }
 
