@@ -17,8 +17,8 @@
 #
 # --contract runs `contract.mjs check` during the measured window of a mixed
 # run (contract under load). Results go to $PERF_RUNS/<time>-<mode>-<label>/:
-# summary.json (k6), report.md, meta.json, host state before and after,
-# vmstat and docker stats samples, table write counts, API 5xx lines.
+# summary.json (k6), report.md, meta.json, vmstat samples, table write counts,
+# API 5xx lines, pg_stat_statements and the API's connections.
 source "$(dirname "$0")/lib.sh"
 
 mode="${1:-}"; shift || true
@@ -77,7 +77,7 @@ mkdir -p "$run_dir"
 echo "run dir: $run_dir"
 
 if $seed; then
-  "$PERF_DIR/seed.sh" --quiet | tee "$run_dir/seed.txt"
+  "$PERF_DIR/seed.sh" --quiet
 fi
 if ! $keep_api; then
   "$PERF_DIR/api.sh" up "$revision" >/dev/null
@@ -85,7 +85,6 @@ fi
 apply_caps
 # Proxies and toxics exactly as stack.sh sets them.
 "$PERF_DIR/stack.sh" proxy >/dev/null
-curl -fsS "http://127.0.0.1:${PORT_TOXI_ADMIN}/proxies" >"$run_dir/proxies.json"
 
 # Every seeded user, deleted and suspended ones too (the contract check asks as them).
 perf_psql -At -F $'\t' -c "select p.id, u.email from profiles p join auth.users u on u.id = p.id" \
@@ -105,30 +104,20 @@ table_stats() {
     from pg_stat_user_tables where schemaname = 'public' order by relname"
 }
 table_stats >"$run_dir/tables-before.tsv"
-record_host_state "$run_dir/host-before.txt"
-container_cgroup_stats >"$run_dir/cgroups-before.txt"
 run_id="$(basename "$run_dir" | tr -c 'A-Za-z0-9\n' -)"
 k6_unit="tikum-perf-k6-$run_id.scope"
 contract_unit="tikum-perf-contract-$run_id.scope"
 cat >"$run_dir/meta.json" <<EOF
 {"mode": "$mode", "rate": ${rate:-null}, "warmup_s": $warmup, "duration_s": $duration, "steps": "$steps",
  "endpoints": "$endpoints", "rates": "$rates", "requests_per_endpoint": ${requests:-null}, "label": "$label", "api_revision": "$revision", "seed_t0": "$t0",
- "fixtures": "$fixtures", "k6": "$("$K6_BIN" version | head -1 | cut -d' ' -f2)",
+ "k6": "$("$K6_BIN" version | head -1 | cut -d' ' -f2)",
  "latency_ms_each_way": $TOXI_LATENCY_MS, "harness_commit": "$(git -C "$REPO_DIR" rev-parse HEAD)",
  "harness_dirty": $([ -n "$(git -C "$REPO_DIR" status --porcelain -- api/perf)" ] && echo true || echo false),
- "loadavg_before": "$(cut -d' ' -f1-3 /proc/loadavg)", "started_at": "$(date -u +%FT%TZ)",
- "caps": {"containers": $(caps_json),
-   "k6_scope": {"unit": "$k6_unit", "MemoryMax": "$K6_MEMORY_MAX", "MemorySwapMax": "0", "CPUQuota": "$K6_CPU_QUOTA", "nice": 10},
-   "contract_scope": {"unit": "$contract_unit", "MemoryMax": "$CONTRACT_MEMORY_MAX", "MemorySwapMax": "0", "CPUQuota": "$CONTRACT_CPU_QUOTA", "nice": 10}},
- "watchdog": {"mem_available_min_mib": $((WATCH_MEM_AVAILABLE_MIN_KB / 1024)), "load1_max": $WATCH_LOAD1_MAX,
-   "psi_memory_some_avg10_max": $WATCH_PSI_SOME_AVG10_MAX, "prod_container": $($PERF_CI && echo null || echo "\"$PROD_CONTAINER\"")},
- "ci": $PERF_CI}
+ "loadavg_before": "$(cut -d' ' -f1-3 /proc/loadavg)", "started_at": "$(date -u +%FT%TZ)"}
 EOF
 
 vmstat -n 5 >"$run_dir/vmstat.log" 9>&- &
 vmstat_pid=$!
-(while sleep 15; do date -u +%T; docker stats --no-stream --format '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'; done) >"$run_dir/docker-stats.log" 2>&1 9>&- &
-stats_pid=$!
 # The perf API's connections, every second: they reach Postgres through the
 # proxy, the app pool (max 10) and pg-boss's alike; pg-boss's are told apart
 # by their last statement.
@@ -148,15 +137,8 @@ activity_pid=$!
 stop_activity() {
   perf_psql -At -c "select count(pg_terminate_backend(pid)) from pg_stat_activity where application_name = 'tikum-perf-activity'" >/dev/null 2>&1 || true
 }
-# k6's own cgroup, every 2 s: memory and CPU throttling.
-(while sleep 2; do
-  cg="$(systemctl --user show -P ControlGroup "$k6_unit" 2>/dev/null)"
-  [ -n "$cg" ] && [ -d "/sys/fs/cgroup$cg" ] || continue
-  echo "$(date -u +%T) memory.current=$(cat "/sys/fs/cgroup$cg/memory.current") memory.peak=$(cat "/sys/fs/cgroup$cg/memory.peak") $(awk '/^(usage_usec|nr_throttled|throttled_usec) / { printf "%s=%s ", $1, $2 }' "/sys/fs/cgroup$cg/cpu.stat")"
-done) >"$run_dir/k6-cgroup.log" 2>&1 9>&- &
-k6stats_pid=$!
 watchdog_pid=""
-trap 'stop_activity; kill $vmstat_pid $stats_pid $activity_pid $k6stats_pid $watchdog_pid 2>/dev/null || true' EXIT
+trap 'stop_activity; kill $vmstat_pid $activity_pid $watchdog_pid 2>/dev/null || true' EXIT
 
 started="$(date -u +%FT%TZ)"
 started_local="$(date '+%F %T')"
@@ -176,8 +158,6 @@ FIXTURES="$fixtures" TOKENS="$PERF_HOME/tokens.json" BASE_URL="$API_URL" MODE="$
   run_capped "$k6_unit" "$K6_MEMORY_MAX" "$K6_CPU_QUOTA" \
   "$K6_BIN" run --quiet --no-usage-report "$PERF_DIR/load.js" >"$run_dir/k6.log" 2>&1 &
 k6_pid=$!
-# The scope's limits as the kernel holds them, once it exists.
-for _ in $(seq 50); do scope_limits "$k6_unit" >"$run_dir/k6-scope.txt" 2>/dev/null && break; sleep 0.1; done
 
 # pg_stat_statements over each measured window: reset 1 s after it starts,
 # read 1 s before it ends. load.js prints the windows from setup().
@@ -215,8 +195,6 @@ if $contract; then
 fi
 
 stop_activity
-container_cgroup_stats >"$run_dir/cgroups-after.txt"
-record_host_state "$run_dir/host-after.txt"
 
 # Production's log over the run: any DNS failure, failed health check or error
 # stops the campaign.
