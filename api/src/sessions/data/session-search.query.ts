@@ -172,11 +172,11 @@ export class SessionSearchQuery {
       .orderBy('page.position')
       .execute();
     if (rows.length > 0 || page.offset === 0)
-      return { rows, total: rows[0]?.total ?? 0 };
+      return { items: rows, total: rows[0]?.total ?? 0 };
     // Past the last match, no row carries the total.
     const { total } = await matches
       .select(sql<number>`count(*)::int`.as('total'))
       .executeTakeFirstOrThrow();
-    return { rows, total };
+    return { items: rows, total };
   }
 }

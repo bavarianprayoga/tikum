@@ -4,6 +4,7 @@ import { invalid } from '../common/domain-error.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
+import { insertSystemMessage } from '../database/system-message.js';
 import { FriendshipRepository } from '../friends/data/friendship.repository.js';
 import {
   JobScheduler,
@@ -220,10 +221,7 @@ export class ChatsService implements OnApplicationBootstrap {
   ): Promise<Upload> {
     const membership = await this.rooms.find(this.db, roomId, userId);
     if (!membership) throw new ChatNotFound();
-    const { room } = membership;
-    room.checkSend({
-      blocked: (await this.rooms.directBlock(this.db, room, userId)).blocking,
-    });
+    await this.checkSend(this.db, membership.room, userId);
     return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
   }
 
@@ -352,8 +350,7 @@ export class ChatsService implements OnApplicationBootstrap {
     );
     const sent = await this.db.transaction().execute(async (trx) => {
       const { room, member } = await this.lock(trx, roomId, callerId);
-      const block = await this.rooms.directBlock(trx, room, callerId);
-      room.checkSend({ blocked: block.blocking });
+      const block = await this.checkSend(trx, room, callerId);
       const stored = await this.messages.find(trx, message.id);
       if (stored) return this.retried(trx, callerId, stored, message);
       if (message.replyToId !== null)
@@ -407,9 +404,7 @@ export class ChatsService implements OnApplicationBootstrap {
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkEditable(callerId);
-      room.checkSend({
-        blocked: (await this.rooms.directBlock(trx, room, callerId)).blocking,
-      });
+      await this.checkSend(trx, room, callerId);
       if (message.edit(content, mentionRanges, new Date()))
         await this.messages.edit(trx, message);
       return this.query.message(trx, callerId, messageId);
@@ -490,9 +485,8 @@ export class ChatsService implements OnApplicationBootstrap {
       const { room } = await this.lock(trx, roomId, callerId);
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
-      message.checkReactable();
-      const block = await this.rooms.directBlock(trx, room, callerId);
-      room.checkSend({ blocked: block.blocking });
+      message.checkLive();
+      const block = await this.checkSend(trx, room, callerId);
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
       if (
         (await this.messages.react(trx, messageId, callerId, emoji)) &&
@@ -530,15 +524,13 @@ export class ChatsService implements OnApplicationBootstrap {
       room.checkPinner(callerId);
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
-      message.checkPinnable();
-      room.checkSend({
-        blocked: (await this.rooms.directBlock(trx, room, callerId)).blocking,
-      });
+      message.checkLive();
+      await this.checkSend(trx, room, callerId);
       if (!room.pin(messageId)) return;
       room.acceptOnReply(callerId);
       await this.rooms.update(trx, room);
       if (room.type === 'direct') await this.rooms.touch(trx, roomId);
-      else await this.rooms.insertPinnedLine(trx, roomId, callerId);
+      else await insertSystemMessage(trx, roomId, callerId, 'message_pinned');
     });
   }
 
@@ -695,6 +687,13 @@ export class ChatsService implements OnApplicationBootstrap {
     const membership = await this.rooms.findForUpdate(trx, roomId, userId);
     if (!membership) throw new ChatNotFound();
     return membership;
+  }
+
+  /** `ChatRoom.checkSend` for the caller; returns the blocks it read. */
+  private async checkSend(db: Executor, room: ChatRoom, userId: string) {
+    const block = await this.rooms.directBlock(db, room, userId);
+    room.checkSend({ blocked: block.blocking });
+    return block;
   }
 
   /** The stored message for a retried send, or `409 MESSAGE_ID_CONFLICT`. */

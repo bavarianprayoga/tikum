@@ -124,7 +124,12 @@ export class ParticipantsService {
         const priceRose = participation.leave(session, now, reason);
         await this.participations.update(trx, participation);
         await this.recordLeave(trx, session, userId, priceRose, reason!);
-        if (confirmed) await this.recordConfirmation(trx, session);
+        // Confirmed ahead of the deadline job, which then only expires the
+        // pending requests (jobs.md § session-confirmation-deadline).
+        if (confirmed) {
+          await this.sessions.update(trx, session);
+          await this.sessionsService.notifyConfirmed(trx, session);
+        }
       } else await this.joinRequests.withdraw(trx, id, userId);
       // A block with the host hid the session from all but its joined
       // participants (sessions.md § Visibility), and the caller may have
@@ -211,28 +216,6 @@ export class ParticipantsService {
         },
         await this.sessions.participantIds(trx, session.id),
       );
-  }
-
-  /**
-   * A leave confirmed the session ahead of the deadline job, which then only
-   * expires the pending requests: everyone still joined hears it, as from
-   * the job (jobs.md § session-confirmation-deadline).
-   */
-  private async recordConfirmation(
-    trx: Executor,
-    session: Session,
-  ): Promise<void> {
-    await this.sessions.update(trx, session);
-    await this.notifications.notify(
-      trx,
-      {
-        type: 'session_updated',
-        change: 'confirmed',
-        session: session.toNotice(),
-        actorId: null,
-      },
-      await this.sessions.participantIds(trx, session.id),
-    );
   }
 
   /**

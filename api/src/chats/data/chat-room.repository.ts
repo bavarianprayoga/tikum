@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
+import { insertSystemMessage } from '../../database/system-message.js';
 import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
 import type { MessagePermission } from '../../users/domain/profile.js';
 import { ChatMember, type OrganizationContext } from '../domain/chat-member.js';
@@ -193,15 +194,7 @@ export class ChatRoomRepository {
       )
       .returning('user_id')
       .execute();
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: id,
-        sender_id: createdBy,
-        kind: 'system',
-        event: 'group_created',
-      })
-      .execute();
+    await insertSystemMessage(db, id, createdBy, 'group_created');
     return { id, members: rows.map((r) => r.user_id) };
   }
 
@@ -271,15 +264,7 @@ export class ChatRoomRepository {
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
       .execute();
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: roomId,
-        sender_id: userId,
-        kind: 'system',
-        event: 'left_group',
-      })
-      .execute();
+    await insertSystemMessage(db, roomId, userId, 'left_group');
   }
 
   async update(db: Executor, room: ChatRoom): Promise<void> {
@@ -305,23 +290,6 @@ export class ChatRoomRepository {
       .set({ pinned_message_id: null })
       .where('id', '=', roomId)
       .where('pinned_message_id', '=', messageId)
-      .execute();
-  }
-
-  /** The `message_pinned` line of a group or session chat, from the member who pinned. Callers hold the room lock. */
-  async insertPinnedLine(
-    db: Executor,
-    roomId: string,
-    pinnedBy: string,
-  ): Promise<void> {
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: roomId,
-        sender_id: pinnedBy,
-        kind: 'system',
-        event: 'message_pinned',
-      })
       .execute();
   }
 
