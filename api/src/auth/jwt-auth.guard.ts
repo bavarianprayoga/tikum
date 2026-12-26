@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Inject,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
@@ -47,6 +48,7 @@ interface SupabaseClaims {
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly logger = new Logger(JwtAuthGuard.name);
   private readonly issuer: string;
 
   constructor(
@@ -105,6 +107,10 @@ export class JwtAuthGuard implements CanActivate {
         error instanceof errors.JWKSMultipleMatchingKeys
       )
         throw error;
+      const { cause } = error as Error;
+      this.logger.warn(
+        `Key set fetch failed: ${String(error)}${cause instanceof Error ? ` (${cause.message})` : ''}`,
+      );
       throw new KeySetUnavailable();
     }
   };
