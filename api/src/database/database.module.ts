@@ -61,11 +61,18 @@ export const POOL_IDLE_SETTINGS = {
               "SET statement_timeout = '10s'; SET idle_in_transaction_session_timeout = '15s'",
             ),
         });
-        // An idle client that loses its connection emits 'error' on the pool;
-        // without a listener that crashes the process (node-postgres: Pool events).
+        // A client that loses its connection emits 'error', on the pool while
+        // it is idle and on itself while it is checked out. Without a listener
+        // that crashes the process (node-postgres: Pool events, `pool.connect`).
+        // The request using it fails, and the pool drops the client on release.
+        const logger = new Logger('Pool');
         pool.on('error', (error) =>
-          new Logger('Pool').error(`Idle client error: ${error.message}`),
+          logger.error(`Idle client error: ${error.message}`),
         );
+        const logBusy = (error: Error) =>
+          logger.error(`Busy client error: ${error.message}`);
+        pool.on('acquire', (client) => client.on('error', logBusy));
+        pool.on('release', (_, client) => client.off('error', logBusy));
         return pool;
       },
     },
