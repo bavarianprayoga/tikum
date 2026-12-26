@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   DomainError,
   invalid,
@@ -459,17 +460,6 @@ export function feePerPerson(s: {
   }
 }
 
-/** Equal values; times by instant, the pin by its coordinates. */
-function same(a: SessionFields[Field], b: SessionFields[Field]): boolean {
-  if (a instanceof Date || b instanceof Date)
-    return (
-      a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
-    );
-  if (typeof a === 'object' && typeof b === 'object' && a && b)
-    return a.lat === b.lat && a.lng === b.lng;
-  return a === b;
-}
-
 /** Sesi in the class diagram (docs/backend/architecture.md § Domain model). */
 export class Session {
   private constructor(private state: SessionState) {}
@@ -519,7 +509,7 @@ export class Session {
     const sent = merge({ ...EMPTY }, fields);
     const matches = (f: Field) =>
       (f === 'coverPhotoPath' && fields.coverPhotoPath === undefined) ||
-      same(sent[f], stored[f]) ||
+      isDeepStrictEqual(sent[f], stored[f]) ||
       (f === 'confirmationDeadline' &&
         sent.confirmationDeadline === null &&
         status === 'open' &&
@@ -944,7 +934,8 @@ export class Session {
       };
 
     const changed = FIELDS.filter(
-      (f) => fields[f] !== undefined && !same(fields[f]!, this.state[f]),
+      (f) =>
+        fields[f] !== undefined && !isDeepStrictEqual(fields[f], this.state[f]),
     );
     const feeType =
       fields.feeType !== undefined ? fields.feeType : this.state.feeType;

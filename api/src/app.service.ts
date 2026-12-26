@@ -2,11 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Kysely, sql, type NotNull } from 'kysely';
 import { setTimeout } from 'node:timers/promises';
 import type { Database } from './database/executor.js';
-import {
-  categoryImage,
-  inviteDetail,
-  type InvitePreview,
-} from './invite-page.js';
+import { inviteDetail, type InvitePreview } from './invite-page.js';
 import { ACCOUNT_DELETED, REMOVED } from './sessions/domain/session.js';
 import { UploadsService } from './uploads/uploads.service.js';
 
@@ -82,7 +78,7 @@ export class AppService {
       detail: inviteDetail(row.start_time, row.place_name),
       imageUrl: row.cover_photo_path
         ? this.uploads.coverUrl(row.cover_photo_path)
-        : `${origin}/s/category/${categoryImage(row.slug)}`,
+        : `${origin}/s/category/${row.slug}.jpg`,
     };
   }
 }

@@ -11,8 +11,6 @@ import { blockSchema } from './safety.presenter.js';
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const blockedUserIdParamSchema = uuidSchema;
-
 /** `GET /blocks`. */
 export const listBlocksQuerySchema = z.strictObject({
   cursor: cursorSchema(z.tuple([cursorTimeSchema, uuidSchema])).optional(),

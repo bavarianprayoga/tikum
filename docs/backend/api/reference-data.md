@@ -172,7 +172,7 @@ Address and area for a dragged pin (screen 6e). The app calls it once the pin st
 | --- | --- |
 | `lat`, `lng` | Required, as in [`GET /areas/nearby`](#get-areasnearby). |
 
-Upstream: the Geocoding API (`ReverseGeocoder` port), `GET https://maps.googleapis.com/maps/api/geocode/json?latlng={lat},{lng}&language=id&key=…` ([reverse geocoding](https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding)). `language=id` gives the address in Indonesian.
+Upstream: the Geocoding API, `GET https://maps.googleapis.com/maps/api/geocode/json?latlng={lat},{lng}&language=id&key=…` ([reverse geocoding](https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding)). `language=id` gives the address in Indonesian.
 
 | | From the Geocoding answer |
 | --- | --- |

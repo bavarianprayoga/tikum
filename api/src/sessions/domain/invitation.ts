@@ -78,11 +78,7 @@ export class Invitation {
     return this.state.status;
   }
 
-  /**
-   * Valid while the session takes a new participant (thesis note under
-   * Tabel 3.9, participation.md § PATCH /invitations/{id}): `open` or `confirmed`, before the start
-   * and the deadline, with a free spot.
-   */
+  /** Valid while the session takes a new participant (thesis note under Tabel 3.9). */
   isValidFor(session: Session, now: Date): boolean {
     return session.acceptsParticipants(now);
   }

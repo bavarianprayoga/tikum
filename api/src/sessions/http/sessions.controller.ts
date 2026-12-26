@@ -14,6 +14,7 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
 import {
   originOf,
   originQuerySchema,
@@ -29,7 +30,6 @@ import {
   rescheduleSessionSchema,
   searchSessionsQuerySchema,
   searchSessionsResponseSchema,
-  sessionIdParamSchema,
   updateSessionSchema,
   type CancelSessionBody,
   type CreateSessionBody,
@@ -125,7 +125,7 @@ export class SessionsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async get(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Query({ schema: originQuerySchema }) query: OriginQuery,
   ) {
     const session = await this.sessions.get(
@@ -139,7 +139,7 @@ export class SessionsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async update(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: updateSessionSchema }) body: UpdateSessionBody,
   ) {
     const { status, ...fields } = body;
@@ -154,7 +154,7 @@ export class SessionsController {
   @HttpCode(204)
   async delete(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ): Promise<void> {
     await this.sessions.delete(user.id, id);
   }
@@ -164,7 +164,7 @@ export class SessionsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async cancel(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: cancelSessionSchema }) body: CancelSessionBody,
   ) {
     const session = await this.sessions.cancel(user.id, id, body.reason);
@@ -175,7 +175,7 @@ export class SessionsController {
   @ApiCreatedResponse({ standardSchema: sessionSchema })
   async reschedule(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: rescheduleSessionSchema }) body: RescheduleSessionBody,
   ) {
     const session = await this.sessions.reschedule(user.id, id, toPatch(body));

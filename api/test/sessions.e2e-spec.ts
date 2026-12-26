@@ -32,6 +32,9 @@ import {
   uploadCover,
 } from './harness.js';
 
+const byUser = <T extends { user_id: string }>(rows: T[]) =>
+  [...rows].sort((a, b) => a.user_id.localeCompare(b.user_id));
+
 describe('Sessions (e2e)', () => {
   let jobs: SessionJobsService;
   // Ciater in Serpong, not among the 6 areas nearest to `PIN`.
@@ -741,9 +744,6 @@ describe('Sessions (e2e)', () => {
   });
 
   describe('jobs and notifications', () => {
-    const byUser = <T extends { user_id: string }>(rows: T[]) =>
-      [...rows].sort((a, b) => a.user_id.localeCompare(b.user_id));
-
     it('schedules the deadline, start and end jobs and the reminders still ahead when publishing', async () => {
       const host = await onboarded();
       const input = body();
@@ -1764,8 +1764,6 @@ describe('Sessions (e2e)', () => {
           event: 'left_session',
           content: null,
         });
-        const byUser = <T extends { user_id: string }>(rows: T[]) =>
-          [...rows].sort((a, b) => a.user_id.localeCompare(b.user_id));
         await expect(
           ofType(session.id, 'participant_left', 'price_changed'),
         ).resolves.toEqual([
@@ -2539,28 +2537,21 @@ describe('Sessions (e2e)', () => {
       );
     });
 
-    it('names no session for a draft', async () => {
-      const host = await onboarded();
-      const draft = await create(host, { status: 'draft' });
-
-      const html = await page(draft.id);
-
-      expect(html).not.toContain('og:');
-      expect(html).not.toContain('Badminton Doubles');
-      expect(html).toContain('Someone shared a Tikum session with you');
-    });
-
-    it('names no session for a friend_only session', async () => {
-      const host = await onboarded();
-      const session = await create(host, { privacy: 'friend_only' });
-
-      const html = await page(session.id);
-
+    const expectNoSession = async (id: string) => {
+      const html = await page(id);
       expect(html).not.toContain('og:');
       expect(html).not.toContain('Badminton Doubles');
       expect(html).not.toContain('GOR Bintaro');
       expect(html).toContain('Someone shared a Tikum session with you');
-    });
+    };
+
+    it.each([{ status: 'draft' }, { privacy: 'friend_only' }])(
+      'names no session for %o',
+      async (overrides) => {
+        const session = await create(await onboarded(), overrides);
+        await expectNoSession(session.id);
+      },
+    );
 
     it('names no session Tikum removed or whose host deleted their account', async () => {
       const host = await onboarded();
@@ -2570,12 +2561,7 @@ describe('Sessions (e2e)', () => {
           status: 'cancelled',
           cancel_reason: reason,
         });
-
-        const html = await page(session.id);
-
-        expect(html).not.toContain('og:');
-        expect(html).not.toContain('Badminton Doubles');
-        expect(html).not.toContain('GOR Bintaro');
+        await expectNoSession(session.id);
       }
     });
 
@@ -2594,12 +2580,7 @@ describe('Sessions (e2e)', () => {
         .set({ name: 'Deleted user', deleted_at: new Date() })
         .where('id', '=', host.id)
         .execute();
-
-      const html = await page(session.id);
-
-      expect(html).not.toContain('og:');
-      expect(html).not.toContain('Badminton Doubles');
-      expect(html).not.toContain('GOR Bintaro');
+      await expectNoSession(session.id);
     });
 
     it('still names a session its host cancelled', async () => {

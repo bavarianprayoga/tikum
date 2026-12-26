@@ -12,12 +12,7 @@ source "$(dirname "$0")/lib.sh"
 [ $# -ge 1 ] || { echo "usage: $0 check [--no-seed] | record --replace <case name>..." >&2; exit 2; }
 docker ps --format '{{.Names}}' | grep -qx "$API_CONTAINER" || { echo "API not running (api.sh up)" >&2; exit 1; }
 
-mkdir -p "$(dirname "$PERF_LOCK")" "$PERF_RUNS"
-exec 9>"$PERF_LOCK"
-if ! flock -n 9; then
-  echo "waiting for the perf lock ($PERF_LOCK)" >&2
-  flock 9
-fi
+take_perf_lock
 
 args=("$@")
 [ "$1" = check ] && args+=(--out "$PERF_RUNS/$(date -u +%Y%m%dT%H%M%SZ)-contract.txt")

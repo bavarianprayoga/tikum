@@ -17,7 +17,6 @@ import {
   type PlaceDetails,
   type PlaceSuggestion,
 } from './domain/places-provider.js';
-import { ReverseGeocoder } from './domain/reverse-geocoder.js';
 
 /** The host may only pick one of the 6 areas nearest the pin (sessions.md § The area rule). */
 export const NEARBY_AREA_COUNT = 6;
@@ -38,7 +37,6 @@ export class ReferenceService {
     private readonly categories: CategoryRepository,
     private readonly areas: AreaRepository,
     private readonly places: PlacesProvider,
-    private readonly geocoder: ReverseGeocoder,
   ) {}
 
   /**
@@ -87,7 +85,7 @@ export class ReferenceService {
     location: LatLng,
   ): Promise<{ address: string | null } & AreasAt> {
     const [address, areas] = await Promise.all([
-      this.geocoder.reverseGeocode(location),
+      this.places.reverseGeocode(location),
       this.areasAt(location),
     ]);
     return { address, ...areas };
