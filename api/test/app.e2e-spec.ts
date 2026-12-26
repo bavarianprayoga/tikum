@@ -1,29 +1,9 @@
-import { Test } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from './../src/app.module.js';
-import { setupApp } from './../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
+import { app, startApp, stopApp } from './harness.js';
 
 describe('App (e2e)', () => {
-  let app: INestApplication<App>;
-
-  beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-  });
-
-  afterAll(async () => {
-    await app.close();
-  });
-
+  beforeAll(() => startApp());
+  afterAll(stopApp);
   it('GET /v1/health answers ok when the database is reachable', () => {
     return request(app.getHttpServer())
       .get('/v1/health')
