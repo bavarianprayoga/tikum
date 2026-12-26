@@ -91,14 +91,16 @@ export function listedIn(filter: ChatsFilter, viewerId: string) {
  * The `from … where` of the viewer's unread messages in room `r`: `text`
  * messages from others after the viewer's `last_read_at`, all of them when
  * it's `null`, except those hidden from the viewer. System messages don't
- * count; unsent ones do.
+ * count; unsent ones do. With `coalesce`, not an `or`, the time is a condition
+ * on the `(chat_room_id, sent_at desc, id desc)` index: a chat with nothing
+ * new reads no messages.
  */
 function unreadMessages(viewerId: string) {
   return sql`from messages msg
     where msg.chat_room_id = r.id
       and msg.kind = 'text'
       and msg.sender_id <> ${viewerId}::uuid
-      and (m.last_read_at is null or msg.sent_at > m.last_read_at)
+      and msg.sent_at > coalesce(m.last_read_at, '-infinity')
       and ${notHiddenFrom('msg', viewerId)}`;
 }
 

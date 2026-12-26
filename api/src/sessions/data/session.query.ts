@@ -11,7 +11,6 @@ import { profileSummary } from '../../read-models/profile-select.js';
 import { categoryAndArea } from '../../read-models/session-summary.js';
 import {
   blockedEitherWay,
-  friendIdsOf,
   hiddenByBlock,
   hiddenByPrivacy,
   isFriend,
@@ -121,10 +120,7 @@ export function discoverable(eb: SessionExpressions, userId: string) {
           .where('r.hide_session', '=', true),
       ),
     ),
-    eb.or([
-      eb('s.privacy', '<>', 'friend_only'),
-      sql<boolean>`s.host_id in (${friendIdsOf(userId)})`,
-    ]),
+    eb.not(hiddenByPrivacy(userId)),
   ]);
 }
 

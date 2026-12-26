@@ -19,7 +19,7 @@ export function profileSummary(viewerId: string) {
   ];
 }
 
-/** The ProfileSummary of the profile whose id is `idRef`, `null` without one. */
+/** The ProfileSummary of the profile whose id is `idRef`, `null` without one. Not a column of an outer `u`: the sub-select has its own. */
 export function profileOf(idRef: string, viewerId: string) {
   return jsonObjectFrom(
     expressionBuilder<Database>()
