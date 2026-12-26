@@ -308,11 +308,9 @@ export class ParticipantsService {
             ],
       );
       if (issues.length > 0) throw new ValidationFailed(issues);
-      for (const mark of marks) {
-        const participation = joined.get(mark.user_id)!;
-        participation.markAttended(mark.attended);
-        await this.participations.update(trx, participation);
-      }
+      for (const mark of marks)
+        joined.get(mark.user_id)!.markAttended(mark.attended);
+      await this.participations.saveAttendance(trx, id, [...joined.values()]);
       return this.query.participants(trx, id, hostId, userIds);
     });
   }

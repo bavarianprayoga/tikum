@@ -2175,6 +2175,8 @@ describe('Sessions (e2e)', () => {
         await participate(session.id, guest);
         await participate(session.id, other);
         await askToJoin(session.id, requester);
+        const elsewhere = await create(host);
+        await participate(elsewhere.id, guest);
         const record = (
           attendance: { user_id: string; attended: boolean | null }[],
           caller = host,
@@ -2214,6 +2216,9 @@ describe('Sessions (e2e)', () => {
         await expect(participationOf(session.id, other)).resolves.toMatchObject(
           [{ attended: null }],
         );
+        await expect(
+          participationOf(elsewhere.id, guest),
+        ).resolves.toMatchObject([{ attended: null }]);
 
         const { body: error } = await record([
           { user_id: host.id, attended: true },
@@ -2242,10 +2247,19 @@ describe('Sessions (e2e)', () => {
             ]),
           );
 
+        // Saved together, each with their own mark; the last one of a user counts.
         await timed(47 * HOUR, 'finished');
-        await record([{ user_id: guest.id, attended: null }])
-          .expect(200)
-          .expect(({ body }) => expect(body.items[0].attended).toBeNull());
+        await record([
+          { user_id: other.id, attended: true },
+          { user_id: guest.id, attended: null },
+          { user_id: other.id, attended: false },
+        ]).expect(200);
+        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
+          [{ attended: null }],
+        );
+        await expect(participationOf(session.id, other)).resolves.toMatchObject(
+          [{ attended: false }],
+        );
         await timed(49 * HOUR, 'finished');
         await record([{ user_id: guest.id, attended: true }])
           .expect(409)
