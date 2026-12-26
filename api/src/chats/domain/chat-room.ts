@@ -133,12 +133,6 @@ export class ChatRoom {
     return { ...this.state };
   }
 
-  /** The other member of a direct room, `null` in a room of another type. */
-  otherThan(userId: string): string | null {
-    const { createdBy, recipientId } = this.state;
-    return recipientId === userId ? createdBy : recipientId;
-  }
-
   /** Archived session chats are read-only (UC-08 alternate flow 4a). */
   checkWritable(): void {
     if (this.state.isArchived) throw new ChatArchived();
