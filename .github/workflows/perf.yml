@@ -28,6 +28,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The Supabase CLI pulls from public.ecr.aws, which often refuses GitHub's
+  # shared runner addresses ("Data limit exceeded"). GHCR has the same images.
+  SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
+
 concurrency:
   # A new push or the `perf` label replaces a pull request's run; any other
   # label and dispatched runs never cancel one.
