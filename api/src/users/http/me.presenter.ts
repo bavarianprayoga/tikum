@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { timestampSchema } from '../../common/time.js';
+import { iso, timestampSchema } from '../../common/time.js';
 import {
   districtSchema,
   presentDistrict,
@@ -77,7 +77,7 @@ export function presentMe(
     friends_visibility: me.friends_visibility as FriendsVisibility,
     last_seen_visibility: me.last_seen_visibility as LastSeenVisibility,
     interests: me.interests.map(presentCategory),
-    created_at: me.created_at.toISOString(),
+    created_at: iso(me.created_at),
     hosted_count: me.hosted_count,
     attended_count: me.attended_count,
     attendance_recorded_count: me.attendance_recorded_count,

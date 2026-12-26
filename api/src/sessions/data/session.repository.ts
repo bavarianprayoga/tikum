@@ -84,32 +84,23 @@ function toRow(state: Readonly<SessionState>) {
  */
 @Injectable()
 export class SessionRepository {
-  find(db: Executor, id: string): Promise<Session | null> {
-    return this.load(db, id, false);
-  }
-
-  /** Locks the session row (lock order session → participations → chat room, conventions.md § Concurrency). */
-  findForUpdate(db: Executor, id: string): Promise<Session | null> {
-    return this.load(db, id, true);
-  }
-
   /**
-   * The lock is a statement of its own, and the count runs in the next: a
-   * statement that waited for the lock would miss the join it waited for
-   * (participation.md § Capacity).
+   * Locks the session row (lock order session → participations → chat room,
+   * conventions.md § Concurrency). The lock is a statement of its own, and
+   * the count runs in the next: a statement that waited for the lock would
+   * miss the join it waited for (participation.md § Capacity).
    */
-  private async load(
-    db: Executor,
-    id: string,
-    forUpdate: boolean,
-  ): Promise<Session | null> {
-    if (forUpdate)
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('id', '=', id)
-        .forUpdate()
-        .execute();
+  async findForUpdate(db: Executor, id: string): Promise<Session | null> {
+    await db
+      .selectFrom('sessions')
+      .select('id')
+      .where('id', '=', id)
+      .forUpdate()
+      .execute();
+    return this.find(db, id);
+  }
+
+  async find(db: Executor, id: string): Promise<Session | null> {
     const row = await db
       .selectFrom('sessions as s')
       .selectAll('s')

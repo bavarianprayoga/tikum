@@ -37,15 +37,6 @@ export interface DirectRecipient {
   blocked: boolean;
 }
 
-/**
- * What sending depends on beyond the room: in a direct room, whether the
- * caller blocked the other member. A block the other way doesn't refuse:
- * the message is hidden from the blocker (chats.md § Blocks).
- */
-export interface SendContext {
-  blocked: boolean;
-}
-
 /** Not a room the caller is a member of (chats.md § Room types and membership). */
 export class ChatNotFound extends DomainError {
   constructor() {
@@ -149,13 +140,15 @@ export class ChatRoom {
 
   /**
    * `POST /chats/{id}/messages` (chats.md): not archived; in a direct room
-   * the caller hasn't blocked the other member (`SendContext`) and the
-   * request isn't declined. The sender of a pending request keeps sending.
+   * the caller hasn't blocked the other member (`blocked`) and the request
+   * isn't declined. A block the other way doesn't refuse: the message is
+   * hidden from the blocker (chats.md § Blocks). The sender of a pending
+   * request keeps sending.
    */
-  checkSend(context: SendContext): void {
+  checkSend(blocked: boolean): void {
     this.checkWritable();
     if (this.state.type !== 'direct') return;
-    if (context.blocked) throw new MessageNotAllowed();
+    if (blocked) throw new MessageNotAllowed();
     if (this.state.requestStatus === 'declined')
       throw new MessageRequestDeclined();
   }

@@ -42,7 +42,7 @@ function toDomainError(error: unknown): unknown {
 export class ProfileRepository {
   /**
    * Locks the live profile, or `null` for a deleted one. The lock is taken in
-   * a statement of its own, as `SessionRepository.load` does: a statement
+   * a statement of its own, as `SessionRepository.findForUpdate` does: a statement
    * that waited re-reads only the locked row, and would return the interests
    * from before a concurrent `PATCH /me`.
    */

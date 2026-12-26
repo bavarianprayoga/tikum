@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
+import { iso, timestampSchema } from '../../common/time.js';
 import {
   presentSessionSummary,
   sessionSummarySchema,
@@ -43,7 +43,7 @@ export function presentNotification(
     tab: tabOf(notification.type),
     content: notification.content,
     is_read: notification.is_read,
-    sent_at: notification.sent_at.toISOString(),
+    sent_at: iso(notification.sent_at),
     session:
       notification.session &&
       presentSessionSummary(notification.session, uploads),

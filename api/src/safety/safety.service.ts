@@ -28,6 +28,7 @@ import {
   REASON_PHRASES,
   Report,
   ReportTargetNotFound,
+  type ReportReason,
   type ReportTarget,
   type ReviewDecision,
 } from './domain/report.js';
@@ -198,7 +199,7 @@ export class SafetyService {
                   target.type === 'session'
                     ? { type: 'session', name: report.session_name! }
                     : { type: target.type },
-                reason: REASON_PHRASES[report.reason],
+                reason: REASON_PHRASES[report.reason as ReportReason],
                 actorId: null,
               },
               [offenderId],
