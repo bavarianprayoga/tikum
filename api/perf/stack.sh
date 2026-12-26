@@ -35,8 +35,6 @@ const swaps = [
   ['"port": 54327', '"port": ${PORT_ANALYTICS}'],
   ['"port": 54329', '"port": ${PORT_POOLER}'],
   ['"inspector_port": 8083', '"inspector_port": ${PORT_INSPECTOR}'],
-  // The perf data comes from api/perf/seed.sql, not the sample seed.
-  ['"enabled": true,\n      // Specifies an ordered list of seed files', '"enabled": false,\n      // Specifies an ordered list of seed files'],
   // Tokens name the issuer the API derives from its SUPABASE_URL, which
   // points at the proxy.
   ['// "jwt_issuer": "",', '"jwt_issuer": "${INTERNAL_SUPABASE_URL}/auth/v1",'],

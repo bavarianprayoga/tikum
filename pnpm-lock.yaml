@@ -246,9 +246,6 @@ importers:
       '@nestjs/cli':
         specifier: ^12.0.0
         version: 12.0.15(@types/node@24.19.4)(prettier@3.10.1)(tsconfig-paths-webpack-plugin@4.2.0)
-      '@nestjs/schematics':
-        specifier: ^12.0.0
-        version: 12.0.17(@typescript/typescript6@6.0.2)(chokidar@5.0.0)(prettier@3.10.1)
       '@nestjs/testing':
         specifier: ^12.0.1
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
@@ -3631,19 +3628,6 @@ snapshots:
       tslib: 2.9.1
     transitivePeerDependencies:
       - supports-color
-
-  '@nestjs/schematics@12.0.17(@typescript/typescript6@6.0.2)(chokidar@5.0.0)(prettier@3.10.1)':
-    dependencies:
-      '@angular-devkit/core': 22.2.7(chokidar@5.0.0)
-      '@angular-devkit/schematics': 22.2.7(chokidar@5.0.0)
-      comment-json: 5.0.0
-      jsonc-parser: 3.3.1
-      pluralize: 8.0.0
-      typescript: '@typescript/typescript6@6.0.2'
-    optionalDependencies:
-      prettier: 3.10.1
-    transitivePeerDependencies:
-      - chokidar
 
   '@nestjs/schematics@12.0.17(chokidar@5.0.0)(prettier@3.10.1)(typescript@6.0.3)':
     dependencies:

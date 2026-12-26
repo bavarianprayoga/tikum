@@ -142,7 +142,7 @@ Details for a picked suggestion, plus the area the place lies in.
 | `place_id` (path) | Google place id. Accepted characters: `A–Z a–z 0–9 _ -`, at most 512, so the value can't change the upstream URL path; anything else is `400 VALIDATION_FAILED`. |
 | `session_token` | Optional UUID: the token from the autocomplete calls, which ends the session. Omitted when re-fetching a stored `place_id` outside a search. |
 
-Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{place_id}?languageCode=id[&sessionToken=…]` with `X-Goog-FieldMask: id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri` ([Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)). Never `*`, which bills the most expensive tier. `languageCode=id` gives the address in Indonesian, as it's written on site. `shortFormattedAddress` is requested but not returned yet.
+Upstream: Place Details (New), `GET https://places.googleapis.com/v1/places/{place_id}?languageCode=id[&sessionToken=…]` with `X-Goog-FieldMask: id,displayName,formattedAddress,location,googleMapsUri` ([Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details)). Never `*`, which bills the most expensive tier. `languageCode=id` gives the address in Indonesian, as it's written on site.
 
 ```json
 {

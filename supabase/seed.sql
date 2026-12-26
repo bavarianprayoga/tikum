@@ -1,3 +1,0 @@
--- Runs after the migrations on `pnpm exec supabase db reset`.
--- Sample users and sessions go here. Reference data (categories, districts,
--- areas) comes from migrations, because the hosted project runs no seed files.

@@ -331,7 +331,7 @@ Summarised from the tables above. Every foreign key used in a join or a cascade 
 ```bash
 pnpm exec supabase migration new create_sessions   # supabase/migrations/<timestamp>_create_sessions.sql
 # write the SQL: table, constraints, indexes, enable row level security
-pnpm exec supabase db reset                        # rebuild local DB from all migrations + seed.sql
+pnpm exec supabase db reset                        # rebuild local DB from all migrations
 # regenerate the API types (below), adjust repositories, run tests
 ```
 
@@ -373,10 +373,9 @@ Kysely's pool keeps its connections open between requests, because opening one t
 
 ## Seed data
 
-`supabase/seed.sql` runs after migrations on `supabase db reset`. Data the hosted project also needs comes from migrations, because seed files don't run there.
+Reference data comes from migrations, on the hosted project and on `supabase db reset`. There is no sample data and no seed file.
 
 | Data | Source |
 | --- | --- |
-| `categories` | The 7 categories of [reference-data.md § Category rules](api/reference-data.md#category-rules), ids 1–7 in this order: `sports`, `games`, `automotive`, `food_drinks`, `entertainment`, `creative_learning`, `others`. Inserted by the migration `insert_categories`, not by `seed.sql`. |
+| `categories` | The 7 categories of [reference-data.md § Category rules](api/reference-data.md#category-rules), ids 1–7 in this order: `sports`, `games`, `automotive`, `food_drinks`, `entertainment`, `creative_learning`, `others`. Inserted by the migration `insert_categories`. |
 | `districts`, `areas` | The whole provinces of DKI Jakarta, Jawa Barat and Banten: 826 kecamatan and their 7,776 kelurahan/desa, inserted by the migration `import_districts_and_areas`. The whole provinces, not only South Jakarta and South Tangerang, because venues near the edge lie outside them (BSD Green Office Park is in Cisauk, Kabupaten Tangerang); where Tikum is promoted isn't a database limit. Codes and names: [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) `db/wilayah.sql` (Kepmendagri No 300.2.2-2430 Tahun 2025, MIT). Centre points: `lat`/`lng` of [cahyadsn/wilayah_boundaries](https://github.com/cahyadsn/wilayah_boundaries) `db/kec/` and `db/kel/` (MIT). Boundaries: the `path` of the same `db/kel/` files, added by the migration `add_area_boundaries` (about 13 MB in the database). The commit SHAs and the licence notice are in the migrations' headers. Generated once from those files, never by executing their SQL. The 73 kelurahan/desa of the former development subset in `seed.sql` (10 kecamatan around South Jakarta and South Tangerang) come first, so they keep their ids, and the hosted project, which had them from the seed, skips them. |
-| Sample users and sessions | Local only. Users are created through the Auth admin API by a script, because `auth.users` rows need hashed passwords. |

@@ -160,10 +160,6 @@ export class Profile {
     });
   }
 
-  get id(): string {
-    return this.state.id;
-  }
-
   /** The state to persist. */
   toState(): Readonly<ProfileState> {
     return this.state;

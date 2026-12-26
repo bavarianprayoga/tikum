@@ -287,7 +287,7 @@ export class SessionNotReschedulable extends DomainError {
   }
 }
 
-export class SessionNotJoinable extends DomainError {
+class SessionNotJoinable extends DomainError {
   constructor() {
     super(
       409,
@@ -297,25 +297,25 @@ export class SessionNotJoinable extends DomainError {
   }
 }
 
-export class NotFriendOfHost extends DomainError {
+class NotFriendOfHost extends DomainError {
   constructor() {
     super(403, 'NOT_FRIEND_OF_HOST', "Only the host's friends may join");
   }
 }
 
-export class RequestRejected extends DomainError {
+class RequestRejected extends DomainError {
   constructor() {
     super(409, 'REQUEST_REJECTED', 'The host rejected your request');
   }
 }
 
-export class SessionFull extends DomainError {
+class SessionFull extends DomainError {
   constructor() {
     super(409, 'SESSION_FULL', 'This session has no free spots.');
   }
 }
 
-export class HostCannotLeave extends DomainError {
+class HostCannotLeave extends DomainError {
   constructor() {
     super(
       409,
@@ -354,7 +354,7 @@ export class LocationRequired extends DomainError {
   }
 }
 
-export class AreaNotNearPin extends DomainError {
+class AreaNotNearPin extends DomainError {
   constructor() {
     super(
       400,
@@ -550,10 +550,6 @@ export class Session {
 
   get areaId(): number | null {
     return this.state.areaId;
-  }
-
-  get placeId(): string | null {
-    return this.state.placeId;
   }
 
   get coverPhotoPath(): string | null {

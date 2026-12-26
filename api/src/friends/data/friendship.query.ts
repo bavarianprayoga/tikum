@@ -193,7 +193,7 @@ export class FriendshipQuery {
         'u.username',
         'u.name',
         'u.photo_path',
-        relationshipOf('f', viewerId).as('relationship'),
+        relationshipOf(viewerId).as('relationship'),
       ])
       .where((eb) =>
         eb.or([

@@ -28,7 +28,7 @@ export class InvitationExpired extends DomainError {
   }
 }
 
-export class InvalidTransition extends DomainError {
+class InvalidTransition extends DomainError {
   constructor(from: InvitationStatus, to: InvitationStatus) {
     super(
       409,

@@ -1,10 +1,7 @@
 {
   "name": "api",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
   "private": true,
-  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json --incremental false",
@@ -20,9 +17,7 @@
     "layers": "depcruise src",
     "duplicates": "jscpd --fail-on-new-clones=0 --new-only --baseline-from-ref",
     "test": "vitest run",
-    "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
-    "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:integration": "vitest run --config ./vitest.config.integration.ts",
     "db:types": "kysely-codegen --url postgresql://postgres:postgres@127.0.0.1:54322/postgres --include-pattern 'public.*' --out-file src/database/database.types.ts && prettier --write src/database/database.types.ts"
@@ -48,7 +43,6 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
-    "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",

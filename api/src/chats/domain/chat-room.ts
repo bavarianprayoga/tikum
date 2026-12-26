@@ -13,7 +13,7 @@ export type ChatRoomType = 'session' | 'direct' | 'group';
 export type RequestStatus = 'pending' | 'accepted' | 'declined';
 
 /** A group's members, the creator included (chats.md § POST /chats). */
-export const MAX_GROUP_MEMBERS = 50;
+const MAX_GROUP_MEMBERS = 50;
 
 export interface ChatRoomState {
   id: string;
@@ -59,7 +59,7 @@ export class MessageNotAllowed extends DomainError {
   }
 }
 
-export class MessageRequestDeclined extends DomainError {
+class MessageRequestDeclined extends DomainError {
   constructor() {
     super(
       403,
@@ -69,7 +69,7 @@ export class MessageRequestDeclined extends DomainError {
   }
 }
 
-export class ChatArchived extends DomainError {
+class ChatArchived extends DomainError {
   constructor() {
     super(409, 'CHAT_ARCHIVED', 'Archived chats are read-only');
   }
@@ -132,10 +132,6 @@ export class ChatRoom {
     if (!acceptsMessagesFrom(recipient.messagePermission, recipient))
       throw new MessageNotAllowed();
     return recipient.isFriend ? null : 'pending';
-  }
-
-  get id(): string {
-    return this.state.id;
   }
 
   get type(): ChatRoomType {

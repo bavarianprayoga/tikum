@@ -29,7 +29,6 @@ runtime:
           data: { email: "chat-" + suffix + "@example.com", password: "chat-" + suffix + "-pw1" },
         });
         const guestToken = signUp.data.access_token;
-        bru.setVar("chatGuestToken", guestToken);
         bru.setVar("chatGuestId", signUp.data.user.id);
         await bru.sendRequest({
           method: "POST",
@@ -88,7 +87,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Starts a direct chat: [`POST /chats`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chats), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Account → Create my profile** first. The pre-request script signs up a throwaway guest through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key), creates the guest's profile (`POST /me`, name "Kevin"), and makes the guest the signed-in user's friend (`POST /friends` as the guest, `PATCH /friends/{id}` as the signed-in user). Between friends the room is a plain chat (`request_status: null`); with a non-friend whose `message_permission` is `everyone` it's a message request (`pending`). The runtime variables `chatGuestToken`, `chatGuestId` and `chatRoomId` serve the rest of the folder. Each run leaves one more guest in local Auth.
+  Starts a direct chat: [`POST /chats`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chats), response object [ChatRoom](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#chatroom). Run **Account → Create my profile** first. The pre-request script signs up a throwaway guest through Supabase Auth (`POST {supabaseUrl}/auth/v1/signup` with the publishable key), creates the guest's profile (`POST /me`, name "Kevin"), and makes the guest the signed-in user's friend (`POST /friends` as the guest, `PATCH /friends/{id}` as the signed-in user). Between friends the room is a plain chat (`request_status: null`); with a non-friend whose `message_permission` is `everyone` it's a message request (`pending`). The runtime variables `chatGuestId` and `chatRoomId` serve the rest of the folder. Each run leaves one more guest in local Auth.
 
   | Status | `code` | When |
   | --- | --- | --- |

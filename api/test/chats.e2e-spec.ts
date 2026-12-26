@@ -78,12 +78,11 @@ describe('Chats (e2e)', () => {
   async function group(
     caller: TestUser,
     members: { id: string }[],
-    name = 'Sunmori crew',
   ): Promise<Room> {
     const { body } = await as(caller)
       .post('/v1/chats', {
         type: 'group',
-        name,
+        name: 'Sunmori crew',
         member_ids: members.map((m) => m.id),
       })
       .expect(201);
