@@ -97,6 +97,20 @@ describe('Blocks and reports (e2e)', () => {
       })
       .execute();
 
+  /** Waits until another connection is blocked by a lock `trx` holds. */
+  const untilBlockedBy = async (trx: Executor) => {
+    const { rows } = await sql<{
+      pid: number;
+    }>`select pg_backend_pid() as pid`.execute(trx);
+    await vi.waitFor(async () => {
+      const { rows: blocked } =
+        await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
+          db,
+        );
+      expect(blocked).not.toHaveLength(0);
+    });
+  };
+
   /** Closes the report as a review that found nothing. */
   const closeReport = (executor: Executor, id: string) =>
     executor
@@ -222,6 +236,10 @@ describe('Blocks and reports (e2e)', () => {
       .where((eb) =>
         eb.or([eb('reporter_id', 'in', userIds), eb('user_id', 'in', userIds)]),
       )
+      .execute();
+    await db
+      .deleteFrom('moderation_decisions')
+      .where('offender_id', 'in', userIds)
       .execute();
     await db
       .deleteFrom('notifications')
@@ -528,19 +546,10 @@ describe('Blocks and reports (e2e)', () => {
                 requested_at: new Date(),
               })
               .execute();
-          const { rows } = await sql<{
-            pid: number;
-          }>`select pg_backend_pid() as pid`.execute(trx);
           response = as(caller)
             .post('/v1/blocks', { user_id: target.id })
             .then((r) => r);
-          await vi.waitFor(async () => {
-            const { rows: waiting } =
-              await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
-                db,
-              );
-            expect(waiting).toHaveLength(1);
-          });
+          await untilBlockedBy(trx);
         });
 
         expect((await response).status).toBe(201);
@@ -1429,15 +1438,7 @@ describe('Blocks and reports (e2e)', () => {
           unsend,
         );
         const review = safety.reviewReport(id, { type: 'warn' });
-        await expect
-          .poll(async () => {
-            const { rows } = await sql`
-              select 1 from pg_stat_activity
-              where wait_event_type = 'Lock' and query like '%from "chat_rooms"%for update%'
-            `.execute(db);
-            return rows.length;
-          })
-          .toBeGreaterThan(0);
+        await untilBlockedBy(unsend);
         await unsend
           .updateTable('messages')
           .set({ content: null, unsent_at: new Date() })
@@ -1490,15 +1491,7 @@ describe('Blocks and reports (e2e)', () => {
         // The other review holds the report's lock until it commits.
         await closeReport(other, id);
         const review = safety.reviewReport(id, { type: 'ban' });
-        await expect
-          .poll(async () => {
-            const { rows } = await sql`
-              select 1 from pg_stat_activity
-              where wait_event_type = 'Lock' and query like '%from "reports"%for update%'
-            `.execute(db);
-            return rows.length;
-          })
-          .toBeGreaterThan(0);
+        await untilBlockedBy(other);
         await other.commit().execute();
         await expect(review).resolves.toEqual({ outcome: 'already_reviewed' });
         expect(ban).not.toHaveBeenCalled();

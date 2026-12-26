@@ -271,6 +271,10 @@ describe('Discovery (e2e)', () => {
       .where('reporter_id', 'in', userIds)
       .execute();
     await db
+      .deleteFrom('moderation_decisions')
+      .where('offender_id', 'in', userIds)
+      .execute();
+    await db
       .deleteFrom('notifications')
       .where((eb) =>
         eb.or([eb('user_id', 'in', userIds), eb('actor_id', 'in', userIds)]),

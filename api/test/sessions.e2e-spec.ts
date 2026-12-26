@@ -1730,9 +1730,15 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const first = await create(host);
       const second = await create(host);
-      const { body: draft } = await as(host)
-        .post('/v1/sessions', { status: 'draft', name: 'Later' })
-        .expect(201);
+      const drafts: string[] = [];
+      for (const name of ['Later', 'Much later'])
+        drafts.unshift(
+          (
+            await as(host)
+              .post('/v1/sessions', { status: 'draft', name })
+              .expect(201)
+          ).body.id,
+        );
 
       const { body: page } = await as(host)
         .get('/v1/me/sessions?limit=1')
@@ -1750,14 +1756,19 @@ describe('Sessions (e2e)', () => {
       await as(host)
         .get('/v1/me/sessions?scope=past')
         .expect(200, { items: [], next_cursor: null });
-      await as(host)
-        .get('/v1/me/sessions?scope=drafts')
-        .expect(200)
-        .expect(({ body }) =>
-          expect(body.items.map((s: { id: string }) => s.id)).toEqual([
-            draft.id,
-          ]),
-        );
+      // The last edited first, and paged by that instant: a draft can lack a start.
+      const { body: newest } = await as(host)
+        .get('/v1/me/sessions?scope=drafts&limit=1')
+        .expect(200);
+      const { body: oldest } = await as(host)
+        .get(
+          `/v1/me/sessions?scope=drafts&limit=1&cursor=${newest.next_cursor}`,
+        )
+        .expect(200);
+      expect([...newest.items, ...oldest.items].map((s) => s.id)).toEqual(
+        drafts,
+      );
+      expect(oldest.next_cursor).toBeNull();
 
       for (const query of ['cursor=garbage', 'limit=51', 'scope=all'])
         await as(host)
