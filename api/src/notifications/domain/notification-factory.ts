@@ -197,8 +197,8 @@ function render(notice: Notice, actorName: string | null): string {
 
 /**
  * Builds `notifications` rows from a notice (docs/backend/architecture.md §
- * Side effects). `actorName` is the actor's display name, which the
- * participation templates name; `null` without an actor.
+ * Side effects). `actorName` is the actor's display name; `null` unless the
+ * type is in `AFTER_ACTOR`.
  */
 export class NotificationFactory {
   build(notice: Notice, actorName: string | null): NewNotification {
