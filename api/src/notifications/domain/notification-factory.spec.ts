@@ -3,7 +3,6 @@ import {
   NotificationFactory,
   type Notice,
   type NoticeSession,
-  type Recipient,
 } from './notification-factory.js';
 
 const HOST = '6f1c2b6e-1d7e-4a1c-9a43-1f3f6f1b2a10';
@@ -18,39 +17,25 @@ const SESSION: NoticeSession = {
   minParticipants: 5,
   filled: 3,
 };
-const USER: Recipient = { id: '0a3e6c2d-7b1f-4f0e-8d5c-2b9a4e7f1c33' };
-const OTHER: Recipient = { id: '1b4f7d3e-8c2a-4a1f-9e6d-3c0b5f8a2d44' };
+const USER = '0a3e6c2d-7b1f-4f0e-8d5c-2b9a4e7f1c33';
 
 const factory = new NotificationFactory();
-const contents = (
-  notice: Notice,
-  recipients: readonly Recipient[] = [USER],
-  actorName: string | null = null,
-) => factory.build(notice, recipients, actorName).map((row) => row.content);
+const content = (notice: Notice, actorName: string | null = null) =>
+  factory.build(notice, actorName).content;
 
 describe('NotificationFactory', () => {
-  it('writes one row per recipient, naming the actor', () => {
+  it("fills the row's columns from the notice, naming the actor", () => {
     const notice: Notice = {
       type: 'participant_joined',
       session: SESSION,
       actorId: HOST,
     };
-    expect(factory.build(notice, [USER, OTHER], 'Kevin')).toEqual([
-      {
-        user_id: USER.id,
-        session_id: SESSION.id,
-        actor_id: HOST,
-        type: 'participant_joined',
-        content: 'Kevin joined Badminton Doubles.',
-      },
-      {
-        user_id: OTHER.id,
-        session_id: SESSION.id,
-        actor_id: HOST,
-        type: 'participant_joined',
-        content: 'Kevin joined Badminton Doubles.',
-      },
-    ]);
+    expect(factory.build(notice, 'Kevin')).toEqual({
+      session_id: SESSION.id,
+      actor_id: HOST,
+      type: 'participant_joined',
+      content: 'Kevin joined Badminton Doubles.',
+    });
   });
 
   it('starts every text that names the actor so that a deletion finds the name', () => {
@@ -73,8 +58,8 @@ describe('NotificationFactory', () => {
     ];
     for (const notice of notices) {
       const words = AFTER_ACTOR[notice.type as keyof typeof AFTER_ACTOR];
-      const [before] = contents(notice, [USER], 'Kevin');
-      const [after] = contents(notice, [USER], 'Deleted user');
+      const before = content(notice, 'Kevin');
+      const after = content(notice, 'Deleted user');
       expect(
         before.replace(new RegExp(`^.*? (?=${words} )`), 'Deleted user '),
       ).toBe(after);
@@ -83,13 +68,13 @@ describe('NotificationFactory', () => {
 
   it('writes dates in Asia/Jakarta', () => {
     expect(
-      contents({
+      content({
         type: 'session_updated',
         change: 'confirmed',
         session: SESSION,
         actorId: null,
       }),
-    ).toEqual(['Badminton Doubles is confirmed for Mon 16 Nov at 00:30.']);
+    ).toBe('Badminton Doubles is confirmed for Mon 16 Nov at 00:30.');
   });
 
   it('tells the host the count 3 hours before the deadline', () => {
@@ -99,9 +84,9 @@ describe('NotificationFactory', () => {
       session: SESSION,
       actorId: null,
     };
-    expect(contents(notice, [{ id: HOST }])).toEqual([
+    expect(content(notice)).toBe(
       'Badminton Doubles has 3 of 5 minimum participants. The deadline is Sun 15 Nov at 19:00.',
-    ]);
+    );
   });
 
   it("gives the participant's reason for leaving, none for a deleted account", () => {
@@ -109,30 +94,28 @@ describe('NotificationFactory', () => {
       type: 'participant_left',
       reason,
       session: SESSION,
-      actorId: USER.id,
+      actorId: USER,
     });
-    expect(contents(left('Misclick'), [{ id: HOST }], 'Bima')).toEqual([
+    expect(content(left('Misclick'), 'Bima')).toBe(
       'Bima left Badminton Doubles. Reason: Misclick',
-    ]);
-    expect(contents(left(null), [{ id: HOST }], 'Bima')).toEqual([
-      'Bima left Badminton Doubles.',
-    ]);
+    );
+    expect(content(left(null), 'Bima')).toBe('Bima left Badminton Doubles.');
   });
 
   it('shortens rupiah, rounding up to one decimal', () => {
     const fee = (amount: number) =>
-      contents({
+      content({
         type: 'price_changed',
         fee: amount,
         session: SESSION,
         actorId: null,
-      }).map((content) => content.replace(/^Badminton Doubles now costs /, ''));
-    expect(fee(500)).toEqual(['Rp500 per person.']);
-    expect(fee(62500)).toEqual(['Rp62.5k per person.']);
-    expect(fee(62401)).toEqual(['Rp62.5k per person.']);
-    expect(fee(999900)).toEqual(['Rp999.9k per person.']);
-    expect(fee(999901)).toEqual(['Rp1jt per person.']);
-    expect(fee(1250000)).toEqual(['Rp1.3jt per person.']);
+      }).replace(/^Badminton Doubles now costs /, '');
+    expect(fee(500)).toBe('Rp500 per person.');
+    expect(fee(62500)).toBe('Rp62.5k per person.');
+    expect(fee(62401)).toBe('Rp62.5k per person.');
+    expect(fee(999900)).toBe('Rp999.9k per person.');
+    expect(fee(999901)).toBe('Rp1jt per person.');
+    expect(fee(1250000)).toBe('Rp1.3jt per person.');
   });
 
   it('invites friends, and old participants with "rescheduled" only when the start moved', () => {
@@ -144,14 +127,13 @@ describe('NotificationFactory', () => {
             replaced: { name: string; startTime: Date };
           },
     ) =>
-      contents(
+      content(
         { type: 'invitation', ...event, session: SESSION, actorId: HOST },
-        [USER],
         'Dimas',
       );
-    expect(invitation({ source: 'friend' })).toEqual([
+    expect(invitation({ source: 'friend' })).toBe(
       'Dimas invited you to Badminton Doubles.',
-    ]);
+    );
     // The old session's name, the new session's start.
     expect(
       invitation({
@@ -161,12 +143,12 @@ describe('NotificationFactory', () => {
           startTime: new Date('2026-11-14T12:00:00.000Z'),
         },
       }),
-    ).toEqual(['Dimas rescheduled Sunday Doubles to Mon 16 Nov at 00:30.']);
+    ).toBe('Dimas rescheduled Sunday Doubles to Mon 16 Nov at 00:30.');
     expect(
       invitation({
         source: 'reschedule',
         replaced: { name: 'Sunday Doubles', startTime: SESSION.startTime },
       }),
-    ).toEqual(['Dimas replaced Sunday Doubles with a new session.']);
+    ).toBe('Dimas replaced Sunday Doubles with a new session.');
   });
 });

@@ -74,13 +74,8 @@ export type Notice =
     })
   | (SystemEvent & { actorId: null });
 
-export interface Recipient {
-  id: string;
-}
-
-/** A `notifications` row to insert. */
+/** The columns of a notice's `notifications` rows, the same for every recipient. */
 export interface NewNotification {
-  user_id: string;
   session_id: string | null;
   actor_id: string | null;
   type: NoticeEvent['type'];
@@ -219,17 +214,12 @@ function render(notice: Notice, actorName: string | null): string {
  * participation templates name; `null` without an actor.
  */
 export class NotificationFactory {
-  build(
-    notice: Notice,
-    recipients: readonly Recipient[],
-    actorName: string | null,
-  ): NewNotification[] {
-    return recipients.map((recipient) => ({
-      user_id: recipient.id,
+  build(notice: Notice, actorName: string | null): NewNotification {
+    return {
       session_id: 'session' in notice ? notice.session.id : null,
       actor_id: notice.actorId,
       type: notice.type,
       content: render(notice, actorName),
-    }));
+    };
   }
 }

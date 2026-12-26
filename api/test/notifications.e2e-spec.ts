@@ -225,6 +225,12 @@ describe('Notifications (e2e)', () => {
         eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
       )
       .execute();
+    await db
+      .deleteFrom('blocks')
+      .where((eb) =>
+        eb.or([eb('blocker_id', 'in', ids), eb('blocked_id', 'in', ids)]),
+      )
+      .execute();
     await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
     await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
     await db

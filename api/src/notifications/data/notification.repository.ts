@@ -12,7 +12,6 @@ import {
 import {
   AFTER_ACTOR,
   type NewNotification,
-  type Recipient,
 } from '../domain/notification-factory.js';
 import {
   pushSettingsType,
@@ -20,46 +19,49 @@ import {
 } from '../domain/push.js';
 
 /**
- * `notifications` rows, the recipients' display names, read marks, and what
+ * `notifications` rows, the actor's display name, read marks, and what
  * push delivery reads and deletes (`device_tokens`).
  */
 @Injectable()
 export class NotificationRepository {
   constructor(private readonly scheduler: JobScheduler) {}
 
-  /** The users and their display names. */
-  async recipients(
-    db: Executor,
-    userIds: readonly string[],
-  ): Promise<(Recipient & { name: string })[]> {
-    return db
+  /** The user's display name, `null` without a profile. */
+  async nameOf(db: Executor, userId: string): Promise<string | null> {
+    const row = await db
       .selectFrom('profiles')
-      .select(['id', 'name'])
-      .where('id', 'in', userIds)
-      .execute();
+      .select('name')
+      .where('id', '=', userId)
+      .executeTakeFirst();
+    return row?.name ?? null;
   }
 
   /**
-   * The one insert path for notifications, with a `notification-delivery`
-   * job per pushed row in the same transaction; a type that is never pushed
-   * gets none (docs/backend/notifications.md § How a notification is
-   * created). No rows is nothing to do: an empty `values` list isn't valid
-   * SQL, and a recipient deleted after the caller read it leaves none.
+   * The one insert path for notifications: a row per user, with a
+   * `notification-delivery` job each in the same transaction; a type that is
+   * never pushed gets none (docs/backend/notifications.md § How a
+   * notification is created). A user deleted after the caller read their id
+   * has no profile and gets no row.
    */
-  async insert(db: Executor, rows: readonly NewNotification[]): Promise<void> {
-    if (rows.length === 0) return;
-    const inserted = await db
+  async insert(
+    db: Executor,
+    notification: NewNotification,
+    userIds: readonly string[],
+  ): Promise<void> {
+    const { session_id, actor_id, type, content } = notification;
+    const rows = await db
       .insertInto('notifications')
-      .values([...rows])
-      .returning(['id', 'type'])
+      .columns(['user_id', 'session_id', 'actor_id', 'type', 'content'])
+      .expression(
+        sql`select id, ${session_id}::uuid, ${actor_id}::uuid, ${type}, ${content}
+          from profiles where id = any(${userIds}::uuid[])`,
+      )
+      .returning('id')
       .execute();
-    const pushed = inserted.filter(
-      (r) => pushSettingsType(r.type as NotificationType) !== null,
-    );
-    if (pushed.length === 0) return;
+    if (rows.length === 0 || pushSettingsType(type) === null) return;
     await this.scheduler.deliverNotifications(
       db,
-      pushed.map((r) => r.id),
+      rows.map((r) => r.id),
     );
   }
 

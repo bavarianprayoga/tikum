@@ -32,7 +32,7 @@ flowchart LR
     FCM --> App
 ```
 
-Thesis §2.1.8 puts the API in the same region as the Supabase project, so each request's database round trips stay within the region. The test deployment doesn't yet: the API's server is in OCI `ap-batam-1` and the hosted project in Tokyo (`ap-northeast-1`), about 75 ms apart ([Hosting](#hosting)).
+Thesis §2.1.8 puts the API in the same region as the Supabase project, so each request's database round trips stay within the region. The test deployment doesn't yet: the API's server is in OCI `ap-batam-1` and the hosted project in Singapore (`ap-southeast-1`), about 4 ms apart ([Hosting](#hosting)).
 
 ## Layers
 
@@ -304,7 +304,7 @@ With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of p
 
 | Effect | When | How |
 | --- | --- | --- |
-| Notification rows | Same transaction as the change | `NotificationFactory` builds rows from the domain event and the recipients; the repository inserts them with `trx`. |
+| Notification rows | Same transaction as the change | `NotificationFactory` builds the row's columns from the domain event; the repository inserts one row per recipient with `trx`. |
 | Push | After commit, asynchronously | A `notification-delivery` / `chat-message-push` job is enqueued in the same transaction ([jobs.md](jobs.md#delivery-jobs)). FCM is never called inside a request. |
 | Auth soft delete (`DELETE /me`) | After commit, asynchronously | An `auth-user-delete` job is enqueued in the same transaction and retried while Auth fails ([jobs.md](jobs.md#auth-user-delete)). |
 | Scheduled work | Same transaction as the change | `JobScheduler.upsert(…, { db: fromKysely(trx) })` ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |

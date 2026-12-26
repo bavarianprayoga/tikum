@@ -134,7 +134,13 @@ describe('JwtAuthGuard', () => {
   });
 
   it.each<[string, FetchImplementation]>([
-    ['a network error', () => Promise.reject(new TypeError('fetch failed'))],
+    [
+      'a network error',
+      () =>
+        Promise.reject(
+          new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') }),
+        ),
+    ],
     ['a non-200 response', async () => new Response(null, { status: 503 })],
     ['an unparseable response', async () => new Response('<html>')],
     [
@@ -145,8 +151,10 @@ describe('JwtAuthGuard', () => {
         ),
     ],
   ])(
-    'answers a valid token with UPSTREAM_UNAVAILABLE when fetching the key set fails with %s',
+    'answers a valid token with UPSTREAM_UNAVAILABLE and logs the cause when fetching the key set fails with %s',
     async (_case, fetchImpl) => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      onTestFinished(() => warn.mockRestore());
       const { request, result } = run(
         `Bearer ${await sign()}`,
         'guarded',
@@ -154,6 +162,9 @@ describe('JwtAuthGuard', () => {
       );
       await expect(result).rejects.toBeInstanceOf(KeySetUnavailable);
       expect(request.user).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^Key set fetch failed: \w/),
+      );
     },
   );
 
