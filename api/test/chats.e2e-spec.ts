@@ -1071,7 +1071,7 @@ describe('Chats (e2e)', () => {
   });
 
   describe('GET /chats', () => {
-    it('sorts by the latest text message, else created_at, and pages with a cursor', async () => {
+    it('sorts by the latest message, else created_at, and pages with a cursor', async () => {
       const caller = await onboarded();
       const others = await Promise.all([1, 2, 3, 4].map(() => onboarded()));
       for (const o of others) await befriend(caller, o);

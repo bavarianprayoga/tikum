@@ -618,9 +618,7 @@ export class Session {
   }
 
   /**
-   * A joined participant leaves: allowed on an `open` or `confirmed`
-   * session before its start (a cancelled or rescheduled one keeps its
-   * participants and its archived chat), after the deadline too
+   * A joined participant leaves before the start, after the deadline too
    * (participation.md § POST /sessions/{id}/leave). Returns whether
    * `fee_per_person.current` rose, which only happens on `split_total`.
    */
@@ -648,9 +646,9 @@ export class Session {
   }
 
   /**
-   * A joined participant's spot freed without the leave rules: their
-   * account was deleted (me.md § DELETE /me), and the caller picked the
-   * upcoming sessions. Returns whether `fee_per_person.current` rose.
+   * A joined participant's spot freed without the leave rules: their account
+   * was deleted, suspended or banned (me.md § DELETE /me), and the caller
+   * picked the upcoming sessions. Returns whether `fee_per_person.current` rose.
    */
   releaseSpot(): boolean {
     const before = this.feePerPerson!.current;
@@ -704,7 +702,6 @@ export class Session {
     }
   }
 
-  /** The state to persist. */
   toState(): Readonly<SessionState> {
     return this.state;
   }
@@ -746,15 +743,11 @@ export class Session {
   }
 
   /**
-   * `POST /sessions/{id}/reschedule` (UC-07): the replacement, `open` with
-   * the host joined, and this session `rescheduled`. The replacement copies
-   * this session's fields, `reserved_slots` included (sessions.md § POST /sessions/{id}/reschedule),
-   * with `fields` applied as on a draft (`null` clears). Two fields aren't
-   * copied: `confirmation_deadline` is the body's, else the default for the
-   * new `start_time` (`defaultDeadline`), and `cover_photo_path` is
-   * `cover`, the copy of this session's cover (or `null`), never the same
-   * object. The replacement passes the full `open` validation. Nothing
-   * changes when a rule fails.
+   * `POST /sessions/{id}/reschedule` (UC-07): the replacement, `open`, and
+   * this session `rescheduled`. The replacement copies this session's fields
+   * with `fields` applied as on a draft (`null` clears), except the deadline
+   * (the body's or the default) and the cover: `cover` is a copy, never the
+   * same object.
    */
   reschedule(
     id: string,

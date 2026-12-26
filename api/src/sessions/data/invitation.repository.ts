@@ -160,7 +160,10 @@ export class InvitationRepository {
       .execute();
   }
 
-  /** The user's `pending` invitations expire: their account was deleted (me.md § DELETE /me). */
+  /**
+   * The user's `pending` invitations expire: their account was deleted,
+   * suspended or banned (me.md § DELETE /me).
+   */
   async expirePendingOf(db: Executor, userId: string): Promise<void> {
     await db
       .updateTable('invitations')

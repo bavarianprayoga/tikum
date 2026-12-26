@@ -30,7 +30,6 @@ export const areaSchema = z
 /** An Area with its computed `distance_km` (`GET /areas/nearby`, `nearby_areas`). */
 export const nearbyAreaSchema = areaSchema.extend({ distance_km: z.number() });
 
-/** [District](docs/backend/api/objects.md#district). */
 export function presentDistrict(
   district: DistrictRow,
 ): z.infer<typeof districtSchema> {
@@ -42,7 +41,6 @@ export function presentDistrict(
   };
 }
 
-/** [Area](docs/backend/api/objects.md#area). */
 export function presentArea(area: AreaRow): z.infer<typeof areaSchema> {
   return {
     id: area.id,
@@ -54,7 +52,6 @@ export function presentArea(area: AreaRow): z.infer<typeof areaSchema> {
   };
 }
 
-/** An Area with its computed `distance_km` (`GET /areas/nearby`, `nearby_areas`). */
 export function presentNearbyArea(
   area: NearbyAreaRow,
 ): z.infer<typeof nearbyAreaSchema> {

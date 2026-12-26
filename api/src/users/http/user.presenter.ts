@@ -49,7 +49,6 @@ export const profileSchema = profileSummarySchema
   })
   .meta({ id: 'Profile' });
 
-/** An item of `GET /users/{id}/friends`. */
 export function presentUserFriend(
   user: ProfileSummaryRow & { mutual_friends_count: number },
   uploads: UploadsService,
@@ -60,7 +59,6 @@ export function presentUserFriend(
   };
 }
 
-/** An item of `GET /users`. */
 export function presentUserSearchItem(
   user: UserSearchView,
   uploads: UploadsService,

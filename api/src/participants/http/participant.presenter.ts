@@ -24,7 +24,6 @@ export const participantSchema = z
   })
   .meta({ id: 'Participant' });
 
-/** [Participant](docs/backend/api/objects.md#participant). */
 export function presentParticipant(
   participant: ParticipantView,
   uploads: UploadsService,

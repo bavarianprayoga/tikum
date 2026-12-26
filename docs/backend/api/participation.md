@@ -2,8 +2,6 @@
 
 Joining, leaving, join requests, attendance and invitations. Thesis: UC-02 (Bergabung ke sesi), UC-03 (Menanggapi undangan sesi), UC-05 (Mengelola permintaan bergabung), Fungsi 4, 11, 12.
 
-**Implementation status.** Every endpoint on this page is implemented in `api/src/participants/` ([architecture.md § Module layout](../architecture.md#module-layout)). Its notifications are created like the session ones, and the pushed types are sent by FCM ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created), [§ Push (FCM)](../notifications.md#push-fcm)).
-
 ## Capacity
 
 The host and reserved spots count toward the limits, because they are people who attend: the minimum check, the free spots and the Split total share then match who actually comes.

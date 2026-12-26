@@ -139,16 +139,11 @@ export class SafetyService {
   }
 
   /**
-   * `cli.ts review-report` (social.md § Reviewing reports): closes every
-   * `pending` report on the report's target with the decision, sends each
-   * reporter whose account isn't deleted `report_reviewed`, and unless the
-   * decision is `none` removes the content and gives the offender a strike
-   * and the decision's effect. A ban bans the Auth user inside the
-   * transaction, under its locks: a review that finds the report closed by
-   * another one bans nobody, and a failure changes nothing here, so a rerun
-   * repeats both. The offender's profile is locked before the content, as
-   * `DELETE /me` locks it before the sessions. Removed attachments and a
-   * banned user's avatar are deleted after the commit.
+   * `cli.ts review-report` (social.md § Reviewing reports). A ban bans the
+   * Auth user inside the transaction, under its locks: a review that finds
+   * the report closed by another one bans nobody, and a failure changes
+   * nothing here, so a rerun repeats both. The offender's profile is locked
+   * before the content, as `DELETE /me` locks it before the sessions.
    */
   async reviewReport(
     id: string,

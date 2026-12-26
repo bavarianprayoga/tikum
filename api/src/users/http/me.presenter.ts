@@ -89,7 +89,6 @@ export function presentMe(
   };
 }
 
-/** `GET` / `PUT /me/notification-settings`. */
 export function presentNotificationSettings(
   settings: readonly NotificationSetting[],
 ): z.infer<typeof notificationSettingsResponseSchema> {

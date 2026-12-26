@@ -45,7 +45,7 @@ Thesis §3.3.2.5 places the class diagram (Gambar 3.21) in the **problem domain 
 | Data management | Data access and manipulation (DAM) classes: one repository per persistent class, mapping rows to domain objects and back with Kysely | `src/<module>/data/` |
 | Physical architecture | NestJS modules and providers, and the adapters for Postgres, pg-boss, Supabase Storage, FCM and Google | `src/database/`, `src/jobs/`, `src/<module>/infra/` |
 
-Between the HTTP interface and the domain sit **application services**, one class per module (`SessionService`, `ParticipationService`, …). Each public method serves one use case or function. It opens the transaction, loads domain objects through repositories, calls their operations, saves the result, and records side effects. The sequence diagrams (Gambar 3.13–3.20) show the domain objects' messages. The service is the code that sends them.
+Between the HTTP interface and the domain sit **application services**, one class per module (`SessionsService`, `ParticipantsService`, …). Each public method serves one use case or function. It opens the transaction, loads domain objects through repositories, calls their operations, saves the result, and records side effects. The sequence diagrams (Gambar 3.13–3.20) show the domain objects' messages. The service is the code that sends them.
 
 Dependency direction:
 
@@ -62,21 +62,21 @@ http  ──▶  application service  ──▶  domain
 
 ## Domain model
 
-| Thesis class | Class | Tables | Responsibilities |
+| Thesis class | Class | Tables | Responsibility |
 | --- | --- | --- | --- |
-| Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests, home district. `acceptsMessagesFrom(permission, sender)` for `message_permission`, a plain function in `users/domain/profile.ts` (a block either way always refuses) that `ChatRoom.openDirect` applies. `canSeeFriends(visibility, viewer)` applies the same table to `friends_visibility`, plus the owner, for `GET /users/{id}/friends` and Profile's `can_see_friends`. |
-| Kategori | `Category` | `categories` | Slug and label. `isOthers` (drives the activity field). |
-| Sesi | `Session` | `sessions` | Derived attributes (`joinedCount`, `availableSlots`, `feePerPerson`). `checkRetry` (a reused client id is a retry or `SESSION_ID_CONFLICT`). `checkJoin`, `checkInvite`, `checkApprove`, `acceptsParticipants` (invitation validity), `admit` and `release` (a spot taken or freed, `release` reporting a rising share), `checkLeave`, `confirmBeforeLeave` (a late leave from a session at its minimum), `update` (a draft's fields, or an edit: regular changes are applied, an important one is refused), `cancel`, `reschedule`, `checkDeletable`, `checkCoverUploadable`, `resolveDeadline`, `attendanceWindowOpen`. The job transitions `resolveStart` and `finish`, and `reminderAt` and `isReminderDue` for reminders ([jobs.md § Idempotency](jobs.md#idempotency)). Draft completeness. |
-| Keikutsertaan | `Participation` | `participations` | Membership: `join` (takes a spot of the session, the first time or again), `leave`, `leaveDeletedAccount`, and attendance marking (`markAttended`). |
-| PermintaanBergabung | `JoinRequest` | `join_requests` | `approve` (returns the `Participation` it becomes) and `reject`, pending only. Joining deletes the request in the same statement (`ParticipationRepository.join`). Expiry at the deadline and on cancellation is a bulk update in `SessionRepository.expirePending`. |
-| Undangan | `Invitation` | `invitations` | `isValidFor(session, now)`, and `respond(to, session, now, hasOtherPending)`, which applies the transition table of [participation.md](api/participation.md#patch-invitationsid): accept, decline, undo a decline, or expire when no longer valid. |
-| RuangObrolan | `ChatRoom` | `chat_rooms` | Type rules, archiving, message request state. `openDirect` (the request status of a new direct room, or `MESSAGE_NOT_ALLOWED`), `otherThan` (the other person of a direct room), `checkSend(context)` (archived, block, declined request), `checkWritable`, `acceptOnReply`, `decide` (accept or decline, recipient only, pending only), `rename`, `checkAddMembers` (groups, ≤ 50). `isIncomingRequest` is also a plain function for presenters. |
-| AnggotaObrolan | `ChatMember` | `chat_members` | Mute, `markReadAt`. |
-| Pesan | `Message` | `messages` | Content rules (`text`: 1–4000 characters after trimming), `checkRetry` (a reused client id is a retry or `MESSAGE_ID_CONFLICT`), `unsend` (sender's text messages only, attachments included). Attachment rules: ≤ 10, `content` optional with attachments, a retry compares the attachments. |
+| Pengguna | `Profile` | `profiles`, `user_interests` | Username rules, preferences, interests and home district, and who may message the user or see their friends. |
+| Kategori | none | `categories` | Reference data. The `others` category needs a custom activity, a rule of `Session`. |
+| Sesi | `Session` | `sessions` | The life of a session, from draft to finished, cancelled or rescheduled; who can join, be invited or leave; and the derived attributes `joinedCount`, `availableSlots` and `feePerPerson`. |
+| Keikutsertaan | `Participation` | `participations` | Membership of a session: joining, leaving and the attendance mark. |
+| PermintaanBergabung | `JoinRequest` | `join_requests` | Approving or rejecting a pending request. Joining deletes the request in the same statement (`ParticipationRepository.join`). Expiry at the deadline and on cancellation is a bulk update in `SessionRepository.expirePending`. |
+| Undangan | `Invitation` | `invitations` | Whether the invitation is still valid, and the transition table of [participation.md](api/participation.md#patch-invitationsid). |
+| RuangObrolan | `ChatRoom` | `chat_rooms` | Type rules, archiving, the message request of a direct room, a group's members and the pinned message. |
+| AnggotaObrolan | `ChatMember` | `chat_members` | A member's own state in the room: mute, pin, archive and what they have read. |
+| Pesan | `Message` | `messages` | Content, attachment and location rules, and who may edit, unsend, quote or react to a message. |
 | LampiranPesan | `MessageAttachment` | `message_attachments` | Media rules: video length, thumbnail. Composed into `Message`: never loaded or saved alone. |
-| Notifikasi | `Notification` | `notifications` | No class: rows are created by `NotificationFactory`, `tabOf` and `TAB_TYPES` (`notifications/domain/notification.ts`) map types to tabs, marking read is a plain update in `NotificationRepository`, and `needs_action` and `refs` are computed in SQL against the current state by `NotificationQuery`, so the feed can filter and paginate on them. |
-| Pertemanan | `Friendship` | `friendships` | `accept` (addressee only, pending only), `requestBy` (a `POST /friends` against the pair's existing row: unchanged, accepted back, or `ALREADY_FRIENDS`), `involves`, and `direction` relative to a viewer (`incoming`, `outgoing`; also a plain function for presenters). |
-| Area | `Area` | `areas` | Kelurahan, kecamatan, city. Reference data. |
+| Notifikasi | none | `notifications` | Rows are created by `NotificationFactory`, `notifications/domain/notification.ts` maps types to tabs, and `NotificationQuery` computes `needs_action` and `refs` in SQL against the current state, so the feed can filter and paginate on them. |
+| Pertemanan | `Friendship` | `friendships` | A friend request and its acceptance by the addressee. |
+| Area | none | `areas` | Kelurahan, kecamatan, city. Reference data. |
 
 Method names are the English counterparts of the operations in Gambar 3.21. When the thesis diagram gains, loses or renames an operation, the class changes with it, and the other way round.
 
@@ -94,13 +94,8 @@ export class Session {
     return new Session(state);
   }
 
-  get joinedCount(): number {
-    return this.state.joinedCount;
-  }
-
-  get availableSlots(): number {
-    const { maxParticipants, reservedSlots } = this.state;
-    return Math.max(0, maxParticipants - this.joinedCount - reservedSlots);
+  get feePerPerson(): { min: number; max: number; current: number } | null {
+    return feePerPerson(this.state);
   }
 
   checkJoin(caller: JoinContext, now: Date): 'joined' | 'pending' {
@@ -122,41 +117,17 @@ The errors are `DomainError` subclasses carrying the HTTP status and `code` from
 
 A repository is a class per persistent domain class. It reads rows with Kysely, builds the domain object with `fromPersistence`, and writes the object's state back. It's the Data Mapper pattern ([Fowler](https://martinfowler.com/eaaCatalog/dataMapper.html)), which is what Tegarden's DAM classes describe: the domain classes stay unaware of the database, and the tables can differ from the classes (Tabel 3.17).
 
-```ts
-@Injectable()
-export class SessionRepository {
-  async findForUpdate(db: Executor, id: string): Promise<Session | null> {
-    // Lock first, count after: a statement that waited for the lock keeps
-    // the snapshot from before the wait in its subqueries.
-    await db.selectFrom('sessions').select('id').where('id', '=', id).forUpdate().execute();
-    const row = await db
-      .selectFrom('sessions as s')
-      .selectAll('s')
-      .select((eb) => [
-        eb.selectFrom('participations as p')
-          .whereRef('p.session_id', '=', 's.id')
-          .where('p.status', '=', 'joined')
-          .select(eb.fn.countAll<number>().as('n'))
-          .as('joined_count'),
-        sql<number>`ST_Y(s.location::geometry)`.as('lat'),
-        sql<number>`ST_X(s.location::geometry)`.as('lng'),
-      ])
-      .where('s.id', '=', id)
-      .executeTakeFirst();
-    return row ? Session.fromPersistence(toSessionState(row)) : null;
-  }
+`SessionRepository.findForUpdate` takes the lock in a statement of its own, because a statement that waited for the lock keeps the snapshot from before the wait in its subqueries ([participation.md § Capacity](api/participation.md#capacity)):
 
-  async update(db: Executor, session: Session): Promise<void> {
-    await db.updateTable('sessions').set(toSessionRow(session)).where('id', '=', session.id).execute();
-  }
-}
+```ts
+// Lock first, count after.
+await db.selectFrom('sessions').select('id').where('id', '=', id).forUpdate().execute();
+const row = await db.selectFrom('sessions as s').select([/* the columns and joined_count */]).where('s.id', '=', id).executeTakeFirst();
 ```
 
 Read endpoints that return many rows with computed fields (feeds, search, the chat list) use query classes in `data/` that select exactly what the presenter needs, in one SQL statement. They return read models, not domain objects. Loading full objects to render a list would cost one query per row. Values that follow from the row's own columns by a domain rule (`available_slots`, `fee_per_person`) are computed by the presenter with the domain's functions (`availableSlots`, `feePerPerson` in `sessions/domain/session.ts`), so the rule has one implementation.
 
 ## Module layout
-
-The scaffold already has the module folders `chats`, `common`, `home`, `jobs`, `notifications`, `participants`, `sessions`, `uploads` and `users`. The full layout:
 
 ```text
 api/src/
@@ -216,9 +187,13 @@ config
 
 `read-models/` exists for that. A list endpoint is one SQL statement that joins the tables of several modules, so the modules share its parts: the friendship, block and privacy predicates (`visibility.ts`), the embedded SessionSummary and ProfileSummary objects with their columns and presenters (`session-summary.ts`, `profile-select.ts`, `profile-summary.ts`), and the chat list and unread rules (`chat-list.ts`).
 
-A module exports its service and repositories when another module needs them. `SessionsModule` exports `SessionsService` and `SessionRepository`, and `ParticipantsModule` imports it: participants lock sessions through `SessionsService.lockAsHost` (`404` vs `403`) and `lockVisible`, read the response through `SessionsService.find` (the `SessionQuery` read model, so `my_participation_status` and `my_invitation` are current), and read the joined participants for `price_changed` through `SessionRepository.participantIds`. `SessionsModule` also provides and exports `InvitationRepository`: a reschedule writes `reschedule` invitations, and friend invitations go through the same `insertInvitations`, so `Invitation` and its repository sit in the lower module of the two. The domain classes use each other directly: `JoinRequest.approve`, `Participation.join` and `leave` and `Invitation.isValidFor` take the `Session`, which owns `available_slots`, the deadline and joinability. `FriendsModule` exports `FriendshipRepository`, and `ParticipantsModule` imports it for the accepted-friendship reads (`areFriends` for `friend_only`, `friendsAmong` for invitations). `ParticipationRepository` writes the session chat membership and the `joined_session` / `left_session` system messages, as `SessionRepository` does for the host on publishing. Circular module imports aren't allowed. A shared need moves down into the module both depend on ([NestJS: modules](https://docs.nestjs.com/modules)). `UploadsModule` is such a lower module: it owns the buckets, object paths and the `ObjectStorage` adapter, and `users` and `sessions` import it. `JobsModule` and `NotificationsModule` are lower modules too: `NotificationsModule` imports only `UploadsModule` and `JobsModule` (to queue `notification-delivery` and run its worker), and its feed query reads `sessions`, `profiles`, `participations`, `invitations` and `friendships` itself, reusing `isFriend`, the `sessionSummary` columns and the SessionSummary and ProfileSummary presenters from `read-models/` as plain functions. `users` and `friends` share the same way: `UserQuery` (search and Profile) reuses `profileRecord` from `MeQuery` for the counts `Me` and Profile have in common, `blockedEitherWay` and `sessionSummary` from `read-models/`, and `presentFriendship` from `friends/http/`, and both reuse `escapeLike` from `database/like.ts`; neither module imports the other. `UsersModule` imports `NotificationsModule` for `POST /me/password-changed`, and `ParticipantsModule`, which exports `ParticipantsService` for `DELETE /me`: `withdrawAccount` cancels the user's hosted sessions through `SessionsService.cancelLocked`, the body of `POST /sessions/{id}/cancel` (for a suspension or ban, `SessionsService.removeLocked` instead), and leaves their other sessions with the effects of a leave; `ProfileRepository.delete` then deletes the user's friendships, blocks, device tokens, settings, interests and notifications and anonymises the row, as `BlockRepository` writes outside its own table. The `AuthAdmin` port (`users/domain/`, Supabase adapter in `users/infra/`) soft-deletes the Auth user from the `auth-user-delete` job that `DELETE /me` queues, so `UsersModule` imports `JobsModule` to queue and run it, or bans it inside a ban's transaction ([social.md § Reviewing reports](api/social.md#reviewing-reports)). `UsersModule` also imports `SessionsModule` for `SessionQuery.listOfUser`, the Session read model behind `GET /users/{id}/sessions`. `FriendsModule` is listed before `UsersModule` in `AppModule`, so `GET /users/suggestions` is registered ahead of `GET /users/:id`. `SafetyModule` (`/blocks`, `/reports`) imports `FriendsModule`, to delete the pair's friendship through `FriendshipRepository` on a block, `SessionsModule`, to check a reported session's visibility through `SessionsService.find` and to remove one through `SessionsService.removeLocked`, `ChatsModule`, to remove a message through `ChatsService.removeMessage`, `UsersModule`, which exports `UsersService` for the suspension and ban of a report decision, and `NotificationsModule`, for the notices of `SafetyService.reviewReport`; none imports it back ([social.md § Reviewing reports](api/social.md#reviewing-reports)). Its `BlockRepository` writes the block's session effects on `participations` and `invitations` itself, as `ParticipationRepository` writes chat membership and `FriendshipRepository` turns the pair's message request into a chat when they become friends (`ChatsModule` imports `FriendsModule`, so not the other way round). The notification feed and `MeQuery` hide blocked actors with `blockedEitherWay`, the same plain function the user and friend queries use. `ChatsModule` (`/chats`) imports `FriendsModule` for `friendsAmong` (group members), `UploadsModule` for the presenters' URLs and chat media (checking attachment paths, signing their URLs, deleting an unsent message's files), `JobsModule` to queue and run `chat-message-push`, and `NotificationsModule`, whose `NotificationsService.push` sends the messages through the `PushSender` port and deletes the tokens FCM refuses, and reuses `isFriend`, `blockedEitherWay`, `sessionSummary` and the ProfileSummary and SessionSummary presenters from `read-models/`, `acceptsMessagesFrom` from `users/domain/profile.ts` and `NotFriends` from `sessions/domain/invitation.ts` as plain imports; only `SafetyModule` imports `ChatsModule`, which exports `ChatsService` for it and for `UploadsController` in `AppModule` (`chat_media` uploads). The chat list predicates (`listedIn`) and the unread rule (`unreadCount`, `hasUnread`) are plain functions in `read-models/chat-list.ts`: `ChatQuery` builds `GET /chats` and ChatRoom's `unread_count` from them, and `MeQuery` counts `unread_chat_count` and `message_request_count` with the same functions, so the badge and the list can't disagree. Chat writes take the room row (`ChatRoomRepository.findForUpdate`) as the last lock of the order, and never a session or participation lock after it. `HomeModule` (`GET /home`) has no repository: `HomeQuery` picks the ids of every section in one statement and reads those sessions with `SessionQuery.select`, so Home items are the same Session read model as `GET /sessions/{id}`. It imports `SessionsModule`, which exports `SessionQuery` for it and for `UsersModule`, and `UploadsModule` for the presenter's URLs; nothing imports `HomeModule`. Both Home and search (`SessionSearchQuery` in `sessions/`) share the candidate rules of `discoverable` and the origin of `viewerOrigin` in `session.query.ts`, and search reuses `escapeLike` from `database/like.ts`.
+A module exports its service or repository when a module above it needs one; the `*.module.ts` files have the list. Two modules don't import each other: a shared need moves down into a module or folder both can import ([NestJS: modules](https://docs.nestjs.com/modules)). Three placements follow from that and aren't obvious from the code:
 
-Job handlers live in the module that owns the data they change, not in `jobs/`: the session queues' handlers are `SessionJobsService` in `sessions/`. Sessions schedule jobs and the handlers need the session repository, so handlers in `jobs/` would make `jobs` and `sessions` import each other. Instead `JobsModule` imports no feature module, and `SessionJobsService` registers its workers with `JobsService.work()` from `onApplicationBootstrap`, after `JobsService.onModuleInit` has started pg-boss ([jobs.md § Setup](jobs.md#setup)). The delivery queues follow the same rule: `NotificationsService.deliver` handles `notification-delivery` in `notifications/`, and `ChatsService.pushMessage` handles `chat-message-push` in `chats/`. `UsersService` handles `auth-user-delete` in `users/`, and `UploadsService.removeOrphans` handles `storage-orphans` in `uploads/`, so `UploadsModule` imports `JobsModule`. `POST /uploads` authorises each purpose with the module that owns the target (`SessionsService.createCoverUpload`, `ChatsService.createMediaUpload`), so `UploadsController` is registered in `AppModule`, above both.
+- `InvitationRepository` is in `sessions/`, not `participants/`, because a reschedule writes invitations too.
+- `DELETE /me`, a suspension and a ban share `ParticipantsService.withdrawAccount`, which ends the user's part in every upcoming session ([me.md § DELETE /me](api/me.md#delete-me), [social.md § Reviewing reports](api/social.md#reviewing-reports)).
+- `POST /uploads` authorises each purpose with the module that owns the target, so `UploadsController` is registered in `AppModule`, above them.
+
+Job handlers live in the module that owns the data they change, not in `jobs/`: sessions schedule jobs and their handlers need the session repository, so handlers in `jobs/` would make the two import each other ([jobs.md § Setup](jobs.md#setup)).
 
 ## Request lifecycle
 
@@ -263,7 +238,7 @@ Before all of these, an Express middleware registered first in `setupApp` (`comm
 | Pair lock | `lockPair(trx, a, b)` in `database/pair-lock.ts`: `pg_advisory_xact_lock` on the sorted pair of user ids, the key of [database.md § chat_rooms](database.md#chat_rooms). `POST /friends`, `POST /blocks` and `POST /reports` with `block_user` take it first in their transaction, before any read, so every pair-level operation runs one at a time per pair; a block can't commit between a friend request's block check and its insert. `POST /chats` with `type: direct` takes the same lock first, before its existence check and insert. `PATCH /friends/{id}` and `DELETE /friends/{id}` take it once they have read which pair the friendship is, then read the friendship again under it. It is taken before any session lock. |
 | Target profile | A write that adds a row for another user reads that user's live profile (`deleted_at is null`) `FOR KEY SHARE`, in the lookup it runs anyway (the friend request, block, report and direct chat checks) or in the insert itself (`INSERT … SELECT … FROM profiles … FOR KEY SHARE` for invitations and group members, which run under a session or room lock and so lock only the rows the foreign key check locks). A statement that waits for a concurrent `DELETE /me` reads `deleted_at` again on the committed row and leaves the user out ([me.md § DELETE /me](api/me.md#delete-me)). |
 | Report lock | `ReportRepository.lockTarget` in `safety/data/`: `pg_advisory_xact_lock` keyed on `hashtextextended('report:<reporter>:<type>:<target id>', 0)`, around the duplicate check and insert of `POST /reports`, after the pair lock. No unique index can express one `pending` report per reporter and target ([social.md § POST /reports](api/social.md#post-reports)). |
-| PostGIS | `` sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography` `` to write; `ST_DWithin`, `ST_Distance` and the `<->` KNN operator to read ([Kysely: raw SQL](https://kysely.dev/docs/recipes/raw-sql), [PostGIS: geography](https://postgis.net/docs/using_postgis_dbmanagement.html#PostGIS_Geography)). |
+| PostGIS | `` sql`extensions.st_point(${lng}, ${lat}, 4326)::extensions.geography` `` to write; `ST_DWithin`, `ST_Distance` and the `<->` KNN operator to read ([Kysely: raw SQL](https://kysely.dev/docs/recipes/raw-sql), [PostGIS: geography](https://postgis.net/docs/using_postgis_dbmanagement.html#PostGIS_Geography)). |
 | Pagination | Keyset on the sort columns plus `id`, e.g. `(sent_at, id) < ($1, $2)`. The cursor is an opaque base64url of those values ([conventions.md](api/conventions.md#collections-and-pagination)). |
 | Role | The API connects as `postgres`, the table owner, so RLS doesn't apply to it ([database.md § RLS](database.md#row-level-security)). |
 
@@ -307,7 +282,7 @@ With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of p
 | Notification rows | Same transaction as the change | `NotificationFactory` builds the row's columns from the domain event; the repository inserts one row per recipient with `trx`. |
 | Push | After commit, asynchronously | A `notification-delivery` / `chat-message-push` job is enqueued in the same transaction ([jobs.md](jobs.md#delivery-jobs)). FCM is never called inside a request. |
 | Auth soft delete (`DELETE /me`) | After commit, asynchronously | An `auth-user-delete` job is enqueued in the same transaction and retried while Auth fails ([jobs.md](jobs.md#auth-user-delete)). |
-| Scheduled work | Same transaction as the change | `JobScheduler.upsert(…, { db: fromKysely(trx) })` ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |
+| Scheduled work | Same transaction as the change | `JobScheduler.schedule(trx, …)` ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |
 | Storage deletes | After commit | Called after `execute()` resolves. A failure is logged and left to `storage-orphans` ([storage.md](storage.md#retention-and-cleanup)). |
 | Google Places calls | Before the transaction | Results are validated and then written. |
 | Auth ban (`review-report … ban`) | Inside the transaction | The one external call a transaction waits for, under the locks that make sure nobody else has reviewed the report ([social.md § Reviewing reports](api/social.md#reviewing-reports)). |

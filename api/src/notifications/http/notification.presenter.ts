@@ -33,7 +33,6 @@ export const notificationSchema = z
   })
   .meta({ id: 'Notification' });
 
-/** [Notification](docs/backend/api/objects.md#notification). */
 export function presentNotification(
   notification: NotificationView,
   uploads: UploadsService,

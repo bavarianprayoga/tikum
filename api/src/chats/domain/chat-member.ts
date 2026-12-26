@@ -89,7 +89,7 @@ export class ChatMember {
     } else if (change.isArchivedForMe === false) this.state.archivedAt = null;
   }
 
-  /** Read up to `at`: the member's own message, or opening the room. */
+  /** Read up to `at`, the member's own message. */
   markReadAt(at: Date): void {
     this.state.lastReadAt = at;
   }

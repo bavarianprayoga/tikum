@@ -217,7 +217,6 @@ export function presentChatRoom(
   };
 }
 
-/** ChatRoom with `members`, `other_last_seen_at`, `pinned_message` and `is_host` (`GET /chats/{id}`, `POST /chats/{id}/members`). */
 export function presentChatRoomDetail(
   room: ChatRoomDetailView,
   viewerId: string,

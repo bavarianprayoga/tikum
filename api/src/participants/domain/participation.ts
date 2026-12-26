@@ -70,8 +70,9 @@ export class Participation {
   }
 
   /**
-   * `DELETE /me` (me.md): leaves an upcoming `open` or `confirmed` session
-   * without a reason. Returns whether the others' share of the fee rose.
+   * The account was deleted, suspended or banned (me.md § DELETE /me):
+   * leaves an upcoming `open` or `confirmed` session without a reason.
+   * Returns whether the others' share of the fee rose.
    */
   leaveDeletedAccount(session: Session): boolean {
     const priceRose = session.releaseSpot();

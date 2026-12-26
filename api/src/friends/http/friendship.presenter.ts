@@ -88,7 +88,6 @@ export function presentFriendshipView(
   return presentFriendship(view, viewerId, otherUser(view), uploads);
 }
 
-/** An item of `GET /friends`: `next_session` only on the accepted list. */
 export function presentFriendsListItem(
   item: FriendsListItem,
   viewerId: string,
@@ -108,7 +107,6 @@ export function presentFriendsListItem(
   };
 }
 
-/** An item of `GET /users/suggestions`. */
 export function presentSuggestion(
   suggestion: SuggestionView,
   uploads: UploadsService,

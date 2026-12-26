@@ -67,12 +67,9 @@ export class SessionsService {
   }
 
   /**
-   * `POST /sessions`: a draft, or a published session with its host
-   * participation and chat. An `id` already stored as the caller's identical
-   * session is a retry (`200`); any other use of it is `409
-   * SESSION_ID_CONFLICT`. It's looked up before the rules, whose answer to a
-   * retry can differ (the clock). Concurrent requests with one `id`
-   * meet at the insert, and the later one finds the stored row.
+   * `POST /sessions`. An `id` already stored is looked up before the rules,
+   * whose answer to a retry can differ (the clock). Concurrent requests with
+   * one `id` meet at the insert, and the later one finds the stored row.
    */
   async create(
     hostId: string,
@@ -409,12 +406,9 @@ export class SessionsService {
   }
 
   /**
-   * Effects of a regular edit (sessions.md § Published sessions): a moved
-   * deadline moves the deadline job and its reminder. A stale reminder runs
-   * as a no-op, because its `expected_at` no longer matches. Joined
-   * participants and pending requesters get `session_updated`, unless the
-   * edit changed nothing. An edit that confirms the session tells the joined
-   * participants it's confirmed instead.
+   * Effects of a regular edit (sessions.md § Published sessions). A reminder
+   * the edit made stale runs as a no-op. An edit that confirms the session
+   * tells the joined participants that instead of `session_updated`.
    */
   private async recordEdit(
     trx: Executor,
