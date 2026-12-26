@@ -175,10 +175,44 @@ jobs:
         run: |
           echo '[]' > supabase/signing_keys.json
           pnpm exec supabase gen signing-key --algorithm ES256 --append
-      # Applies the migrations and seed.sql. Only Postgres, Auth, Storage and
-      # the API gateway (SUPABASE_URL, JWKS) are needed by the tests.
+      # The database volume as `supabase start` leaves it with these migrations,
+      # seed and CLI. A change to any file in the key finds no snapshot, so every
+      # migration runs from the first one. The day is in the key because
+      # `realtime.messages` only gets partitions for the next three days, and
+      # test/integration/messages-rls.integration-spec.ts writes to today's.
+      - id: day
+        run: echo "utc=$(date -u +%F)" >>"$GITHUB_OUTPUT"
+      - id: snapshot
+        uses: actions/cache@v6
+        with:
+          path: ~/supabase-db.tar.zst
+          key: supabase-db-${{ runner.arch }}-${{ steps.day.outputs.utc }}-${{ hashFiles('supabase/config.jsonc', 'supabase/seed.sql', 'supabase/migrations/**', 'pnpm-lock.yaml') }}
+      # Applies the migrations and seed.sql, or nothing when the volume is there
+      # already. Only Postgres, Auth, Storage and the API gateway (SUPABASE_URL,
+      # JWKS) are needed by the tests.
+      #
+      # A run that finds no snapshot makes one and starts again from it, so the
+      # tests always run on a database started from a snapshot, and one that
+      # doesn't work fails here and isn't cached. The CLI stops Postgres cleanly;
+      # a copy of a running one would go through crash recovery at every start.
       - name: Start Supabase
-        run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+        shell: bash # with pipefail
+        env:
+          SNAPSHOT: ${{ steps.snapshot.outputs.cache-hit }}
+        run: |
+          data=/var/lib/docker/volumes/supabase_db_tikum/_data
+          start() {
+            pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          }
+          if [ "$SNAPSHOT" = true ]; then
+            docker volume create --label com.supabase.cli.project=tikum supabase_db_tikum
+            zstd -dc ~/supabase-db.tar.zst | sudo tar --numeric-owner -xpf - -C "$data"
+          else
+            start
+            pnpm exec supabase stop
+            sudo tar --numeric-owner -cf - -C "$data" . | zstd -T0 -o ~/supabase-db.tar.zst
+          fi
+          start
       - name: Write api/.env from the local stack
         run: |
           eval "$(pnpm exec supabase status -o env)"
