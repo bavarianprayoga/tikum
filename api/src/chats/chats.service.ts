@@ -241,24 +241,12 @@ export class ChatsService implements OnApplicationBootstrap {
     nextCursor: string | null;
     media: SignedUrls;
   }> {
-    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
-      throw new ChatNotFound();
-    const [param, cursor] =
-      page.before !== undefined
-        ? ['before', page.before]
-        : page.after !== undefined
-          ? ['after', page.after]
-          : ['around', page.around];
-    if (
-      cursor !== undefined &&
-      !(await this.messages.findInRoom(this.db, roomId, cursor))
-    )
-      throw invalid(param, 'The cursor is not a message of this chat');
     if (page.around !== undefined) {
       const items = await this.query.around(this.db, viewerId, roomId, {
         around: page.around,
         half: Math.floor(page.limit / 2),
       });
+      if (!items.length) await this.checkEmptyPage(viewerId, roomId, page);
       return {
         items,
         nextCursor: null,
@@ -266,6 +254,7 @@ export class ChatsService implements OnApplicationBootstrap {
       };
     }
     const rows = await this.query.messages(this.db, viewerId, roomId, page);
+    if (!rows.length) await this.checkEmptyPage(viewerId, roomId, page);
     const items = rows.slice(0, page.limit);
     return {
       items,
@@ -287,9 +276,9 @@ export class ChatsService implements OnApplicationBootstrap {
     nextCursor: string | null;
     media: SignedUrls;
   }> {
-    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
-      throw new ChatNotFound();
     const rows = await this.query.media(this.db, viewerId, roomId, page);
+    if (!rows.length && !(await this.rooms.isMember(this.db, roomId, viewerId)))
+      throw new ChatNotFound();
     const { items, nextCursor } = paginate(
       rows,
       page.limit,
@@ -647,6 +636,30 @@ export class ChatsService implements OnApplicationBootstrap {
       );
       return { room: await this.view(trx, callerId, id), created: true };
     });
+  }
+
+  /**
+   * Why a page of messages is empty: `404` for a non-member, `400` for a
+   * cursor that isn't a message of the room, else it has nothing to show.
+   */
+  private async checkEmptyPage(
+    viewerId: string,
+    roomId: string,
+    page: MessagesPage,
+  ): Promise<void> {
+    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
+      throw new ChatNotFound();
+    const [param, cursor] =
+      page.before !== undefined
+        ? ['before', page.before]
+        : page.after !== undefined
+          ? ['after', page.after]
+          : ['around', page.around];
+    if (
+      cursor !== undefined &&
+      !(await this.messages.findInRoom(this.db, roomId, cursor))
+    )
+      throw invalid(param, 'The cursor is not a message of this chat');
   }
 
   /** A group chat of the caller and their friends (chats.md § POST /chats). */

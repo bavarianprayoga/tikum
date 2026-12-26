@@ -60,6 +60,20 @@ const mediaTypesOf = (alias: 't' | 'p' | 'q') =>
     order by a.position
   )`;
 
+/** `true` when the viewer is a member of the room: every page of its messages requires it. */
+const isMemberOf = (roomId: string, viewerId: string) =>
+  sql<boolean>`exists (
+    select 1 from chat_members cm
+    where cm.chat_room_id = ${roomId}::uuid and cm.user_id = ${viewerId}::uuid
+  )`;
+
+/** The page key of message `id` of the room; no row, so an empty page, when it isn't one. */
+const cursorIn = (roomId: string, id: string) =>
+  sql`(
+    select c.sent_at, c.id from messages c
+    where c.id = ${id}::uuid and c.chat_room_id = ${roomId}::uuid
+  )`;
+
 /**
  * Read models for [ChatRoom](docs/backend/api/objects.md#chatroom) and
  * [Message](docs/backend/api/objects.md#message), one statement each.
@@ -179,7 +193,8 @@ export class ChatQuery {
    * message (or the latest) newest first; after it oldest first. With `q`,
    * only messages whose `content` contains it, case-insensitive: the room's
    * `(chat_room_id, sent_at desc, id desc)` index reads it newest first and
-   * stops after `limit + 1` matches (chats.md § Search in a chat).
+   * stops after `limit + 1` matches (chats.md § Search in a chat). Empty
+   * for a non-member and for a cursor that isn't a message of the room.
    */
   messages(
     db: Executor,
@@ -190,6 +205,7 @@ export class ChatQuery {
     const direction = page.after ? 'asc' : 'desc';
     let query = this.selectMessages(db, viewerId)
       .where('msg.chat_room_id', '=', roomId)
+      .where(isMemberOf(roomId, viewerId))
       .where(notHiddenFrom('msg', viewerId))
       .orderBy('msg.sent_at', direction)
       .orderBy('msg.id', direction);
@@ -197,11 +213,11 @@ export class ChatQuery {
       query = query.where('msg.content', 'ilike', `%${escapeLike(page.q)}%`);
     if (page.before)
       query = query.where(
-        sql<boolean>`(msg.sent_at, msg.id) < (select c.sent_at, c.id from messages c where c.id = ${page.before}::uuid)`,
+        sql<boolean>`(msg.sent_at, msg.id) < ${cursorIn(roomId, page.before)}`,
       );
     if (page.after)
       query = query.where(
-        sql<boolean>`(msg.sent_at, msg.id) > (select c.sent_at, c.id from messages c where c.id = ${page.after}::uuid)`,
+        sql<boolean>`(msg.sent_at, msg.id) > ${cursorIn(roomId, page.after)}`,
       );
     return query.limit(page.limit + 1).execute();
   }
@@ -209,7 +225,8 @@ export class ChatQuery {
   /**
    * `GET /chats/{id}/messages?around=`: up to `half` messages of the room
    * before message `around`, the message, and up to `half` after it, oldest
-   * first. Hidden messages are left out, the anchor too.
+   * first. Hidden messages are left out, the anchor too. Empty for a
+   * non-member and for an `around` that isn't a message of the room.
    */
   around(
     db: Executor,
@@ -224,13 +241,14 @@ export class ChatQuery {
         .where('side.chat_room_id', '=', roomId)
         .where(notHiddenFrom('side', viewerId))
         .where(
-          sql<boolean>`(side.sent_at, side.id) ${sql.raw(op)} (select c.sent_at, c.id from messages c where c.id = ${page.around}::uuid)`,
+          sql<boolean>`(side.sent_at, side.id) ${sql.raw(op)} ${cursorIn(roomId, page.around)}`,
         )
         .orderBy('side.sent_at', direction)
         .orderBy('side.id', direction)
         .limit(page.half);
     return this.selectMessages(db, viewerId)
       .where('msg.chat_room_id', '=', roomId)
+      .where(isMemberOf(roomId, viewerId))
       .where(notHiddenFrom('msg', viewerId))
       .where((eb) =>
         eb.or([
@@ -248,6 +266,7 @@ export class ChatQuery {
    * `GET /chats/{id}/media`: `limit + 1` attachments of the room's messages
    * that aren't hidden from the viewer, the newest message first, then
    * message id, each message's in `position` order, from after `cursor`.
+   * Empty for a non-member.
    */
   media(
     db: Executor,
@@ -273,6 +292,7 @@ export class ChatQuery {
         cursorKey('msg.sent_at').as('sort_key'),
       ])
       .where('msg.chat_room_id', '=', roomId)
+      .where(isMemberOf(roomId, viewerId))
       .where(notHiddenFrom('msg', viewerId))
       .orderBy('msg.sent_at', 'desc')
       .orderBy('msg.id', 'desc')
