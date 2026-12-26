@@ -89,6 +89,18 @@ export function hiddenByBlock(viewerId: string) {
 }
 
 /**
+ * `true` when the viewer may see the session `s` (sessions.md §
+ * Visibility): it isn't someone else's draft, and no block hides it.
+ * `acrossBlock` leaves the blocks out.
+ */
+export function visibleTo(viewerId: string, acrossBlock = false) {
+  const published = sql<boolean>`(s.status <> 'draft' or s.host_id = ${viewerId}::uuid)`;
+  return acrossBlock
+    ? published
+    : sql<boolean>`(${published} and not ${hiddenByBlock(viewerId)})`;
+}
+
+/**
  * `true` when the session `s` is `friend_only` and the viewer is neither its
  * host nor the host's friend: profiles and friends lists leave it out
  * (sessions.md § GET /sessions/{id}).

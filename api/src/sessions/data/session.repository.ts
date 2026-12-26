@@ -14,7 +14,11 @@ import {
   type SessionState,
   type SessionStatus,
 } from '../domain/session.js';
-import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
+import {
+  blockedEitherWay,
+  isFriend,
+  visibleTo,
+} from '../../read-models/visibility.js';
 
 /** The radius of `session_recommended` around the recipient's home district centre. */
 const RECOMMENDATION_METRES = 10_000;
@@ -93,15 +97,26 @@ export class SessionRepository {
     return this.load(db, id, true);
   }
 
+  /** As `findForUpdate`; `null` also when the session is hidden from the viewer (sessions.md § Visibility). */
+  findVisibleForUpdate(
+    db: Executor,
+    id: string,
+    viewerId: string,
+  ): Promise<Session | null> {
+    return this.load(db, id, true, viewerId);
+  }
+
   /**
    * The lock is a statement of its own, and the count runs in the next: a
    * statement that waited for the lock would miss the join it waited for
-   * (participation.md § Capacity).
+   * (participation.md § Capacity). The same goes for what hides the session
+   * from `viewerId`.
    */
   private async load(
     db: Executor,
     id: string,
     forUpdate: boolean,
+    viewerId?: string,
   ): Promise<Session | null> {
     if (forUpdate)
       await db
@@ -125,6 +140,7 @@ export class SessionRepository {
         ),
       ])
       .where('s.id', '=', id)
+      .$if(viewerId !== undefined, (q) => q.where(visibleTo(viewerId!)))
       .executeTakeFirst();
     if (!row) return null;
     return Session.fromPersistence({
