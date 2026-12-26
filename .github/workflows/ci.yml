@@ -81,16 +81,11 @@ jobs:
       # annotations. Contract changes are deliberate (CONTRIBUTING.md), so they
       # don't fail the job; review: false keeps the documents in CI.
       - name: Fetch the base branch's OpenAPI document
-        id: base
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch --quiet --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          if git cat-file -e "origin/$BASE_REF:docs/backend/api/openapi.json"; then
-            echo "exists=true" >>"$GITHUB_OUTPUT"
-          fi
-      - if: steps.base.outputs.exists == 'true'
+        run: git fetch --quiet --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+      - if: github.event_name == 'pull_request'
         uses: oasdiff/oasdiff-action/breaking@v0.2.1
         with:
           base: origin/${{ github.base_ref }}:docs/backend/api/openapi.json
