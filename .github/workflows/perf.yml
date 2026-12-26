@@ -75,11 +75,10 @@ jobs:
         background: true
         continue-on-error: true
         run: if [ -f ~/supabase-images ]; then xargs -P 0 -n 1 docker pull -q <~/supabase-images; fi
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+      - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile
 
       - name: Base and head commits

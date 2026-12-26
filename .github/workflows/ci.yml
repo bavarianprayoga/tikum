@@ -65,12 +65,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      # Installs the pnpm version pinned in package.json#packageManager
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+      # pnpm at the version pinned in package.json#packageManager. Its store
+      # isn't cached: a download takes 3 s, no longer than restoring the 190 MB,
+      # and the copies took more than half of the 10 GB the caches share.
+      - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter api lint
       - run: pnpm --filter api layers
@@ -117,11 +118,10 @@ jobs:
         with:
           # The merge commit and its parents; the first is the base branch.
           fetch-depth: 2
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+      - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile --filter api
       - run: pnpm --filter api duplicates HEAD^1
 
@@ -180,11 +180,10 @@ jobs:
         background: true
         continue-on-error: true
         run: if [ -f ~/supabase-images ]; then xargs -P 0 -n 1 docker pull -q <~/supabase-images; fi
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+      - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile
       # config.jsonc points auth.signing_keys_path at this file. With the path
       # set, the CLI writes the key into it and needs the file to exist.
