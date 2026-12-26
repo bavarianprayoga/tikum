@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the production image of a commit and runs it against the perf stack.
 #
-#   api.sh up [ref]   build tikum-api:perf-<sha> (default HEAD), run it on
+#   api.sh build [ref]  build tikum-api:perf-<sha> (default HEAD); needs no stack
+#   api.sh up [ref]   build it unless it exists, run it on
 #                     127.0.0.1:$API_PORT, wait until healthy
 #   api.sh down       stop and remove the API container
 #   api.sh logs       the container's logs
@@ -15,11 +16,11 @@
 # whatever the worktree holds; measuring another commit is one argument.
 source "$(dirname "$0")/lib.sh"
 
-up() {
-  local ref="${1:-HEAD}" sha ctx image
-  sha="$(git -C "$REPO_DIR" rev-parse --verify "${ref}^{commit}")"
+# Sets sha and image.
+build() {
+  local ctx
+  sha="$(git -C "$REPO_DIR" rev-parse --verify "${1}^{commit}")"
   image="tikum-api:perf-${sha:0:12}"
-  [ -f "$PERF_HOME/api.env" ] || { echo "no $PERF_HOME/api.env: run stack.sh up first" >&2; exit 1; }
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     ctx="$(mktemp -d)"
     trap 'rm -rf "$ctx"' RETURN
@@ -28,6 +29,12 @@ up() {
       --label "org.opencontainers.image.revision=$sha" "$ctx" >/dev/null
     echo "built $image"
   fi
+}
+
+up() {
+  local sha image
+  [ -f "$PERF_HOME/api.env" ] || { echo "no $PERF_HOME/api.env: run stack.sh up first" >&2; exit 1; }
+  build "$1"
   docker rm -f "$API_CONTAINER" >/dev/null 2>&1 || true
   # Same settings as compose.yaml, except the env file (the perf stack's,
   # through the proxy) and the port.
@@ -58,8 +65,9 @@ up() {
 }
 
 case "${1:-}" in
+  build) build "${2:-HEAD}" ;;
   up) up "${2:-HEAD}" ;;
   down) docker rm -f "$API_CONTAINER" >/dev/null 2>&1 || true ;;
   logs) docker logs "$API_CONTAINER" ;;
-  *) echo "usage: $0 up [ref] | down | logs" >&2; exit 2 ;;
+  *) echo "usage: $0 build [ref] | up [ref] | down | logs" >&2; exit 2 ;;
 esac

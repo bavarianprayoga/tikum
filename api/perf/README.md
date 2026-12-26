@@ -76,9 +76,9 @@ Toxiproxy v2.13.0 sits between the API and the project:
 
 Each proxy adds 2 ms upstream and 2 ms downstream (jitter 0), so every query and HTTP call pays about 4 ms of round trip. This stands in for the network between the production API and its hosted database, which a same-host stack would otherwise hide. The admin API is on `127.0.0.1:55325`. `run.sh` saves the live proxy and toxic config into each run directory, so a run without the latency is visible.
 
-`api.sh up <ref>` builds `tikum-api:perf-<sha12>` with `docker build -f api/Dockerfile` from `git archive <ref>`, so the image is that commit whatever the worktree holds. It runs the container on `127.0.0.1:18080` with `~/.cache/tikum-perf/api.env`, which sets DATABASE_URL and SUPABASE_URL through the proxy and placeholder Google Maps and Firebase values. It then waits for the image's own health check.
+`api.sh up <ref>` (or `api.sh build <ref>`, which needs no stack) builds `tikum-api:perf-<sha12>` with `docker build -f api/Dockerfile` from `git archive <ref>`, so the image is that commit whatever the worktree holds. It runs the container on `127.0.0.1:18080` with `~/.cache/tikum-perf/api.env`, which sets DATABASE_URL and SUPABASE_URL through the proxy and placeholder Google Maps and Firebase values. It then waits for the image's own health check.
 
-k6 v2.4.0 and toxiproxy v2.13.0 are pinned in `lib.sh` with their SHA-256 values, taken from each release's checksums file. `tools.sh` refuses a download that doesn't match.
+k6 v2.4.0 and toxiproxy v2.13.0 are pinned in `lib.sh` with their SHA-256 values for arm64 and amd64, taken from each release's checksums file. `tools.sh` refuses a download that doesn't match.
 
 ## Seed
 
@@ -191,7 +191,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. It runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it builds the production image as deployed and uses the pinned arm64 k6 and toxiproxy.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 1.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. With the load comparison it runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock alone runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster.
 
 ### CI mode
 
