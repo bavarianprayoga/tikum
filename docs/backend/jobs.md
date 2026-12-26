@@ -7,7 +7,7 @@ Work that happens at a point in time or outside the request, run by [pg-boss](ht
 | Requirement | How pg-boss meets it |
 | --- | --- |
 | No extra infrastructure | Uses the existing database. No Redis (BullMQ) and no separate scheduler. |
-| A job exists exactly when the change that needs it commits | `send()` and `upsert()` accept the caller's transaction through the `db` option ([pg-boss: Kysely adapter](https://pgboss.io/api/adapters#kysely)). A rolled-back session creation leaves no orphan jobs. |
+| A job exists exactly when the change that needs it commits | `send()`, `insert()` and `upsert()` accept the caller's transaction through the `db` option ([pg-boss: Kysely adapter](https://pgboss.io/api/adapters#kysely)). A rolled-back session creation leaves no orphan jobs. |
 | Survives restarts and downtime | Jobs are rows. Jobs that became due while the API was down run when it starts again. |
 | Retries | `retryLimit`, `retryDelay`, `retryBackoff` per queue. |
 | Single execution | Workers fetch with `FOR UPDATE SKIP LOCKED`, so a job is handed to one worker at a time even with several API instances. |
@@ -54,10 +54,15 @@ import { fromKysely } from 'pg-boss';
 await db.transaction().execute(async (trx) => {
   const session = await sessions.insert(trx, draft);
   // …participation, chat room…
-  await scheduler.schedule(trx, 'session-confirmation-deadline', session.id, deadline);
+  await scheduler.schedulePublished(trx, session.id, { deadline, start, end, reminders });
 });
 
-// JobScheduler adapter
+// JobScheduler adapter, schedulePublished: one insert per queue
+await boss.insert('session-confirmation-deadline', [
+  { data: { session_id, expected_at: deadline }, singletonKey: session_id, startAfter: deadline },
+], { db: fromKysely(trx) });
+
+// JobScheduler adapter, schedule: a deadline edit
 await boss.upsert('session-confirmation-deadline', { session_id, expected_at: deadline }, {
   singletonKey: session_id,
   startAfter: deadline,
@@ -80,7 +85,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`auth-user-delete`](#auth-user-delete) | `DELETE /me` | Immediately | Soft-delete the Auth user |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
 
-All session jobs carry `{ session_id, expected_at }`, where `expected_at` is the instant the job was scheduled for. They're created with `upsert()` and `singletonKey` = `{session_id}` (reminders: `{session_id}:{kind}`), so there's at most one queued job per session and purpose. A deadline edit upserts the same key with the new `startAfter`, which moves the job instead of adding a second one. On a `standard` queue `singletonKey` alone doesn't deduplicate `send()`; `upsert()` does ([pg-boss: jobs](https://pgboss.io/api/jobs)).
+All session jobs carry `{ session_id, expected_at }`, where `expected_at` is the instant the job was scheduled for. Their `singletonKey` is `{session_id}` (reminders: `{session_id}:{kind}`), with at most one queued job per session and purpose. Publishing creates them with `insert()`, one statement per queue: a session is published once, under its row lock or in the transaction that creates it, and has no jobs before that. A deadline edit upserts the same key with the new `startAfter`, which moves the job instead of adding a second one. On a `standard` queue `singletonKey` alone doesn't deduplicate `send()`; `upsert()` does ([pg-boss: jobs](https://pgboss.io/api/jobs)).
 
 ### Retry policy
 
@@ -195,6 +200,6 @@ pg-boss compares `startAfter` instants in UTC, so session jobs need no time zone
 
 ## References
 
-- [pg-boss documentation](https://pgboss.io/): [queues and policies](https://pgboss.io/api/queues), [jobs (`send`, `upsert`, `startAfter`, `singletonKey`)](https://pgboss.io/api/jobs), [workers](https://pgboss.io/api/workers), [scheduling](https://pgboss.io/api/scheduling), [adapters (`fromKysely`)](https://pgboss.io/api/adapters#kysely)
+- [pg-boss documentation](https://pgboss.io/): [queues and policies](https://pgboss.io/api/queues), [jobs (`send`, `insert`, `upsert`, `startAfter`, `singletonKey`)](https://pgboss.io/api/jobs), [workers](https://pgboss.io/api/workers), [scheduling](https://pgboss.io/api/scheduling), [adapters (`fromKysely`)](https://pgboss.io/api/adapters#kysely)
 - [PostgreSQL: `SELECT … FOR UPDATE SKIP LOCKED`](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE)
 - [NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)

@@ -369,16 +369,15 @@ export class SessionsService {
   ): Promise<void> {
     await this.sessions.insertHostParticipationAndChat(trx, session);
     const { id, confirmationDeadline, startTime, endTime } = session.toState();
-    await this.scheduler.schedule(
-      trx,
-      'session-confirmation-deadline',
-      id,
-      confirmationDeadline!,
-    );
-    await this.scheduler.schedule(trx, 'session-start', id, startTime!);
-    await this.scheduler.schedule(trx, 'session-end', id, endTime!);
-    for (const kind of REMINDER_KINDS)
-      await this.scheduleReminder(trx, session, kind, now);
+    await this.scheduler.schedulePublished(trx, id, {
+      deadline: confirmationDeadline!,
+      start: startTime!,
+      end: endTime!,
+      reminders: REMINDER_KINDS.map((kind) => ({
+        kind,
+        at: session.reminderAt(kind),
+      })).filter(({ at }) => at > now),
+    });
     await this.notifications.notify(
       trx,
       {
