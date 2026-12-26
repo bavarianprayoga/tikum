@@ -203,7 +203,7 @@ export const options = {
   scenarios,
   thresholds,
   discardResponseBodies: true,
-  summaryTrendStats: ['avg', 'min', 'med', 'p(50)', 'p(95)', 'p(99)', 'max'],
+  summaryTrendStats: ['p(50)', 'p(95)', 'p(99)', 'max'],
 };
 
 // Scenario time 0 is right after setup(), so this line dates every window.

@@ -10,7 +10,7 @@
 #   stack.sh down     stop the API, the proxy and the project; delete its data
 #
 # CI can run the same script on its own runner: everything lives under
-# $TIKUM_PERF_HOME and the 5532x ports.
+# ~/.cache/tikum-perf and the 5532x ports.
 source "$(dirname "$0")/lib.sh"
 
 generate_workdir() {
@@ -135,5 +135,5 @@ case "${1:-}" in
     if [ -d "$PERF_HOME/supabase" ]; then supabase_cli stop --no-backup; fi
     rm -rf "$PERF_HOME/supabase" "$PERF_HOME/api.env"
     ;;
-  *) echo "usage: $0 up|proxy|status|down" >&2; exit 2 ;;
+  *) echo "usage: $0 up|proxy|caps|status|down" >&2; exit 2 ;;
 esac

@@ -1,5 +1,5 @@
 // Access tokens for the seeded users, signed with the perf stack's own
-// throwaway ES256 key (supabase/signing_keys.json under $TIKUM_PERF_HOME),
+// throwaway ES256 key (~/.cache/tikum-perf/supabase/signing_keys.json),
 // with the header and claims perf Auth itself issues for a password sign-in
 // (checked against a real one: README.md § Tokens). The API verifies them
 // exactly as in production: JwtAuthGuard against the JWKS it fetches from
@@ -14,11 +14,11 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const home = process.env.TIKUM_PERF_HOME ?? join(homedir(), '.cache/tikum-perf');
-const ttlHours = Number(process.argv[2] ?? 12);
-const issuer = `${process.env.INTERNAL_SUPABASE_URL ?? 'http://tikum-perf-toxiproxy:15433'}/auth/v1`;
+const ttlHours = Number(process.argv[2]);
+// jwt_issuer in stack.sh.
+const issuer = 'http://tikum-perf-toxiproxy:15433/auth/v1';
 
-const [jwk] = JSON.parse(readFileSync(join(home, 'supabase/signing_keys.json'), 'utf8'));
+const [jwk] = JSON.parse(readFileSync(join(homedir(), '.cache/tikum-perf/supabase/signing_keys.json'), 'utf8'));
 // The file lists sign and verify in key_ops; WebCrypto refuses verify on a private key.
 const { key_ops: _ops, use: _use, ...privateJwk } = jwk;
 const key = await importJWK(privateJwk, 'ES256');
@@ -54,4 +54,4 @@ for (const line of lines) {
     .setExpirationTime(exp)
     .sign(key);
 }
-process.stdout.write(JSON.stringify({ issuer, iat, exp, tokens }));
+process.stdout.write(JSON.stringify({ tokens }));
