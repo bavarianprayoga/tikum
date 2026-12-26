@@ -282,7 +282,7 @@ With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of p
 | Notification rows | Same transaction as the change | `NotificationFactory` builds the row's columns from the domain event; the repository inserts one row per recipient with `trx`. |
 | Push | After commit, asynchronously | A `notification-delivery` / `chat-message-push` job is enqueued in the same transaction ([jobs.md](jobs.md#delivery-jobs)). FCM is never called inside a request. |
 | Auth soft delete (`DELETE /me`) | After commit, asynchronously | An `auth-user-delete` job is enqueued in the same transaction and retried while Auth fails ([jobs.md](jobs.md#auth-user-delete)). |
-| Scheduled work | Same transaction as the change | `JobScheduler.schedule(trx, …)` ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |
+| Scheduled work | Same transaction as the change | `JobScheduler.schedulePublished(trx, …)` when a session is published, `schedule` and `scheduleReminder` when its deadline moves ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |
 | Storage deletes | After commit | Called after `execute()` resolves. A failure is logged and left to `storage-orphans` ([storage.md](storage.md#retention-and-cleanup)). |
 | Google Places calls | Before the transaction | Results are validated and then written. |
 | Auth ban (`review-report … ban`) | Inside the transaction | The one external call a transaction waits for, under the locks that make sure nobody else has reviewed the report ([social.md § Reviewing reports](api/social.md#reviewing-reports)). |
