@@ -58,12 +58,7 @@ export class FriendsController {
     );
     return {
       items: page.items.map((item) =>
-        presentFriendsListItem(
-          item,
-          user.id,
-          query.status === 'accepted',
-          this.uploads,
-        ),
+        presentFriendsListItem(item, user.id, this.uploads),
       ),
       next_cursor: page.nextCursor,
     };

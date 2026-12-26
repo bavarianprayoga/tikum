@@ -156,9 +156,12 @@ export class ChatsService implements OnApplicationBootstrap {
       if (patch.requestStatus !== undefined)
         room.decide(callerId, patch.requestStatus);
       if (patch.name !== undefined) room.rename(patch.name);
+      if (patch.requestStatus !== undefined || patch.name !== undefined)
+        await this.rooms.update(trx, room);
       if (patch.isMuted !== undefined) member.mute(patch.isMuted);
-      await this.rooms.update(trx, room);
-      if (patch.isPinned !== undefined || patch.isArchivedForMe !== undefined) {
+      const organizes =
+        patch.isPinned !== undefined || patch.isArchivedForMe !== undefined;
+      if (organizes) {
         if (patch.isPinned) await this.rooms.lockPins(trx, callerId);
         member.organize(
           { isPinned: patch.isPinned, isArchivedForMe: patch.isArchivedForMe },
@@ -166,7 +169,8 @@ export class ChatsService implements OnApplicationBootstrap {
           new Date(),
         );
       }
-      await this.rooms.updateMember(trx, member);
+      if (patch.isMuted !== undefined || organizes)
+        await this.rooms.updateMember(trx, member);
       return this.view(trx, callerId, id);
     });
   }
@@ -211,7 +215,8 @@ export class ChatsService implements OnApplicationBootstrap {
 
   /**
    * `POST /uploads` with `chat_media` (uploads.md): the caller may send to
-   * the room, checked as in sending, under the room's row lock.
+   * the room, checked as in sending. `send` checks it again under the
+   * room's row lock.
    */
   async createMediaUpload(
     userId: string,
@@ -219,11 +224,11 @@ export class ChatsService implements OnApplicationBootstrap {
     messageId: string,
     contentType: ChatMediaContentType,
   ): Promise<Upload> {
-    await this.db.transaction().execute(async (trx) => {
-      const { room } = await this.lock(trx, roomId, userId);
-      room.checkSend({
-        blocked: (await this.rooms.directBlock(trx, room, userId)).blocking,
-      });
+    const membership = await this.rooms.find(this.db, roomId, userId);
+    if (!membership) throw new ChatNotFound();
+    const { room } = membership;
+    room.checkSend({
+      blocked: (await this.rooms.directBlock(this.db, room, userId)).blocking,
     });
     return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
   }

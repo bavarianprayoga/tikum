@@ -92,7 +92,6 @@ export function presentFriendshipView(
 export function presentFriendsListItem(
   item: FriendsListItem,
   viewerId: string,
-  withNextSession: boolean,
   uploads: UploadsService,
 ): z.infer<typeof friendsListItemSchema> {
   const friendship = presentFriendship(
@@ -101,7 +100,7 @@ export function presentFriendsListItem(
     otherUser(item),
     uploads,
   );
-  if (!withNextSession) return friendship;
+  if (item.next_session === undefined) return friendship;
   return {
     ...friendship,
     next_session:

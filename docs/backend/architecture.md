@@ -304,7 +304,7 @@ With `signing_keys_path` set, CLI 3.4 writes the key into that file instead of p
 
 | Effect | When | How |
 | --- | --- | --- |
-| Notification rows | Same transaction as the change | `NotificationFactory` builds rows from the domain event and the recipients; the repository inserts them with `trx`. |
+| Notification rows | Same transaction as the change | `NotificationFactory` builds the row's columns from the domain event; the repository inserts one row per recipient with `trx`. |
 | Push | After commit, asynchronously | A `notification-delivery` / `chat-message-push` job is enqueued in the same transaction ([jobs.md](jobs.md#delivery-jobs)). FCM is never called inside a request. |
 | Auth soft delete (`DELETE /me`) | After commit, asynchronously | An `auth-user-delete` job is enqueued in the same transaction and retried while Auth fails ([jobs.md](jobs.md#auth-user-delete)). |
 | Scheduled work | Same transaction as the change | `JobScheduler.upsert(…, { db: fromKysely(trx) })` ([jobs.md](jobs.md#scheduling-inside-a-transaction)). |

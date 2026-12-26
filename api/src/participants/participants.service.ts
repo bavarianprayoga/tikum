@@ -78,8 +78,10 @@ export class ParticipantsService {
       const outcome = session.checkJoin(
         {
           invited,
+          // Read for check 5 only, which is about `friend_only` sessions.
           isFriendOfHost:
             invited ||
+            session.toState().privacy !== 'friend_only' ||
             (await this.friendships.areFriends(trx, session.hostId, userId)),
           participation,
         },
@@ -403,7 +405,8 @@ export class ParticipantsService {
         to,
         session,
         now,
-        await this.invitations.hasOtherPending(trx, invitation),
+        to === 'pending' &&
+          (await this.invitations.hasOtherPending(trx, invitation)),
       );
       if (outcome === 'unchanged')
         return this.sessionsService.find(trx, viewer(userId), id);

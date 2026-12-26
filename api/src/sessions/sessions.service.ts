@@ -311,18 +311,19 @@ export class SessionsService {
   /**
    * `POST /uploads` with `purpose: session_cover`: the host, on a draft or an
    * editable session, or anyone for an id no session has yet, which the
-   * caller is about to create.
+   * caller is about to create. Saving the cover checks both again under the
+   * session's lock.
    */
   async createCoverUpload(
     userId: string,
     id: string,
     contentType: ImageContentType,
   ): Promise<Upload> {
-    await this.db.transaction().execute(async (trx) => {
-      if (!(await this.sessions.find(trx, id))) return;
-      const session = await this.lockAsHost(trx, userId, id);
+    const session = await this.sessions.find(this.db, id);
+    if (session) {
+      await this.checkHost(this.db, session, userId);
       session.checkCoverUploadable(new Date());
-    });
+    }
     return this.uploads.createCoverUpload(id, contentType);
   }
 
@@ -473,11 +474,7 @@ export class SessionsService {
     return view;
   }
 
-  /**
-   * Locks the session for a host-only operation. Someone else's draft, or a
-   * session across a block, is `404 NOT_FOUND`; any other session of
-   * another host is `403 NOT_HOST` (conventions.md § Errors: 403 vs 404).
-   */
+  /** Locks the session for a host-only operation. */
   async lockAsHost(
     trx: Executor,
     userId: string,
@@ -485,11 +482,23 @@ export class SessionsService {
   ): Promise<Session> {
     const session = await this.sessions.findForUpdate(trx, id);
     if (!session) throw new SessionNotFound();
-    if (session.hostId !== userId) {
-      await this.find(trx, { userId, origin: null }, id);
-      throw new NotHost();
-    }
+    await this.checkHost(trx, session, userId);
     return session;
+  }
+
+  /**
+   * Someone else's draft, or a session across a block, is `404 NOT_FOUND`;
+   * any other session of another host is `403 NOT_HOST` (conventions.md §
+   * Errors: 403 vs 404).
+   */
+  private async checkHost(
+    db: Executor,
+    session: Session,
+    userId: string,
+  ): Promise<void> {
+    if (session.hostId === userId) return;
+    await this.find(db, { userId, origin: null }, session.id);
+    throw new NotHost();
   }
 
   /** Locks a session the caller can see; `404 NOT_FOUND` otherwise (sessions.md § Visibility). */
