@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseError } from 'pg';
-import { ValidationFailed } from '../../common/domain-error.js';
+import { invalid } from '../../common/domain-error.js';
 import type { Executor } from '../../database/executor.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 import {
@@ -42,13 +42,7 @@ function toDomainError(error: unknown): unknown {
     error instanceof DatabaseError &&
     error.constraint === 'sessions_area_id_fkey'
   )
-    return new ValidationFailed([
-      {
-        path: ['area_id'],
-        code: 'custom',
-        message: 'area_id is not a known area',
-      },
-    ]);
+    return invalid('area_id', 'area_id is not a known area');
   return error;
 }
 

@@ -207,7 +207,8 @@ export class UsersService implements OnApplicationBootstrap {
     now: Date,
   ): Promise<void> {
     await this.profiles.suspend(trx, userId, days);
-    await this.deviceTokens.deleteAll(trx, userId);
+    // Stops their pushes (social.md § Reviewing reports).
+    await this.deviceTokens.deleteOthers(trx, userId, null);
     await this.participants.withdrawAccount(trx, userId, now, REMOVED);
   }
 

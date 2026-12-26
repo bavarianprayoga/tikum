@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { StorageApiError } from '@supabase/storage-js';
 import type { AppConfigService } from '../../config/env.js';
-import { StorageUnavailable } from '../domain/object-storage.js';
+import { UpstreamUnavailable } from '../../common/domain-error.js';
 import { SupabaseObjectStorage } from './supabase-object-storage.js';
 
 const config = {
@@ -33,7 +33,7 @@ describe('SupabaseObjectStorage', () => {
     );
     await expect(
       storage.createSignedUploadUrl('avatars', 'u/a.jpg'),
-    ).rejects.toBeInstanceOf(StorageUnavailable);
+    ).rejects.toBeInstanceOf(UpstreamUnavailable);
     await expect(storage.exists('avatars', 'u/a.jpg')).rejects.toMatchObject({
       status: 502,
       code: 'UPSTREAM_UNAVAILABLE',

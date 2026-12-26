@@ -1,5 +1,6 @@
 import {
   DomainError,
+  invalid,
   ValidationFailed,
   type ValidationIssue,
 } from '../../common/domain-error.js';
@@ -66,7 +67,7 @@ export interface SessionRules {
  * Request field names, in the order of the `POST /sessions` body. Issue paths
  * and `important_fields` use them.
  */
-const FIELD_NAMES = {
+export const FIELD_NAMES = {
   name: 'name',
   description: 'description',
   categoryId: 'category_id',
@@ -945,13 +946,7 @@ export class Session {
   ): { changed: Field[]; confirmed: boolean } {
     this.checkEditable(rules.now);
     if (status !== undefined && status !== this.state.status)
-      throw new ValidationFailed([
-        {
-          path: ['status'],
-          code: 'custom',
-          message: 'status can only be set on a draft',
-        },
-      ]);
+      throw invalid('status', 'status can only be set on a draft');
 
     // `null` asks for the default, like on creation.
     if (fields.confirmationDeadline === null)

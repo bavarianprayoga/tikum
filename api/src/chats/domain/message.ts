@@ -1,5 +1,6 @@
 import {
   DomainError,
+  invalid,
   ValidationFailed,
   type ValidationIssue,
 } from '../../common/domain-error.js';
@@ -221,13 +222,7 @@ export class Message {
       fields.attachments.length > 0 || location !== null,
     );
     if (location && fields.attachments.length)
-      throw new ValidationFailed([
-        {
-          path: ['attachments'],
-          code: 'custom',
-          message: 'attachments must be empty with a location',
-        },
-      ]);
+      throw invalid('attachments', 'attachments must be empty with a location');
     if (fields.attachments.length > MAX_ATTACHMENTS)
       throw new ValidationFailed([
         {
@@ -285,13 +280,10 @@ export class Message {
    */
   static checkQuotable(quoted: Message | null): void {
     if (!quoted?.isLive)
-      throw new ValidationFailed([
-        {
-          path: ['reply_to_id'],
-          code: 'custom',
-          message: 'reply_to_id is not a message of this chat you can reply to',
-        },
-      ]);
+      throw invalid(
+        'reply_to_id',
+        'reply_to_id is not a message of this chat you can reply to',
+      );
   }
 
   /** Reactions (chats.md § Reactions) go on text messages that aren't unsent; `404` otherwise. */
@@ -317,14 +309,10 @@ export class Message {
         (id) => id === this.state.senderId || !members.has(id),
       )
     )
-      throw new ValidationFailed([
-        {
-          path: ['mentions'],
-          code: 'custom',
-          message:
-            'mentions must be other members of this group or session chat',
-        },
-      ]);
+      throw invalid(
+        'mentions',
+        'mentions must be other members of this group or session chat',
+      );
   }
 
   /** "Delete for me" (chats.md § POST /chats/{id}/messages/{message_id}/hide) takes text messages; `404` for system lines. */
@@ -494,14 +482,10 @@ function mentionRanges(
       range.start + range.length > text.length ||
       text[range.start] !== '@'
     )
-      throw new ValidationFailed([
-        {
-          path: ['mention_ranges'],
-          code: 'custom',
-          message:
-            'mention_ranges must be separate "@Name"s in content, each of a mentioned member',
-        },
-      ]);
+      throw invalid(
+        'mention_ranges',
+        'mention_ranges must be separate "@Name"s in content, each of a mentioned member',
+      );
     end = range.start + range.length;
   }
   return ranges;

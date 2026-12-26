@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
+import { cursorKey } from '../../database/cursor-key.js';
 import { escapeLike } from '../../database/like.js';
 import {
   blockedEitherWay,
   hiddenByBlock,
   hiddenByPrivacy,
+  isPairOf,
   relationshipOf,
 } from '../../read-models/visibility.js';
 import { sessionSummary } from '../../read-models/session-summary.js';
@@ -162,9 +164,7 @@ export class FriendshipQuery {
       .where('u.deleted_at', 'is', null)
       .where(
         sql<boolean>`not exists (
-          select 1 from friendships f
-          where least(f.requester_id, f.addressee_id) = least(u.id, ${viewerId}::uuid)
-            and greatest(f.requester_id, f.addressee_id) = greatest(u.id, ${viewerId}::uuid)
+          select 1 from friendships f where ${isPairOf('u.id', viewerId)}
         )`,
       )
       .where((eb) => eb.not(blockedEitherWay('u.id', viewerId)))
@@ -188,10 +188,7 @@ export class FriendshipQuery {
         'f.status',
         'f.requester_id',
         'f.created_at',
-        // Cursor key with the column's full microsecond precision.
-        sql<string>`to_char(f.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-          'created_at_key',
-        ),
+        cursorKey('f.created_at').as('created_at_key'),
         'u.id as user_id',
         'u.username',
         'u.name',

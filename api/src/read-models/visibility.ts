@@ -4,14 +4,18 @@ import type { Relationship } from './profile-summary.js';
 // SQL predicates on the viewer's friendships and blocks, for the read models
 // of every module.
 
-/** `true` when the profile `userRef` names has an accepted friendship with the viewer, through the unique (least, greatest) index. */
-export function isFriend(userRef: string, viewerId: string) {
+/** `true` when the friendship `f` is the viewer's with the profile `userRef` names, in the form of the unique (least, greatest) index. */
+export function isPairOf(userRef: string, viewerId: string) {
   const user = sql.ref(userRef);
+  return sql<boolean>`(least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
+    and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid))`;
+}
+
+/** `true` when the profile `userRef` names has an accepted friendship with the viewer. */
+export function isFriend(userRef: string, viewerId: string) {
   return sql<boolean>`exists (
     select 1 from friendships f
-    where f.status = 'accepted'
-      and least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
-      and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid)
+    where f.status = 'accepted' and ${isPairOf(userRef, viewerId)}
   )`;
 }
 
@@ -25,8 +29,7 @@ export function relationshipTo(userRef: string, viewerId: string) {
   return sql<Relationship>`coalesce(
     (
       select ${relationshipOf('f', viewerId)} from friendships f
-      where least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
-        and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid)
+      where ${isPairOf(userRef, viewerId)}
     ),
     (select 'blocked' from blocks b where b.blocker_id = ${viewerId}::uuid and b.blocked_id = ${user}),
     'none'
@@ -61,6 +64,14 @@ export function blockedEitherWay(userRef: string, viewerId: string) {
     select 1 from blocks b
     where (b.blocker_id = ${user} and b.blocked_id = ${viewerId}::uuid)
        or (b.blocker_id = ${viewerId}::uuid and b.blocked_id = ${user})
+  )`;
+}
+
+/** `true` when the profile `userRef` names blocked the viewer: it then reads as missing (social.md § Blocks apply everywhere). */
+export function blocksViewer(userRef: string, viewerId: string) {
+  return sql<boolean>`exists (
+    select 1 from blocks b
+    where b.blocker_id = ${sql.ref(userRef)} and b.blocked_id = ${viewerId}::uuid
   )`;
 }
 

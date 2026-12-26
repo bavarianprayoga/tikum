@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuidSchema } from '../../common/validation.js';
+import { queryNumber, uuidSchema } from '../../common/validation.js';
 import {
   areaSchema,
   districtSchema,
@@ -7,14 +7,27 @@ import {
 } from './area.presenter.js';
 import { categorySchema } from './category.presenter.js';
 
-// docs/backend/api/reference-data.md. Query values arrive as strings: a
-// coordinate must be a non-empty number, so `lat=` fails instead of
-// becoming 0 (z.coerce.number() alone turns '' into 0).
+// docs/backend/api/reference-data.md.
 
-const coordinate = (min: number, max: number) =>
-  z.string().trim().min(1).pipe(z.coerce.number<string>().min(min).max(max));
-export const lat = coordinate(-90, 90);
-export const lng = coordinate(-180, 180);
+export const lat = queryNumber(z.number().min(-90).max(90));
+export const lng = queryNumber(z.number().min(-180).max(180));
+
+/** The optional current location in a query: `lat` and `lng`, sent together. */
+export const origin = { lat: lat.optional(), lng: lng.optional() };
+type Origin = { lat?: number | undefined; lng?: number | undefined };
+export const bothOrNeither = (query: Origin) =>
+  (query.lat === undefined) === (query.lng === undefined);
+export const bothOrNeitherError = {
+  path: ['lng'],
+  message: 'lat and lng must be sent together',
+};
+export const originQuerySchema = z
+  .strictObject(origin)
+  .refine(bothOrNeither, bothOrNeitherError);
+export type OriginQuery = z.infer<typeof originQuerySchema>;
+/** The location of a query with `origin`, `null` without one. */
+export const originOf = ({ lat, lng }: Origin) =>
+  lat !== undefined && lng !== undefined ? { lat, lng } : null;
 
 export const listDistrictsQuerySchema = z.strictObject({
   q: z.string().trim().min(1).optional(),
@@ -23,25 +36,16 @@ export const listDistrictsQuerySchema = z.strictObject({
 export const nearbyAreasQuerySchema = z.strictObject({
   lat,
   lng,
-  limit: z
-    .string()
-    .trim()
-    .min(1)
-    .pipe(z.coerce.number<string>().int().min(1).max(6))
-    .default(6),
+  limit: queryNumber(z.int().min(1).max(6)).default(6),
 });
 
 export const autocompleteQuerySchema = z
   .strictObject({
     q: z.string().trim().min(3),
     session_token: uuidSchema,
-    lat: lat.optional(),
-    lng: lng.optional(),
+    ...origin,
   })
-  .refine((query) => (query.lat === undefined) === (query.lng === undefined), {
-    path: ['lng'],
-    message: 'lat and lng must be sent together',
-  });
+  .refine(bothOrNeither, bothOrNeitherError);
 
 /**
  * Google place ids are URL-safe text. Restricting them to these characters

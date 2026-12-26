@@ -25,16 +25,6 @@ export class PlaceNotFound extends DomainError {
   }
 }
 
-export class UpstreamUnavailable extends DomainError {
-  constructor() {
-    super(
-      502,
-      'UPSTREAM_UNAVAILABLE',
-      'Google Places or Geocoding failed or timed out',
-    );
-  }
-}
-
 /**
  * Port to the place search behind the location picker (docs/backend/architecture.md
  * § Layers). Every operation throws `UpstreamUnavailable` when the provider

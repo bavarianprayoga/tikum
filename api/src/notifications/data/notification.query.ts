@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
+import { cursorKey } from '../../database/cursor-key.js';
 import {
   blockedEitherWay,
   hiddenByBlock,
-  relationshipTo,
 } from '../../read-models/visibility.js';
+import { profileOf } from '../../read-models/profile-select.js';
 import { sessionSummary } from '../../read-models/session-summary.js';
 import { TAB_TYPES, TABS, type Tab } from '../domain/notification.js';
 
@@ -157,10 +158,7 @@ export class NotificationQuery {
         'n.content',
         'n.is_read',
         'n.sent_at',
-        // Cursor key with the column's full microsecond precision.
-        sql<string>`to_char(n.sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-          'sent_at_key',
-        ),
+        cursorKey('n.sent_at').as('sent_at_key'),
         // SessionSummary columns (objects.md § SessionSummary); `null` once a
         // block hides the session (sessions.md § Visibility).
         jsonObjectFrom(
@@ -170,19 +168,7 @@ export class NotificationQuery {
             .whereRef('s.id', '=', 'n.session_id')
             .where((w) => w.not(hiddenByBlock(userId))),
         ).as('session'),
-        // ProfileSummary columns (objects.md § ProfileSummary).
-        jsonObjectFrom(
-          eb
-            .selectFrom('profiles')
-            .select([
-              'profiles.id',
-              'profiles.username',
-              'profiles.name',
-              'profiles.photo_path',
-              relationshipTo('profiles.id', userId).as('relationship'),
-            ])
-            .whereRef('profiles.id', '=', 'n.actor_id'),
-        ).as('actor'),
+        profileOf('n.actor_id', userId).as('actor'),
         needsAction.as('needs_action'),
         refs.as('refs'),
       ])

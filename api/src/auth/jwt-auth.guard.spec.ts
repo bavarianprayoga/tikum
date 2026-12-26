@@ -14,14 +14,11 @@ import {
   type JSONWebKeySet,
   type JWTVerifyGetKey,
 } from 'jose';
+import { UpstreamUnavailable } from '../common/domain-error.js';
 import type { AppConfigService } from '../config/env.js';
 import type { AuthenticatedRequest } from './auth.decorators.js';
 import { AuthModule, supabaseKeySet } from './auth.module.js';
-import {
-  JwtAuthGuard,
-  KeySetUnavailable,
-  Unauthenticated,
-} from './jwt-auth.guard.js';
+import { JwtAuthGuard, Unauthenticated } from './jwt-auth.guard.js';
 
 const SUPABASE_URL = 'http://127.0.0.1:54321';
 const ISSUER = `${SUPABASE_URL}/auth/v1`;
@@ -134,7 +131,7 @@ describe('JwtAuthGuard', () => {
         `Bearer ${await sign()}`,
         remoteJwks(fetchImpl),
       );
-      await expect(result).rejects.toBeInstanceOf(KeySetUnavailable);
+      await expect(result).rejects.toBeInstanceOf(UpstreamUnavailable);
       expect(request.user).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(
         expect.stringMatching(/^Key set fetch failed: \w/),

@@ -1,4 +1,4 @@
-import { DomainError, ValidationFailed } from '../../common/domain-error.js';
+import { DomainError, invalid } from '../../common/domain-error.js';
 import type { Session } from '../../sessions/domain/session.js';
 
 export interface ParticipationState {
@@ -62,13 +62,7 @@ export class Participation {
    */
   leave(session: Session, now: Date, reason: string | undefined): boolean {
     if (reason === undefined)
-      throw new ValidationFailed([
-        {
-          path: ['reason'],
-          code: 'custom',
-          message: 'A reason is required to leave a session',
-        },
-      ]);
+      throw invalid('reason', 'A reason is required to leave a session');
     const priceRose = session.release(now);
     this.state.status = 'left';
     this.state.leftAt = now;

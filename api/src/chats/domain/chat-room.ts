@@ -1,4 +1,8 @@
-import { DomainError, ValidationFailed } from '../../common/domain-error.js';
+import {
+  DomainError,
+  invalid,
+  ValidationFailed,
+} from '../../common/domain-error.js';
 import { NotHost } from '../../sessions/domain/session.js';
 import {
   acceptsMessagesFrom,
@@ -259,8 +263,4 @@ export class ChatRoom {
     if (this.state.type !== 'group')
       throw invalid('id', 'Only group chats can be left');
   }
-}
-
-function invalid(field: string, message: string): ValidationFailed {
-  return new ValidationFailed([{ path: [field], code: 'custom', message }]);
 }
