@@ -6,11 +6,11 @@ import {
   SessionQuery,
   discoverable,
   viewerOrigin,
-  type SessionExpressions,
   type SessionView,
   type Viewer,
 } from '../../sessions/data/session.query.js';
 import { involvedSessionIds } from '../../read-models/participation.js';
+import type { SessionExpressions } from '../../read-models/session-summary.js';
 import { friendIdsOf } from '../../read-models/visibility.js';
 
 /** Items per section (sessions.md § GET /home). */

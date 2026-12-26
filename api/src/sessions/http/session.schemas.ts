@@ -97,8 +97,6 @@ export const cancelSessionSchema = z.strictObject({
   ),
 });
 
-export const sessionIdParamSchema = uuidSchema;
-
 /** `GET /me/sessions` (me.md). */
 export const mySessionsQuerySchema = z
   .strictObject({

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
+import { iso, timestampSchema } from '../../common/time.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
@@ -36,7 +36,7 @@ export function presentBlock(
       },
       uploads,
     ),
-    created_at: block.created_at.toISOString(),
+    created_at: iso(block.created_at),
   };
 }
 
@@ -47,6 +47,6 @@ export function presentReport(
     id: report.id,
     // A new report, or the reporter's pending one of the same target.
     status: report.status as 'pending',
-    created_at: report.created_at.toISOString(),
+    created_at: iso(report.created_at),
   };
 }

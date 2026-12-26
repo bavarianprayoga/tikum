@@ -11,12 +11,12 @@ import {
 import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
 import {
   presentInvitation,
   presentSession,
   sessionSchema,
 } from '../../sessions/http/session.presenter.js';
-import { sessionIdParamSchema } from '../../sessions/http/session.schemas.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { presentProfileSummary } from '../../read-models/profile-summary.js';
 import { ParticipantsService } from '../participants.service.js';
@@ -32,7 +32,6 @@ import {
   leaveSessionSchema,
   participantsResponseSchema,
   recordAttendanceSchema,
-  userIdParamSchema,
   type DecideRequestBody,
   type InviteBody,
   type LeaveSessionBody,
@@ -52,7 +51,7 @@ export class ParticipantsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async join(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ) {
     const session = await this.participants.join(user.id, id);
     return presentSession(session, this.uploads);
@@ -64,7 +63,7 @@ export class ParticipantsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async leave(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: leaveSessionSchema }) body: LeaveSessionBody,
   ) {
     const session = await this.participants.leave(user.id, id, body?.reason);
@@ -75,13 +74,13 @@ export class ParticipantsController {
   @ApiOkResponse({ standardSchema: participantsResponseSchema })
   async list(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ): Promise<z.infer<typeof participantsResponseSchema>> {
     const { session, joined, requests, invited } = await this.participants.list(
       user.id,
       id,
     );
-    const host = presentProfileSummary(session.host!, this.uploads);
+    const host = presentProfileSummary(session.host, this.uploads);
     return {
       joined: joined.map((p) => presentParticipant(p, this.uploads)),
       requests: requests.map((p) => presentParticipant(p, this.uploads)),
@@ -99,8 +98,8 @@ export class ParticipantsController {
   @ApiOkResponse({ standardSchema: participantSchema })
   async decide(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
-    @Param('user_id', { schema: userIdParamSchema }) userId: string,
+    @Param('id', { schema: uuidSchema }) id: string,
+    @Param('user_id', { schema: uuidSchema }) userId: string,
     @Body({ schema: decideRequestSchema }) body: DecideRequestBody,
   ) {
     const participant = await this.participants.decide(
@@ -116,7 +115,7 @@ export class ParticipantsController {
   @ApiOkResponse({ standardSchema: attendanceResponseSchema })
   async recordAttendance(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: recordAttendanceSchema }) body: RecordAttendanceBody,
   ): Promise<z.infer<typeof attendanceResponseSchema>> {
     const items = await this.participants.recordAttendance(
@@ -131,7 +130,7 @@ export class ParticipantsController {
   @ApiCreatedResponse({ standardSchema: invitationsResponseSchema })
   async invite(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: inviteSchema }) body: InviteBody,
   ): Promise<z.infer<typeof invitationsResponseSchema>> {
     const { session, invitations } = await this.participants.invite(
@@ -139,7 +138,7 @@ export class ParticipantsController {
       id,
       body.user_ids,
     );
-    const host = presentProfileSummary(session.host!, this.uploads);
+    const host = presentProfileSummary(session.host, this.uploads);
     return {
       items: invitations.map((i) =>
         presentInvitation(i, session.confirmation_deadline, host),

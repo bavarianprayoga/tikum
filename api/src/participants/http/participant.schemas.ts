@@ -7,8 +7,6 @@ import { participantSchema } from './participant.presenter.js';
 // docs/backend/api/participation.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const userIdParamSchema = uuidSchema;
-
 /**
  * `POST /sessions/{id}/leave`: `reason` is required to leave a joined
  * session and not needed to withdraw a request, so the body is optional.
