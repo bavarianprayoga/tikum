@@ -8,14 +8,15 @@ import 'dart:typed_data' show Uint8List;
 /// opens on them while it loads the current ones (architecture.md § Data
 /// freshness). One JSON file per key in `<root>/<userId>/`. What the user
 /// wrote and hasn't sent is kept the same way in a store of its own, with
-/// its photos and videos as files beside it ([keepFile]).
+/// its photos and videos as files beside it ([keepFile]), and so are the
+/// covers and profile photos the app downloaded.
 ///
 /// Opening a user's store deletes any other user's folder (a sign-out cut
-/// short), what a write cut short left and, unless it [keeps], the copies not
-/// written for [maxAge].
+/// short), what a write cut short left, the copies not written for [maxAge]
+/// (unless it [keeps]) and the oldest files over [maxBytes].
 /// Signing out deletes every copy ([clear]).
 class LocalStore {
-  LocalStore(this._root, this.userId, {this.keeps = false})
+  LocalStore(this._root, this.userId, {this.keeps = false, this.maxBytes})
     : _dir = Directory('${_root.path}/$userId') {
     _tidied = _tidy();
   }
@@ -30,6 +31,10 @@ class LocalStore {
 
   /// It holds what only this phone has, so nothing in it gets too old.
   final bool keeps;
+
+  /// The most its files may take up when it opens: the oldest over that are
+  /// deleted. Null = no limit.
+  final int? maxBytes;
 
   /// Copies not written for this long are deleted when a store opens.
   static const maxAge = Duration(days: 30);
@@ -132,7 +137,7 @@ class LocalStore {
     try {
       await file.delete();
     } on IOException {
-      // Not there.
+      // Not there, or tried again when a store next opens.
     }
   }
 
@@ -185,16 +190,24 @@ class LocalStore {
         // Tried again when a store next opens.
       }
     }
+    final files = <(File, FileStat)>[];
     for (final entry in await _entries(_dir)) {
       if (entry is! File) continue;
-      try {
-        if (entry.path.endsWith('.tmp') ||
-            !keeps && (await entry.lastModified()).isBefore(cutoff)) {
-          await entry.delete();
-        }
-      } on IOException {
-        // Tried again when a store next opens.
+      final stat = await entry.stat();
+      if (entry.path.endsWith('.tmp') ||
+          !keeps && stat.modified.isBefore(cutoff)) {
+        await _delete(entry);
+      } else {
+        files.add((entry, stat));
       }
+    }
+    final maxBytes = this.maxBytes;
+    if (maxBytes == null) return;
+    files.sort((a, b) => b.$2.modified.compareTo(a.$2.modified));
+    var bytes = 0;
+    for (final (file, stat) in files) {
+      bytes += stat.size;
+      if (bytes > maxBytes) await _delete(file);
     }
   }
 
