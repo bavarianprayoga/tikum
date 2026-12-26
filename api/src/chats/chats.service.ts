@@ -351,8 +351,13 @@ export class ChatsService implements OnApplicationBootstrap {
     const sent = await this.db.transaction().execute(async (trx) => {
       const { room, member } = await this.lock(trx, roomId, callerId);
       const block = await this.checkSend(trx, room, callerId);
-      const stored = await this.messages.find(trx, message.id);
-      if (stored) return this.retried(trx, callerId, stored, message);
+      // The insert reports a taken id. Only the reply and mention checks need
+      // it earlier: a retry may come after the quoted message was unsent or a
+      // mentioned member left.
+      if (message.replyToId !== null || message.mentionIds.length) {
+        const stored = await this.messages.find(trx, message.id);
+        if (stored) return this.retried(trx, callerId, stored, message);
+      }
       if (message.replyToId !== null)
         Message.checkQuotable(
           await this.messages.findInRoom(trx, roomId, message.replyToId),
