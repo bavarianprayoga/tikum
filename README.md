@@ -301,3 +301,4 @@ Release builds are currently signed with the debug keystore (`app/android/app/bu
 | [docs/](docs/README.md) | API contract, product rules, database, storage, realtime, jobs, notifications, backend and app architecture, open items |
 | [docs/frontend/app-structure.md](docs/frontend/app-structure.md) | Screens and navigation |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branching, reviews, commits, migrations, secrets |
+
