@@ -8,8 +8,10 @@ import { JobScheduler } from '../jobs/job-scheduler.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { InvitationRepository } from './data/invitation.repository.js';
 import { AreaRepository } from '../reference/data/area.repository.js';
-import { CategoryRepository } from '../reference/data/category.repository.js';
-import { NEARBY_AREA_COUNT } from '../reference/reference.service.js';
+import {
+  NEARBY_AREA_COUNT,
+  ReferenceService,
+} from '../reference/reference.service.js';
 import type { ImageContentType } from '../uploads/domain/upload.js';
 import { UploadsService, type Upload } from '../uploads/uploads.service.js';
 import {
@@ -55,7 +57,7 @@ export class SessionsService {
     private readonly query: SessionQuery,
     private readonly searchQuery: SessionSearchQuery,
     private readonly areas: AreaRepository,
-    private readonly categories: CategoryRepository,
+    private readonly reference: ReferenceService,
     private readonly uploads: UploadsService,
     private readonly scheduler: JobScheduler,
     private readonly notifications: NotificationsService,
@@ -94,7 +96,7 @@ export class SessionsService {
       await this.uploads.checkCover(id, fields.coverPhotoPath);
     const rules = {
       now: new Date(),
-      categories: await this.categories.list(this.db),
+      categories: await this.reference.listCategories(),
     };
     const session = Session.create(
       id ?? randomUUID(),
@@ -125,7 +127,7 @@ export class SessionsService {
     // Storage is asked before the transaction, which never waits on HTTP.
     if (typeof patch.coverPhotoPath === 'string')
       await this.uploads.checkCover(id, patch.coverPhotoPath);
-    const categories = await this.categories.list(this.db);
+    const categories = await this.reference.listCategories();
 
     const { view, removedCover } = await this.db
       .transaction()
@@ -259,7 +261,7 @@ export class SessionsService {
       reschedulable && old.coverPhotoPath !== null
         ? await this.uploads.copyCover(old.coverPhotoPath, replacementId)
         : null;
-    const categories = await this.categories.list(this.db);
+    const categories = await this.reference.listCategories();
 
     return this.db.transaction().execute(async (trx) => {
       const session = await this.lockAsHost(trx, userId, id);
