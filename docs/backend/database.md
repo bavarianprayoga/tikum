@@ -154,7 +154,7 @@ One row per `session-reminder` job that sent its notifications, inserted in the 
 
 Whether a room is archived (read-only) isn't stored: it's the chat of a `cancelled` or `rescheduled` session.
 
-The pinned message ([chats.md § Pinned message](api/chats.md#pinned-message)): `pinned_message_id` uuid null, FK → `messages(id) on delete set null`. Messages are deleted only with their room, so the `set null` doesn't happen in practice. Index: partial (`pinned_message_id`) where not null, for the foreign key.
+The pinned message ([chats.md § Pinned message](api/chats.md#pinned-message)): `pinned_message_id` uuid null, FK → `messages(id) on delete set null`. Messages are deleted only with their room, so the `set null` doesn't happen in practice.
 
 **Unique index on (`least(created_by, recipient_id)`, `greatest(created_by, recipient_id)`) where `recipient_id` is not null**: one direct room per pair, whoever started it, as on [`friendships`](#friendships). The API also serialises creation with `pg_advisory_xact_lock(hashtextextended(least(a,b)::text || greatest(a,b)::text, 0))` and looks up an existing room inside the lock, so two people who start the chat at once get the same room. This is the API's pair lock (`lockPair`, [architecture.md § Persistence](architecture.md#persistence)), which friend requests and blocks take too, so every pair-level operation on two users is serialised on one lock.
 
@@ -197,19 +197,19 @@ A shared location ([chats.md § Share a location](api/chats.md#share-a-location)
 
 `mention_ranges` jsonb not null default `'[]'`, `check (jsonb_typeof(mention_ranges) = 'array')`: where `content` names the members in `message_mentions`, an array of `{ "user_id", "start", "length" }` by `start` ([chats.md § Mentions](api/chats.md#mentions)). It sits next to `content` because an edit replaces both. The API checks each range against the text and the mentions.
 
-Indexes: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups; partial (`reply_to_id`) where not null, for the foreign key.
+Index: (`chat_room_id`, `sent_at` desc, `id` desc) for history pages and last-message lookups.
 
 ### `message_reactions`
 
-(`message_id`, `user_id`) PK: one reaction per member per message. `message_id` FK on delete cascade, `user_id` FK → `profiles`. `emoji` text not null, check in (👍, ❤️, 😂, 😮, 😢, 🙏). `reacted_at` timestamptz not null default now(). Index: (`user_id`). [chats.md § Reactions](api/chats.md#reactions).
+(`message_id`, `user_id`) PK: one reaction per member per message. `message_id` FK on delete cascade, `user_id` FK → `profiles`. `emoji` text not null, check in (👍, ❤️, 😂, 😮, 😢, 🙏). `reacted_at` timestamptz not null default now(). [chats.md § Reactions](api/chats.md#reactions).
 
 ### `message_mentions`
 
-(`message_id`, `user_id`) PK: the members a message mentions ([chats.md § Mentions](api/chats.md#mentions)). `message_id` FK on delete cascade, `user_id` FK → `profiles`. Index: (`user_id`). The API checks that each is a member of the room other than the sender, in group and session chats only.
+(`message_id`, `user_id`) PK: the members a message mentions ([chats.md § Mentions](api/chats.md#mentions)). `message_id` FK on delete cascade, `user_id` FK → `profiles`. The API checks that each is a member of the room other than the sender, in group and session chats only.
 
 ### `message_hides`
 
-Delete for me: (`message_id`, `user_id`) PK, `message_id` FK on delete cascade, `user_id` FK → `profiles`, `hidden_at` timestamptz not null default now(). Index: (`user_id`). The message is left out for that user only ([chats.md](api/chats.md#post-chatsidmessagesmessage_idhide)). The API also writes a row for the blocker when a blocked user sends in their direct room ([chats.md § Blocks](api/chats.md#blocks)).
+Delete for me: (`message_id`, `user_id`) PK, `message_id` FK on delete cascade, `user_id` FK → `profiles`, `hidden_at` timestamptz not null default now(). Index: (`user_id`), for the viewer's hides in the chat list and message pages. The message is left out for that user only ([chats.md](api/chats.md#post-chatsidmessagesmessage_idhide)). The API also writes a row for the blocker when a blocked user sends in their direct room ([chats.md § Blocks](api/chats.md#blocks)).
 
 ### `chat_room_changes`
 
@@ -217,9 +217,7 @@ Delete for me: (`message_id`, `user_id`) PK, `message_id` FK on delete cascade, 
 
 ### `message_attachments`
 
-`id` uuid PK. `message_id` FK on delete cascade. `file_path` text not null unique. `media_type` check in (`photo`, `video`). `thumbnail_path` text, `check ((media_type = 'video') = (thumbnail_path is not null))`. `duration_seconds` integer `check (media_type = 'photo' or duration_seconds between 1 and 60)`. `width`, `height` integer, positive. `position` smallint not null, `check (position >= 0)`, **unique (`message_id`, `position`)**: the attachment's index in the array the sender posted.
-
-Index: (`message_id`) for the cascade and the attachment lookup.
+`id` uuid PK. `message_id` FK on delete cascade. `file_path` text not null unique. `media_type` check in (`photo`, `video`). `thumbnail_path` text, `check ((media_type = 'video') = (thumbnail_path is not null))`. `duration_seconds` integer `check (media_type = 'photo' or duration_seconds between 1 and 60)`. `width`, `height` integer, positive. `position` smallint not null, `check (position >= 0)`, **unique (`message_id`, `position`)**: the attachment's index in the array the sender posted. Its index also serves the cascade and the lookup of a message's attachments.
 
 At most 10 per message (Tabel 3.30 note), checked in the API inside the sending transaction.
 
@@ -233,7 +231,7 @@ Indexes: (`user_id`, `sent_at` desc), partial (`user_id`) where `not is_read` fo
 
 `id` uuid PK. `reporter_id` not null FK. `message_id`, `session_id`, `user_id` null FKs with **`check (num_nonnulls(message_id, session_id, user_id) = 1)`** (Tabel 3.32 note). `reason` text not null. `details` text `check (char_length(details) <= 500)`. `hide_session` boolean not null default false, `check (session_id is not null or not hide_session)`. `offender_id` not null FK → `profiles`: the user the report holds against, set when it's filed (the reported user, the message's sender or the session's host). `status` check in (`pending`, `reviewed`), default `pending`. `decision_id` uuid null, FK → [`moderation_decisions`](#moderation_decisions): the review that closed it ([social.md § Reviewing reports](api/social.md#reviewing-reports)), `check ((status = 'reviewed') = (decision_id is not null))`. `created_at`. `message_content` text null, `check (message_id is not null or message_content is null)`: a reported message's text when it was reported, so a later edit or unsend doesn't change what the team reviews ([social.md § POST /reports](api/social.md#post-reports)).
 
-Indexes: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion), (`offender_id`) for the earlier reports against someone, partial (`decision_id`) where not null, for the foreign key.
+Indexes: (`reporter_id`, `session_id`) where `hide_session` (feed exclusion), (`offender_id`) for the earlier reports against someone.
 
 ### `moderation_decisions`
 
