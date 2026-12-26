@@ -1,9 +1,9 @@
 name: Perf
 
 # The API performance gate (api/perf/README.md § CI): the contract lock on the
-# head; then, on a pull request with the `perf` label or a dispatched run, the
-# base and the head under the same load on one runner, interleaved, compared
-# against the CI noise floor in api/perf/ci-noise.json.
+# head; beside it, on a pull request with the `perf` label or a dispatched run,
+# the base and the head under the same load on each of two runners, in opposite
+# order, compared against the CI noise floor in api/perf/ci-noise.json.
 on:
   pull_request:
     # `labeled`: adding the `perf` label starts the load comparison.
@@ -38,24 +38,27 @@ jobs:
   perf:
     # Another label skips the job under another name: a skipped check named
     # `perf` would replace the pull request's last `perf` result.
-    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'perf' && 'perf (other label)' || 'perf' }}
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'perf' && 'perf (other label)' || matrix.part == 'contract' && 'perf' || format('perf-load ({0})', matrix.part) }}
     if: github.event.action != 'labeled' || github.event.label.name == 'perf'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each load part is the order its runner measures the two sides in.
+        part: ${{ fromJSON((github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf')) && '["contract", "base head", "head base"]' || '["contract"]') }}
     # The load comparison runs on arm64, like the server. The contract lock
-    # alone compares answers, which don't depend on the CPU, and x64 runners
-    # pull Supabase's images in half the time.
-    runs-on: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf')) && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    timeout-minutes: 50
+    # compares answers, which don't depend on the CPU, and x64 runners pull
+    # Supabase's images in half the time.
+    runs-on: ${{ matrix.part == 'contract' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 30
     env:
       # CI mode (README § CI): no production guards, everything else as on the VM.
       TIKUM_PERF_CI: '1'
       # The watchdog's 8 GiB MemAvailable floor is sized for the 23 GB VM; the
       # runner has 16 GB.
       TIKUM_PERF_WATCH_MEM_MIN_KB: '4194304'
-      # The load comparison (about 27 min) runs on a pull request with the
-      # `perf` label and on every dispatched run; otherwise only the contract lock.
-      PERF_LOAD: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf') }}
-      # Nothing is measured without the load comparison, so nothing is capped.
-      TIKUM_PERF_NO_CAPS: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf')) && '0' || '1' }}
+      PART: ${{ matrix.part }}
+      # The contract lock measures nothing, so nothing is capped.
+      TIKUM_PERF_NO_CAPS: ${{ matrix.part == 'contract' && '1' || '0' }}
     steps:
       # The perf stack's ports (api/perf/lib.sh), kept from outgoing connections
       # as in ci.yml's db job.
@@ -119,15 +122,16 @@ jobs:
       - parallel:
           - name: Perf stack
             run: api/perf/stack.sh up
-          - name: Build the images (the base only for the load comparison)
+          - name: Build the images (the base only for the load)
             env:
               BASE: ${{ steps.refs.outputs.base }}
               HEAD: ${{ steps.refs.outputs.head }}
             run: |
-              if [ "$PERF_LOAD" = true ]; then api/perf/api.sh build "$BASE"; fi
+              if [ "$PART" != contract ]; then api/perf/api.sh build "$BASE"; fi
               api/perf/api.sh build "$HEAD"
 
       - name: Contract lock (head)
+        if: matrix.part == 'contract'
         env:
           HEAD: ${{ steps.refs.outputs.head }}
         run: |
@@ -135,9 +139,11 @@ jobs:
           api/perf/contract.sh check
 
       # README § CI: one pass is a mixed run and an isolated run of the heavy
-      # endpoints. A B B A cancels a linear drift of the runner.
-      - name: Load, base and head interleaved (A B B A)
-        if: env.PERF_LOAD == 'true'
+      # endpoints. Both sides run once on each runner, so a slow runner weighs
+      # on both, and the opposite orders cancel what a runner's first or second
+      # pass adds.
+      - name: Load, one pass of each side
+        if: matrix.part != 'contract'
         env:
           BASE: ${{ steps.refs.outputs.base }}
           HEAD: ${{ steps.refs.outputs.head }}
@@ -147,7 +153,8 @@ jobs:
             --rate 25 --rates 'home:4,sessions_search:5,users_search:10,user_friends:15,chat_messages:15,friends_list:20'
             --requests 150 --warmup 5)
           pass=0
-          for side in base head head base; do
+          if [ "$PART" = 'head base' ]; then pass=2; fi
+          for side in $PART; do
             pass=$((pass + 1))
             sha="$BASE"
             if [ "$side" = head ]; then sha="$HEAD"; fi
@@ -160,25 +167,16 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Gate
-        if: env.PERF_LOAD == 'true'
+      - name: Contract summary
+        if: always() && matrix.part == 'contract'
         env:
-          RUNS: ${{ steps.refs.outputs.runs }}
-        run: |
-          shopt -s nullglob
-          node api/perf/report.mjs gate api/perf/ci-noise.json --base "$RUNS"/*-p?-base --head "$RUNS"/*-p?-head >"$RUNS/gate.md"
-
-      - name: Summary
-        if: always()
-        env:
-          BASE: ${{ steps.refs.outputs.base }}
           HEAD: ${{ steps.refs.outputs.head }}
           RUNS: ${{ steps.refs.outputs.runs }}
         run: |
           shopt -s nullglob
           contract=("$RUNS"/*-contract.txt)
           {
-            echo "## API performance: base ${BASE:0:12}, head ${HEAD:0:12}"
+            echo "## API contract: head ${HEAD:0:12}"
             echo
             if [ ${#contract[@]} -gt 0 ]; then
               echo "Contract lock: $(tail -1 "${contract[0]}")"
@@ -191,18 +189,34 @@ jobs:
               echo "Contract lock: not run."
             fi
             echo
-            if [ -f "$RUNS/gate.md" ]; then
-              cat "$RUNS/gate.md"
-            elif [ "$PERF_LOAD" = true ]; then
-              echo "Load comparison: not run."
-            else
-              echo "Load comparison: not requested. The \`perf\` label on the pull request runs it (about 27 min)."
-            fi
+            echo "The \`perf\` label on the pull request also runs the load comparison (about 16 min)."
           } >>"$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: perf-runs
+          name: perf-runs ${{ matrix.part }}
           path: ${{ steps.refs.outputs.runs }}
           retention-days: 30
+
+  # The verdict on the load of both runners. Skipped when a part of `perf`
+  # failed: that part is the red check then.
+  perf-gate:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'perf' && 'perf-gate (other label)' || 'perf-gate' }}
+    needs: perf
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'perf')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: perf-runs *
+          merge-multiple: true
+          path: runs
+      - name: Gate
+        # With pipefail, which the default shell lacks.
+        shell: bash
+        run: |
+          shopt -s nullglob
+          node api/perf/report.mjs gate api/perf/ci-noise.json --base runs/*-p?-base --head runs/*-p?-head | tee -a "$GITHUB_STEP_SUMMARY"
