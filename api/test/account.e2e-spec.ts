@@ -24,6 +24,8 @@ import {
 } from './harness.js';
 
 // Not a real Kemendagri code, so it can't collide with imported districts.
+// Placed at (0, 60), far from `PIN`, or a session another file publishes there
+// is recommended to this file's users.
 const DISTRICT = {
   code: '99.99.01',
   name: 'Kecamatan Uji',
@@ -66,7 +68,7 @@ describe('Account (e2e)', () => {
       .values({
         ...DISTRICT,
         city_type: 'kota',
-        center: sql<string>`extensions.st_point(106.72, -6.27, 4326)::extensions.geography`,
+        center: sql<string>`extensions.st_point(60, 0, 4326)::extensions.geography`,
       })
       .onConflict((oc) => oc.doNothing())
       .execute();
