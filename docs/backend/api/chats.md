@@ -271,7 +271,7 @@ Checked in this order, after the body:
 | `id` is new, or belongs to an identical message from the caller in this room, `reply_to_id`, `is_forwarded`, `mentions`, `mention_ranges` and `location` included (then `200` with it) | `409 MESSAGE_ID_CONFLICT` |
 | `reply_to_id`, then `mentions`, for a new message | `400 VALIDATION_FAILED` |
 
-Sends to a room wait on its row lock, so of two concurrent identical sends the second finds the stored row: one row, two 2xx responses. The insert also does nothing on an `id` taken in another room, and the stored row is then compared (`409`). The sender of a pending request can keep sending.
+Sends to a room wait on its row lock, so of two concurrent identical sends the second finds the stored row: one row, two 2xx responses. The insert does nothing on an `id` that is taken, in this room or another, and the stored row is then compared (`200` or `409`). A message with a reply or mentions looks its `id` up before those checks, so a retry still gets `200` after the quoted message was unsent or a mentioned member left. The sender of a pending request can keep sending.
 
 **Effects**, one transaction:
 

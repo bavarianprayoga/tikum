@@ -2149,6 +2149,14 @@ describe('Chats (e2e)', () => {
         content: null,
         unsent_at: expect.any(String),
       });
+      // A retry isn't checked against the quoted message again.
+      await as(caller)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id,
+          content: 'Yes, two.',
+          reply_to_id: quoted.id,
+        })
+        .expect(200);
 
       // Not unsent ones, system lines, nor other rooms' messages.
       const system = await db
@@ -2627,6 +2635,10 @@ describe('Chats (e2e)', () => {
       await as(sari).post(`/v1/sessions/${session.id}/join`).expect(200);
       await mention([sari.id], chat, randomUUID()).expect(201);
       await mention([raka.id], chat, randomUUID()).expect(400);
+
+      // A retry isn't checked against the members again.
+      await as(raka).post(`/v1/chats/${crew.id}/leave`).expect(204);
+      await mention([raka.id, sari.id]).expect(200);
     });
 
     it('keeps where a mention stands after a rename, until an edit or unsend replaces the text', async () => {
