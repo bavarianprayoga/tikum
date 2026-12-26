@@ -48,7 +48,7 @@ When someone asks to join, invites or sends a friend request again, the recipien
 
 Recipient only (`404 NOT_FOUND` otherwise, also when the actor is blocked either way). `false` marks it unread again. `is_read` is required, and the id must be a UUID (`400 VALIDATION_FAILED` otherwise).
 
-**Responses:** `200` [Notification](objects.md#notification).
+**Responses:** `204`.
 
 ## `POST /notifications/read`
 

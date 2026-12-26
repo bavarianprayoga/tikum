@@ -66,26 +66,21 @@ describe('AreaRepository', () => {
 
       const nearby = await repository.nearby(trx, { lat: 0, lng: 90 }, 2);
 
-      expect(nearby.map((a) => [a.name, a.contains, a.distance_km])).toEqual([
-        ['Large', true, 0],
-        ['Next door', false, 0.9],
+      expect(nearby.map((a) => [a.name, a.contains])).toEqual([
+        ['Large', true],
+        ['Next door', false],
       ]);
     }));
 
-  it('filters districts by a case-insensitive name prefix, with % and _ taken literally', () =>
+  it('orders districts of the same name by city', () =>
     rolledBack(async (trx) => {
       await district(trx, '99.91.01', 'Ujiwangi', 'Uji', 'kota');
       await district(trx, '99.92.01', 'Ujiwangi', 'Alpha', 'kabupaten');
-      await district(trx, '99.91.02', 'Kampung Ujiwangi', 'Uji', 'kota');
-      await district(trx, '99.91.03', '100% Ujiwangi', 'Uji', 'kota');
-      await district(trx, '99.91.04', '1000 Ujiwangi', 'Uji', 'kota');
 
-      const codes = async (prefix: string) =>
-        (await repository.listDistricts(trx, prefix)).map((d) => d.code);
+      const districts = await repository.listDistricts(trx);
 
-      // Same name: ordered by city. Not a substring match.
-      await expect(codes('uJIWAN')).resolves.toEqual(['99.92.01', '99.91.01']);
-      await expect(codes('100%')).resolves.toEqual(['99.91.03']);
-      await expect(codes('10_0')).resolves.toEqual([]);
+      expect(
+        districts.filter((d) => d.name === 'Ujiwangi').map((d) => d.code),
+      ).toEqual(['99.92.01', '99.91.01']);
     }));
 });

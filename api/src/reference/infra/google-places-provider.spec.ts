@@ -90,7 +90,6 @@ describe('GooglePlacesProvider', () => {
         displayName: { text: 'GOR Bintaro' },
         formattedAddress: 'Jl. Bintaro Utama 3A, Pondok Karya, …',
         location: { latitude: -6.2722, longitude: 106.7183 },
-        googleMapsUri: 'https://maps.google.com/?cid=1',
       }),
     );
 
@@ -99,7 +98,6 @@ describe('GooglePlacesProvider', () => {
       name: 'GOR Bintaro',
       address: 'Jl. Bintaro Utama 3A, Pondok Karya, …',
       location: { lat: -6.2722, lng: 106.7183 },
-      googleMapsUri: 'https://maps.google.com/?cid=1',
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(
@@ -107,8 +105,7 @@ describe('GooglePlacesProvider', () => {
     );
     expect(init!.headers).toEqual({
       'X-Goog-Api-Key': KEY,
-      'X-Goog-FieldMask':
-        'id,displayName,formattedAddress,location,googleMapsUri',
+      'X-Goog-FieldMask': 'id,displayName,formattedAddress,location',
     });
   });
 

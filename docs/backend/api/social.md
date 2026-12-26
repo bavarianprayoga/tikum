@@ -43,7 +43,7 @@ Only `joined` participations count, on both sides, in sessions of any status but
     {
       "user": { "id": "…", "username": "andre.padel", "name": "Andre", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
       "shared_session_count": 2,
-      "last_shared_session": { "id": "…", "name": "Padel Fun Match", "status": "finished", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Padel Point", "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" }, "cover_photo_url": null }
+      "last_shared_session": { "id": "…", "name": "Padel Fun Match", "status": "finished", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Padel Point", "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" }, "cover_photo_url": null }
     }
   ]
 }
@@ -229,9 +229,9 @@ Reports a message, a session or a user (Fungsi 8). Exactly one target, enforced 
 
 The target is looked up first, so a target the caller can't see answers `404` before `reason` is checked against it.
 
-**Effects:** insert `reports` with `status = pending`. A message's report also keeps the message's text as it is then in `message_content`, so a later edit or unsend doesn't change what the team reviews. WhatsApp does the same: a report sends it the last messages as they are when reported ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067)). Photos and videos aren't kept: unsending deletes them ([storage.md](../storage.md)). A second report of the same target by the same reporter while the first is `pending` returns the existing report with `200`: the new `reason` and `details` are ignored, and `hide_session: true` still hides the session. No unique index can express "one pending report per target", so the check and the insert run under a transaction-level advisory lock on the reporter and the target. Once the report is `reviewed`, the target can be reported again. With `block_user`, the effects of [`POST /blocks`](#post-blocks) run in the same transaction, under the pair lock, also on a repeat report; they do nothing when the user is already blocked. Reports are reviewed outside the API ([Reviewing reports](#reviewing-reports)).
+**Effects:** insert `reports` with `status = pending`. A message's report also keeps the message's text as it is then in `message_content`, so a later edit or unsend doesn't change what the team reviews. WhatsApp does the same: a report sends it the last messages as they are when reported ([WhatsApp: About reporting and blocking](https://faq.whatsapp.com/414631957536067)). Photos and videos aren't kept: unsending deletes them ([storage.md](../storage.md)). A second report of the same target by the same reporter while the first is `pending` leaves it as it is: the new `reason` and `details` are ignored, and `hide_session: true` still hides the session. No unique index can express "one pending report per target", so the check and the insert run under a transaction-level advisory lock on the reporter and the target. Once the report is `reviewed`, the target can be reported again. With `block_user`, the effects of [`POST /blocks`](#post-blocks) run in the same transaction, under the pair lock, also on a repeat report; they do nothing when the user is already blocked. Reports are reviewed outside the API ([Reviewing reports](#reviewing-reports)).
 
-**Responses:** `201 { "id": uuid, "status": "pending", "created_at": timestamp }`, or `200` with the existing report. `400 VALIDATION_FAILED` for the field rules above. `404 NOT_FOUND` when the target doesn't exist or isn't visible.
+**Responses:** `204`, also for a repeat. `400 VALIDATION_FAILED` for the field rules above. `404 NOT_FOUND` when the target doesn't exist or isn't visible.
 
 ### Reviewing reports
 

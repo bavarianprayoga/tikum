@@ -18,11 +18,7 @@ import {
   type BlockView,
 } from './data/block.query.js';
 import { BlockRepository } from './data/block.repository.js';
-import {
-  ReportRepository,
-  targetOf,
-  type ReportView,
-} from './data/report.repository.js';
+import { ReportRepository, targetOf } from './data/report.repository.js';
 import { Block } from './domain/block.js';
 import {
   REASON_PHRASES,
@@ -108,15 +104,11 @@ export class SafetyService {
   }
 
   /**
-   * `POST /reports`. A repeat of a `pending` report returns it unchanged
-   * (`created: false`), except that it can still hide the session;
-   * `block_user` blocks the user either way, which does nothing when they're
-   * blocked already.
+   * `POST /reports`. A repeat of a `pending` report leaves it unchanged,
+   * except that it can still hide the session; `block_user` blocks the user
+   * either way, which does nothing when they're blocked already.
    */
-  report(
-    callerId: string,
-    request: ReportRequest,
-  ): Promise<{ report: ReportView; created: boolean }> {
+  report(callerId: string, request: ReportRequest): Promise<void> {
     const { target } = request;
     return this.db.transaction().execute(async (trx) => {
       if (request.blockUser) await lockPair(trx, callerId, target.id);
@@ -130,12 +122,11 @@ export class SafetyService {
         hideSession: request.hideSession,
       });
       const existing = await this.reports.findPending(trx, callerId, target);
-      const saved = existing ?? (await this.reports.insert(trx, report));
-      if (existing && request.hideSession)
+      if (!existing) await this.reports.insert(trx, report);
+      else if (request.hideSession)
         await this.reports.hideSession(trx, existing.id);
       if (request.blockUser)
         await this.apply(trx, Block.between(callerId, target.id));
-      return { report: saved, created: !existing };
     });
   }
 

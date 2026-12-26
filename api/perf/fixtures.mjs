@@ -72,7 +72,7 @@ async function build(outFile) {
   }
   const areas = sql(`select lat, lng
     from areas join perf_seed.area_centers using (code) where left(code, 5) in ('31.71','31.72','31.73','31.74','31.75','36.71','36.74','36.03','32.75','32.16','32.76','32.71','32.01') order by id`);
-  const districts = sql(`select code, name from districts where left(code, 5) in ('31.71','31.72','31.73','31.74','31.75','36.71','36.74','36.03','32.75','32.16','32.76','32.71','32.01') order by code`);
+  const districts = sql(`select code from districts where left(code, 5) in ('31.71','31.72','31.73','31.74','31.75','36.71','36.74','36.03','32.75','32.16','32.76','32.71','32.01') order by code`);
   const names = sql(`select name, username from profiles where deleted_at is null order by id`);
   const sessionWords = ['badminton', 'futsal', 'padel', 'kopi', 'mabar', 'board', 'sunmori', 'nobar', 'sketch', 'karaoke',
     'kebayoran', 'tebet', 'bsd', 'depok', 'bekasi', 'pondok', 'sports', 'food', 'games', 'gor', 'warung', 'studio'];
@@ -168,11 +168,8 @@ async function build(outFile) {
     const na = weighted(r, [[null, 20], ['needs_action=true', 40], ['needs_action=false', 40]]);
     return [anyUser(r), `/v1/notifications${q([tab && `tab=${tab}`, na])}`];
   });
-  gen('districts', PER_ENDPOINT, (r) => {
-    const d = pick(r, districts);
-    return [anyUser(r), r() < 0.4 ? '/v1/areas/districts' : `/v1/areas/districts?q=${encodeURIComponent(d.name.slice(0, 1 + Math.floor(r() * 3)))}`];
-  });
-  gen('areas_nearby', PER_ENDPOINT, (r) => [anyUser(r), `/v1/areas/nearby?${coord(r)}${pick(r, ['', '', '&limit=3', '&limit=6'])}`]);
+  entries.districts = users.map((u, i) => ({ u: i, p: '/v1/areas/districts' }));
+  gen('areas_nearby', PER_ENDPOINT, (r) => [anyUser(r), `/v1/areas/nearby?${coord(r)}`]);
   gen('users_search', PER_ENDPOINT, (r) => {
     const n = pick(r, names);
     const base = r() < 0.5 ? n.name.split(' ')[r() < 0.7 ? 0 : 1] : n.username;

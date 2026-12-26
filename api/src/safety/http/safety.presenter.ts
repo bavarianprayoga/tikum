@@ -6,18 +6,10 @@ import {
   profileSummarySchema,
 } from '../../read-models/profile-summary.js';
 import type { BlockView } from '../data/block.query.js';
-import type { ReportView } from '../data/report.repository.js';
 
 /** A block (social.md § GET /blocks): the blocked user and when. */
 export const blockSchema = z.strictObject({
   user: profileSummarySchema,
-  created_at: timestampSchema,
-});
-
-/** social.md § POST /reports. */
-export const reportSchema = z.strictObject({
-  id: z.uuid(),
-  status: z.literal('pending'),
   created_at: timestampSchema,
 });
 
@@ -37,16 +29,5 @@ export function presentBlock(
       uploads,
     ),
     created_at: iso(block.created_at),
-  };
-}
-
-export function presentReport(
-  report: ReportView,
-): z.infer<typeof reportSchema> {
-  return {
-    id: report.id,
-    // A new report, or the reporter's pending one of the same target.
-    status: report.status as 'pending',
-    created_at: iso(report.created_at),
   };
 }

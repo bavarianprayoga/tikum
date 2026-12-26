@@ -37,7 +37,7 @@ Each Storage call from the API gets 10 s: the client's `fetch` aborts with `Abor
 
 ## Upload flow
 
-1. `POST /v1/uploads` authorises the purpose and target, picks `{uuid}.{ext}`, and returns `{bucket, path, token, signed_url, expires_at}` (valid 2 hours).
+1. `POST /v1/uploads` authorises the purpose and target, picks `{uuid}.{ext}`, and returns `{bucket, path, token}`, the token valid for 2 hours.
 2. The app uploads the bytes to the signed URL: a photo with `uploadBinaryToSignedUrl(path, token, bytes)`, a video as a streamed `PUT` ([uploads.md](api/uploads.md)).
 3. The app sends `path` to the endpoint that records it. That endpoint verifies the prefix and that the object exists before writing the row.
 
@@ -48,7 +48,7 @@ Chat attachments use the client-generated message id in the path, so files can b
 | Bucket | URL returned by the API |
 | --- | --- |
 | `avatars`, `session-covers` | `photo_url` / `cover_photo_url`: `{SUPABASE_URL}/storage/v1/object/public/{bucket}/{path}`. Stable; the app caches by URL. |
-| `chat-media` | `attachments[].url`: a signed URL from `createSignedUrls` (one batched call per response), valid 1 hour, with `url_expires_at`. The app caches by `file_path` and asks for the message again when a URL has expired. |
+| `chat-media` | `attachments[].url`: a signed URL from `createSignedUrls` (one batched call per response), valid 1 hour. The app caches by `file_path` and asks for the message again when a URL has expired. |
 
 Image transformations (resized thumbnails) are a paid Supabase feature and aren't used. The app downsizes before upload instead.
 

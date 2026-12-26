@@ -67,7 +67,7 @@ export class ReportRepository {
   findPending(db: Executor, reporterId: string, target: ReportTarget) {
     return db
       .selectFrom('reports')
-      .select(['id', 'status', 'created_at'])
+      .select('id')
       .where('reporter_id', '=', reporterId)
       .where(TARGET_COLUMN[target.type], '=', target.id)
       .where('status', '=', 'pending')
@@ -75,10 +75,10 @@ export class ReportRepository {
   }
 
   /** A message's report keeps the message's text as it is now (`message_content`). */
-  insert(db: Executor, report: Report) {
+  async insert(db: Executor, report: Report): Promise<void> {
     const { reporterId, target, offenderId, reason, details, hideSession } =
       report.toState();
-    return db
+    await db
       .insertInto('reports')
       .values({
         reporter_id: reporterId,
@@ -94,8 +94,7 @@ export class ReportRepository {
               >`(select content from messages where id = ${target.id}::uuid)`
             : null,
       })
-      .returning(['id', 'status', 'created_at'])
-      .executeTakeFirstOrThrow();
+      .execute();
   }
 
   /** A repeat report that hides the session, which the first one didn't have to. */
@@ -359,5 +358,3 @@ export class ReportRepository {
     return row?.sender_id;
   }
 }
-
-export type ReportView = Awaited<ReturnType<ReportRepository['insert']>>;

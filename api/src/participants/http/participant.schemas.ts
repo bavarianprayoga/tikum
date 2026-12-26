@@ -66,16 +66,6 @@ export const participantsResponseSchema = z.strictObject({
   joined_count: z.int(),
 });
 
-/** `PUT /sessions/{id}/attendance`: the updated entries. */
-export const attendanceResponseSchema = z.strictObject({
-  items: z.array(participantSchema),
-});
-
-/** `POST /sessions/{id}/invitations`: the invitations created. */
-export const invitationsResponseSchema = z.strictObject({
-  items: z.array(invitationSchema),
-});
-
 export type DecideRequestBody = z.infer<typeof decideRequestSchema>;
 export type RecordAttendanceBody = z.infer<typeof recordAttendanceSchema>;
 export type InviteBody = z.infer<typeof inviteSchema>;

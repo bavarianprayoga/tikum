@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The contract lock, under the perf lock (see contract.mjs).
 #
-#   contract.sh check [--no-seed]   re-seed, request the 200 recorded cases, diff; exit 1 on any difference
+#   contract.sh check [--no-seed]   re-seed, request the recorded cases, diff; exit 1 on any difference
 #   contract.sh record --replace <case name>...
 #                                   an intended contract change: re-seed, record only those cases again
 #

@@ -116,7 +116,6 @@ export class ChatQuery {
             .selectFrom('chat_members as cm')
             .select([
               profileOf('cm.user_id', viewerId).$notNull().as('user'),
-              'cm.joined_at',
               sql<Date | null>`case
                 when cm.user_id <> ${viewerId}::uuid
                   and (
@@ -159,7 +158,6 @@ export class ChatQuery {
               'p.content',
               locationOf('p').as('location'),
               mediaTypesOf('p').as('media_types'),
-              'p.sent_at',
             ])
             .whereRef('p.id', '=', 'r.pinned_message_id')
             .where(notHiddenFrom('p', viewerId)),

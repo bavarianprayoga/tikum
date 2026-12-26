@@ -23,7 +23,7 @@ Helper texts ("Badminton, Futsal, Running, Hiking.") and category images are app
 Table `areas`: one row per kelurahan.
 
 ```json
-{ "id": 812, "name": "Cipulir", "district": "Kebayoran Lama", "district_code": "31.74.05", "city": "Jakarta Selatan", "city_label": "South Jakarta" }
+{ "id": 812, "name": "Cipulir", "district": "Kebayoran Lama", "district_code": "31.74.05", "city_label": "South Jakarta" }
 ```
 
 | Field | Type | Notes |
@@ -32,27 +32,23 @@ Table `areas`: one row per kelurahan.
 | `name` | string | Kelurahan. |
 | `district` | string | Kecamatan. Cards show this level ([app-structure.md § Cards and rows](../../frontend/app-structure.md#cards-and-rows)). |
 | `district_code` | string | Kemendagri kecamatan code (`NN.NN.NN`), the key of [District](#district). |
-| `city` | string | City or regency, Indonesian name. |
-| `city_label` | string | English label of the city (`South Jakarta`, `Tangerang Regency`), from `districts.city_label`. |
-
-Endpoints that need distances return `distance_km`.
+| `city_label` | string | English label of the city or regency (`South Jakarta`, `Tangerang Regency`), from `districts.city_label`. |
 
 ## District
 
 Table `districts`: one row per kecamatan. The Home area and the Area filter work at this level.
 
 ```json
-{ "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" }
+{ "code": "36.74.03", "name": "Pondok Aren", "city_label": "South Tangerang" }
 ```
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `code` | string | Kemendagri kecamatan code (`NN.NN.NN`). |
 | `name` | string | Kecamatan. |
-| `city` | string | City or regency, Indonesian name. |
-| `city_label` | string | English label of the city. |
+| `city_label` | string | English label of the city or regency. |
 
-`center` is not exposed.
+`city` and `center` are not exposed.
 
 ## ProfileSummary
 
@@ -90,12 +86,11 @@ Returned by `GET /me`, `POST /me`, `PATCH /me`.
   "email": "alvin@mail.com",
   "photo_path": null,
   "photo_url": null,
-  "home_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+  "home_district": { "code": "36.74.03", "name": "Pondok Aren", "city_label": "South Tangerang" },
   "message_permission": "everyone",
   "friends_visibility": "friends",
   "last_seen_visibility": "everyone",
   "interests": [{ "id": 1, "name": "Sports", "slug": "sports" }],
-  "created_at": "2026-11-01T03:12:44.120Z",
   "hosted_count": 3,
   "attended_count": 12,
   "attendance_recorded_count": 13,
@@ -136,7 +131,6 @@ Another user's profile (`GET /users/{id}`). Extends `ProfileSummary`.
 | `is_blocked` | boolean | *Computed.* `relationship` is `blocked`. For app versions from before `relationship`. |
 | `can_see_friends` | boolean | *Computed.* Whether the caller may open this user's friends list: always on their own profile; otherwise this user's `friends_visibility` (`everyone`, friends only, `nobody`), and never when either blocked the other. The setting itself isn't exposed. |
 | `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 `open` or `confirmed` sessions this user hosts with `start_time` after now that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), `friend_only` ones only for the user and their friends, soonest first. Empty when either blocked the other. |
-| `created_at` | timestamp | |
 
 ## Friendship
 
@@ -181,7 +175,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
   "address": "Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan",
   "location": { "lat": -6.2722, "lng": 106.7183 },
   "location_note": "Court 3",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" },
   "fee_type": "split_total",
   "fee_amount": 500000,
   "min_participants": 5,
@@ -304,7 +298,7 @@ A compact session embedded in notifications, chats and profiles.
   "start_time": "2026-11-15T12:00:00.000Z",
   "end_time": "2026-11-15T14:00:00.000Z",
   "place_name": "GOR Bintaro",
-  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+  "area": { "id": 1520, "name": "Pondok Karya", "district": "Pondok Aren", "district_code": "36.74.03", "city_label": "South Tangerang" },
   "cover_photo_url": null
 }
 ```
@@ -415,7 +409,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 
 ```json
 "members": [
-  { "user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false }, "joined_at": "…", "last_read_at": null }
+  { "user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false }, "last_read_at": null }
 ],
 "other_last_seen_at": "2026-11-14T10:05:00.000Z",
 "pinned_message": {
@@ -423,8 +417,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
   "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
   "content": "Meet at gate 3.",
   "location": null,
-  "media_types": [],
-  "sent_at": "2026-11-14T10:05:00.000Z"
+  "media_types": []
 },
 "is_host": false
 ```
@@ -433,7 +426,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 
 `other_last_seen_at` is the other member's last activity in a direct room, for the header's "online" or "last seen". `null` in group and session chats, and whenever the two don't share it with each other ([me.md § Last seen](me.md#last-seen)).
 
-`pinned_message` is the room's pinned message as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview) and `sent_at`. `null` without a pin, and for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([chats.md § Pinned message](chats.md#pinned-message)).
+`pinned_message` is the room's pinned message as it is now, with its `id`, `sender`, `content`, `location` and `media_types` (as on MessagePreview). `null` without a pin, and for a member the message is hidden from: they deleted it for themselves, or it came from someone they blocked ([chats.md § Pinned message](chats.md#pinned-message)).
 
 `is_host` is *computed*: the caller hosts the room's session (`sessions.host_id`), so the app offers Pin and Unpin in a session chat only to them ([chats.md § Pinned message](chats.md#pinned-message)). `false` in direct and group chats.
 
@@ -476,7 +469,6 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
       "media_type": "photo",
       "file_path": "e4a2…/b7d0…/8c1d….jpg",
       "url": "http://127.0.0.1:54321/storage/v1/object/sign/chat-media/e4a2…/b7d0…/8c1d….jpg?token=…",
-      "url_expires_at": "2026-11-14T11:05:00.000Z",
       "thumbnail_path": null,
       "thumbnail_url": null,
       "duration_seconds": null,
@@ -508,7 +500,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
 | `is_removed` | boolean | Tikum removed the message after a report ([social.md § Reviewing reports](social.md#reviewing-reports)); the sender didn't unsend it. |
 | `attachments` | Attachment[] | At most 10, in the order they were sent (`message_attachments.position`). |
 | `attachments[].media_type` | `photo` \| `video` | |
-| `attachments[].url` / `url_expires_at` | string / timestamp | *Computed.* Signed download URL, valid 1 hour ([storage.md](../storage.md#reading-files)). The app caches files by `file_path`, not by URL. |
+| `attachments[].url` | string | *Computed.* Signed download URL, valid 1 hour ([storage.md](../storage.md#reading-files)). The app caches files by `file_path`, not by URL. |
 | `attachments[].thumbnail_path` / `thumbnail_url` | string? | Videos: a JPEG poster frame made by the app and uploaded next to the video, shown with the play button before the video loads. `null` for photos. URL signed like `url`. |
 | `attachments[].duration_seconds` | integer? | Videos (≤ 60). |
 | `attachments[].width`, `height` | integer? | Pixel size, for layout before the image loads. |
@@ -525,7 +517,7 @@ Table `notifications`.
   "content": "Tika invited you to Morning Run 5K.",
   "is_read": false,
   "sent_at": "2026-11-13T09:00:00.000Z",
-  "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "district_code": "36.03.28", "city": "Tangerang", "city_label": "Tangerang Regency" }, "cover_photo_url": null },
+  "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "district_code": "36.03.28", "city_label": "Tangerang Regency" }, "cover_photo_url": null },
   "actor": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "relationship": "friends", "is_friend": true },
   "needs_action": true,
   "refs": { "invitation_id": "91c3…" }

@@ -32,11 +32,11 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  The host invites friends: [`POST /sessions/{id}/invitations`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidinvitations), entries [Invitation](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#invitation). Run **Join session** first. The guest isn't the host's friend, so this run asserts `403 NOT_FRIENDS` naming the guest. With friends, the answer is `201` with the invitations created; users already `joined`, `pending` or invited are skipped.
+  The host invites friends: [`POST /sessions/{id}/invitations`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/participation.md#post-sessionsidinvitations). Run **Join session** first. The guest isn't the host's friend, so this run asserts `403 NOT_FRIENDS` naming the guest. With friends, the answer is `204`; users already `joined`, `pending` or invited are skipped.
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 201 | | `{ items: Invitation[] }`, possibly empty |
+  | 204 | | Invited, also when everyone was skipped |
   | 400 | `VALIDATION_FAILED` | Not 1–20 distinct UUIDs |
   | 403 | `NOT_HOST` | The caller doesn't host the session |
   | 403 | `NOT_FRIENDS` | Some ids aren't the host's friends; adds `user_ids` |

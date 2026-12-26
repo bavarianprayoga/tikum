@@ -42,8 +42,7 @@ export class InvitationRepository {
 
   /**
    * `pending` invitations of `source` for those of `userIds` whose account
-   * isn't deleted, as created, in the order of `userIds`. Their profiles are
-   * locked `FOR KEY SHARE`, the lock the foreign key check takes anyway: an
+   * isn't deleted; returns who was invited. Their profiles are locked `FOR KEY SHARE`, the lock the foreign key check takes anyway: an
    * invitation that waited for a concurrent `DELETE /me` reads `deleted_at`
    * again after it and leaves that user out, where the foreign key check
    * alone would pass on the anonymised row (me.md § DELETE /me).
@@ -65,7 +64,7 @@ export class InvitationRepository {
           order by u.n
           for key share of p`,
       )
-      .returning(['id', 'session_id', 'user_id', 'source', 'status', 'sent_at'])
+      .returning('user_id')
       .execute();
   }
 

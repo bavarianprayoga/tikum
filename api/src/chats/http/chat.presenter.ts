@@ -46,7 +46,6 @@ const attachmentSchema = z.strictObject({
   media_type: mediaTypeSchema,
   file_path: z.string(),
   url: z.string(),
-  url_expires_at: timestampSchema,
   thumbnail_path: z.string().nullable(),
   thumbnail_url: z.string().nullable(),
   duration_seconds: z.int().nullable(),
@@ -95,7 +94,6 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
   members: z.array(
     z.strictObject({
       user: profileSummarySchema,
-      joined_at: timestampSchema,
       last_read_at: timestampSchema.nullable(),
     }),
   ),
@@ -107,7 +105,6 @@ export const chatRoomDetailSchema = chatRoomSchema.extend({
       content: z.string().nullable(),
       location: locationSchema.nullable(),
       media_types: z.array(mediaTypeSchema),
-      sent_at: timestampSchema,
     })
     .nullable(),
   is_host: z.boolean(),
@@ -226,7 +223,6 @@ export function presentChatRoomDetail(
     ...presentChatRoom(room, viewerId, uploads),
     members: room.members.map((member) => ({
       user: presentProfileSummary(member.user, uploads),
-      joined_at: iso(member.joined_at),
       last_read_at: iso(member.last_read_at),
     })),
     other_last_seen_at: iso(room.other_last_seen_at),
@@ -236,7 +232,6 @@ export function presentChatRoomDetail(
       content: room.pinned_message.content,
       location: room.pinned_message.location,
       media_types: room.pinned_message.media_types as MediaType[],
-      sent_at: iso(room.pinned_message.sent_at),
     },
     is_host: room.is_host,
   };
@@ -271,11 +266,10 @@ function presentAttachment(
     id: attachment.id,
     media_type: attachment.media_type as MediaType,
     file_path: attachment.file_path,
-    url: media.urls.get(attachment.file_path)!,
-    url_expires_at: media.expiresAt.toISOString(),
+    url: media.get(attachment.file_path)!,
     thumbnail_path: attachment.thumbnail_path,
     thumbnail_url:
-      attachment.thumbnail_path && media.urls.get(attachment.thumbnail_path)!,
+      attachment.thumbnail_path && media.get(attachment.thumbnail_path)!,
     duration_seconds: attachment.duration_seconds,
     width: attachment.width,
     height: attachment.height,

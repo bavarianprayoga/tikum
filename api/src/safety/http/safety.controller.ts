@@ -17,12 +17,7 @@ import { uuidSchema } from '../../common/validation.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import type { ReportTarget } from '../domain/report.js';
 import { SafetyService } from '../safety.service.js';
-import {
-  blockSchema,
-  presentBlock,
-  presentReport,
-  reportSchema,
-} from './safety.presenter.js';
+import { blockSchema, presentBlock } from './safety.presenter.js';
 import {
   blockUserSchema,
   createReportSchema,
@@ -86,28 +81,23 @@ export class BlocksController {
 export class ReportsController {
   constructor(private readonly safety: SafetyService) {}
 
-  /** `201` for a new report, `200` for the reporter's pending one of the same target. */
   @Post()
-  @ApiCreatedResponse({ standardSchema: reportSchema })
-  @ApiOkResponse({ standardSchema: reportSchema })
+  @HttpCode(204)
   async create(
     @CurrentUser() user: AuthUser,
     @Body({ schema: createReportSchema }) body: CreateReportBody,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  ): Promise<void> {
     const target: ReportTarget = body.message_id
       ? { type: 'message', id: body.message_id }
       : body.session_id
         ? { type: 'session', id: body.session_id }
         : { type: 'user', id: body.user_id! };
-    const { report, created } = await this.safety.report(user.id, {
+    await this.safety.report(user.id, {
       target,
       reason: body.reason,
       details: body.details ?? null,
       hideSession: body.hide_session,
       blockUser: body.block_user,
     });
-    res.status(created ? 201 : 200);
-    return presentReport(report);
   }
 }

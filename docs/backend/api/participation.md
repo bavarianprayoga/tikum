@@ -132,7 +132,7 @@ UC-05: approve or reject a join request. Host only.
 
 The checks run in the order of the table row: `REQUEST_NOT_PENDING`, then `DEADLINE_PASSED`, then `SESSION_FULL`. Repeating an approval or a rejection therefore answers `409 REQUEST_NOT_PENDING`.
 
-**Responses:** `200` [Participant](objects.md#participant). `403 NOT_HOST`, `404 NOT_FOUND` (no request or participation for that user).
+**Responses:** `204`. `403 NOT_HOST`, `404 NOT_FOUND` (no request or participation for that user).
 
 Requests still pending at the deadline expire through the deadline job ([jobs.md](../jobs.md#session-confirmation-deadline)).
 
@@ -161,7 +161,7 @@ The window includes both instants: `start_time` itself and `end_time + 48 h` its
 
 Attendance feeds the attendance record on profiles ("attended 12 of 13"), together with the absences of participants who left after the deadline ([§ POST /sessions/{id}/leave](#post-sessionsidleave)). Their participation is `left`, so the host's marks can't change it.
 
-**Responses:** `200 { "items": Participant[] }` with the updated entries.
+**Responses:** `204`.
 
 ## `POST /sessions/{id}/invitations`
 
@@ -183,7 +183,7 @@ Users who are already `joined` or `pending`, or already have a `pending` invitat
 
 The list's size and distinctness are request validation (`400 VALIDATION_FAILED`). `NOT_FRIENDS` follows the session checks, and its `user_ids` lists every id without an accepted friendship with the host in request order, the host's own id included.
 
-**Responses:** `201 { "items": Invitation[] }` with the invitations created (possibly empty).
+**Responses:** `204`, also when everyone was skipped.
 
 ## `PATCH /invitations/{id}`
 

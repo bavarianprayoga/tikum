@@ -18,7 +18,6 @@ import { JoinRequestRepository } from './data/join-request.repository.js';
 import {
   ParticipantQuery,
   type InvitedView,
-  type ParticipantView,
 } from './data/participant.query.js';
 import { ParticipationRepository } from './data/participation.repository.js';
 import {
@@ -239,7 +238,7 @@ export class ParticipantsService {
     id: string,
     userId: string,
     status: 'joined' | 'rejected',
-  ): Promise<ParticipantView> {
+  ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       const request = await this.joinRequests.find(trx, id, userId);
@@ -257,7 +256,7 @@ export class ParticipantsService {
           { ...notice, type: 'request_approved' },
           [userId],
         );
-        return (await this.query.participants(trx, id, hostId, [userId]))[0];
+        return;
       }
       request.reject();
       await this.joinRequests.save(trx, request);
@@ -268,7 +267,6 @@ export class ParticipantsService {
         { ...notice, type: 'request_rejected' },
         [userId],
       );
-      return this.query.rejected(trx, id, hostId, userId);
     });
   }
 
@@ -281,7 +279,7 @@ export class ParticipantsService {
     hostId: string,
     id: string,
     marks: readonly { user_id: string; attended: boolean | null }[],
-  ): Promise<ParticipantView[]> {
+  ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       if (!session.attendanceWindowOpen(new Date()))
@@ -307,7 +305,6 @@ export class ParticipantsService {
       for (const mark of marks)
         joined.get(mark.user_id)!.markAttended(mark.attended);
       await this.participations.saveAttendance(trx, id, [...joined.values()]);
-      return this.query.participants(trx, id, hostId, userIds);
     });
   }
 
@@ -318,7 +315,11 @@ export class ParticipantsService {
    * `DELETE /me` committed while the insert waited for it isn't invited,
    * and is no friend any more: `403 NOT_FRIENDS`, as after the deletion.
    */
-  invite(hostId: string, id: string, userIds: readonly string[]) {
+  invite(
+    hostId: string,
+    id: string,
+    userIds: readonly string[],
+  ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       session.checkInvite(new Date());
@@ -353,10 +354,6 @@ export class ParticipantsService {
         },
         invitees,
       );
-      return {
-        session: await this.sessionsService.find(trx, viewer(hostId), id),
-        invitations: created,
-      };
     });
   }
 

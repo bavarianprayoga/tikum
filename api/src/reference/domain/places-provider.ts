@@ -16,7 +16,6 @@ export interface PlaceDetails {
   name: string;
   address: string;
   location: LatLng;
-  googleMapsUri: string;
 }
 
 export class PlaceNotFound extends DomainError {

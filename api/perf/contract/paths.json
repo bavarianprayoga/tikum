@@ -1129,30 +1129,6 @@
   },
   {
    "endpoint": "districts",
-   "name": "districts: prefix",
-   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
-   "path": "/v1/areas/districts?q=keb"
-  },
-  {
-   "endpoint": "districts",
-   "name": "districts: one letter",
-   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
-   "path": "/v1/areas/districts?q=c"
-  },
-  {
-   "endpoint": "districts",
-   "name": "districts: wildcard matches itself",
-   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
-   "path": "/v1/areas/districts?q=%25"
-  },
-  {
-   "endpoint": "districts",
-   "name": "districts: empty q (400)",
-   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
-   "path": "/v1/areas/districts?q="
-  },
-  {
-   "endpoint": "districts",
    "name": "districts: no token",
    "user": null,
    "path": "/v1/areas/districts"
@@ -1165,21 +1141,15 @@
   },
   {
    "endpoint": "areas_nearby",
-   "name": "areas_nearby: BSD, limit 3",
+   "name": "areas_nearby: BSD",
    "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
-   "path": "/v1/areas/nearby?lat=-6.3018&lng=106.6527&limit=3"
+   "path": "/v1/areas/nearby?lat=-6.3018&lng=106.6527"
   },
   {
    "endpoint": "areas_nearby",
    "name": "areas_nearby: missing lng (400)",
    "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
    "path": "/v1/areas/nearby?lat=-6.2"
-  },
-  {
-   "endpoint": "areas_nearby",
-   "name": "areas_nearby: limit 7 (400)",
-   "user": "000edc7e-7c2c-4fa7-a2b5-51d2c0a78569",
-   "path": "/v1/areas/nearby?lat=-6.2&lng=106.8&limit=7"
   },
   {
    "endpoint": "areas_nearby",

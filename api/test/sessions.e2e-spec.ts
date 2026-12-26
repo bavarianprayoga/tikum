@@ -14,6 +14,7 @@ import {
   db,
   HOUR,
   invite,
+  inviteFriend,
   membersOf,
   nearArea,
   notificationsOf,
@@ -117,7 +118,6 @@ describe('Sessions (e2e)', () => {
           name: 'Pondok Jaya',
           district: 'Pondok Aren',
           district_code: '36.74.03',
-          city: 'Tangerang Selatan',
           city_label: 'South Tangerang',
         },
         cover_photo_path: null,
@@ -1651,7 +1651,7 @@ describe('Sessions (e2e)', () => {
             .patch(`/v1/sessions/${session.id}/participants/${guest.id}`, {
               status: to,
             })
-            .expect(200);
+            .expect(204);
 
         await join(guest, session.id).expect(200);
         await decide('joined');
@@ -1680,7 +1680,7 @@ describe('Sessions (e2e)', () => {
           .post(`/v1/sessions/${session.id}/invitations`, {
             user_ids: [guest.id],
           })
-          .expect(201);
+          .expect(204);
         await as(guest)
           .get(`/v1/sessions/${session.id}`)
           .expect(200)
@@ -1918,11 +1918,7 @@ describe('Sessions (e2e)', () => {
           'pending',
           new Date(Date.now() - HOUR),
         );
-        const { body: invited } = await as(host)
-          .post(`/v1/sessions/${session.id}/invitations`, {
-            user_ids: [invitee.id],
-          })
-          .expect(201);
+        const invitation = await inviteFriend(host, session.id, invitee);
 
         const { body } = await as(host)
           .get(`/v1/sessions/${session.id}/participants`)
@@ -1961,7 +1957,12 @@ describe('Sessions (e2e)', () => {
         expect(body.invited).toEqual([
           {
             invitation: {
-              ...invited.items[0],
+              id: invitation,
+              session_id: session.id,
+              source: 'friend',
+              status: 'pending',
+              sent_at: expect.any(String),
+              valid_until: session.confirmation_deadline,
               invited_by: expect.objectContaining({ id: host.id }),
             },
             user: expect.objectContaining({ id: invitee.id, is_friend: true }),
@@ -2077,7 +2078,7 @@ describe('Sessions (e2e)', () => {
           .post(`/v1/sessions/${session.id}/invitations`, {
             user_ids: [shared1.id],
           })
-          .expect(201);
+          .expect(204);
         const { body: invited } = await as(shared1)
           .get(`/v1/sessions/${session.id}`)
           .expect(200);
@@ -2113,13 +2114,10 @@ describe('Sessions (e2e)', () => {
           .expect(403)
           .expect(code('NOT_HOST'));
         await decide(host, 'pending').expect(400);
-        const { body } = await decide(first, 'joined').expect(200);
-        expect(body).toMatchObject({
-          user: { id: first.id },
-          status: 'joined',
-          joined_at: expect.any(String),
-          is_host: false,
-        });
+        await decide(first, 'joined').expect(204);
+        await expect(participationOf(session.id, first)).resolves.toMatchObject(
+          [{ status: 'joined' }],
+        );
         await expect(membersOf(room)).resolves.toEqual(
           [host.id, first.id].sort(),
         );
@@ -2132,9 +2130,10 @@ describe('Sessions (e2e)', () => {
           .expect(409)
           .expect(code('REQUEST_NOT_PENDING'));
         await decide(second, 'joined').expect(409).expect(code('SESSION_FULL'));
-        await decide(second, 'rejected')
-          .expect(200)
-          .expect(({ body }) => expect(body.status).toBe('rejected'));
+        await decide(second, 'rejected').expect(204);
+        await expect(joinRequestsOf(session.id)).resolves.toEqual([
+          { user_id: second.id, status: 'rejected' },
+        ]);
         await decide(second, 'joined')
           .expect(409)
           .expect(code('REQUEST_NOT_PENDING'));
@@ -2201,16 +2200,17 @@ describe('Sessions (e2e)', () => {
 
         // Ongoing: started an hour ago.
         await timed(-HOUR, 'confirmed');
-        const { body } = await record([
-          { user_id: guest.id, attended: true },
-        ]).expect(200);
-        expect(body.items).toEqual([
+        await record([{ user_id: guest.id, attended: true }]).expect(204);
+        const { body } = await as(host)
+          .get(`/v1/sessions/${session.id}/participants`)
+          .expect(200);
+        expect(body.joined).toContainEqual(
           expect.objectContaining({
             user: expect.objectContaining({ id: guest.id }),
             attended: true,
             attendance: { attended_count: 1, recorded_count: 1 },
           }),
-        ]);
+        );
         await expect(participationOf(session.id, other)).resolves.toMatchObject(
           [{ attended: null }],
         );
@@ -2251,7 +2251,7 @@ describe('Sessions (e2e)', () => {
           { user_id: other.id, attended: true },
           { user_id: guest.id, attended: null },
           { user_id: other.id, attended: false },
-        ]).expect(200);
+        ]).expect(204);
         await expect(participationOf(session.id, guest)).resolves.toMatchObject(
           [{ attended: null }],
         );
@@ -2281,7 +2281,7 @@ describe('Sessions (e2e)', () => {
           as(caller).post(`/v1/sessions/${session.id}/invitations`, {
             user_ids,
           });
-        await invite([invited.id]).expect(201);
+        await invite([invited.id]).expect(204);
 
         await invite([fresh.id, stranger.id, host.id])
           .expect(403)
@@ -2298,27 +2298,16 @@ describe('Sessions (e2e)', () => {
         );
         await invite([fresh.id], joined).expect(403).expect(code('NOT_HOST'));
 
-        const { body } = await invite([
-          fresh.id,
-          joined.id,
-          invited.id,
-          requester.id,
-        ]).expect(201);
-        expect(body.items).toEqual([
-          {
-            id: expect.any(String),
-            session_id: session.id,
-            source: 'friend',
-            status: 'pending',
-            sent_at: expect.any(String),
-            valid_until: session.confirmation_deadline,
-            invited_by: expect.objectContaining({ id: host.id }),
-          },
-        ]);
-        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+        await invite([fresh.id, joined.id, invited.id, requester.id]).expect(
+          204,
+        );
+        const invitations = [
           { user_id: invited.id, source: 'friend', status: 'pending' },
-          { id: body.items[0].id, user_id: fresh.id },
-        ]);
+          { user_id: fresh.id, source: 'friend', status: 'pending' },
+        ];
+        await expect(invitationsOf(session.id)).resolves.toMatchObject(
+          invitations,
+        );
         await expect(ofType(session.id, 'invitation')).resolves.toContainEqual({
           user_id: fresh.id,
           actor_id: host.id,
@@ -2326,7 +2315,10 @@ describe('Sessions (e2e)', () => {
           content: 'Tika invited you to Badminton Doubles.',
         });
         await expect(ofType(session.id, 'invitation')).resolves.toHaveLength(2);
-        await invite([fresh.id]).expect(201, { items: [] });
+        await invite([fresh.id]).expect(204);
+        await expect(invitationsOf(session.id)).resolves.toMatchObject(
+          invitations,
+        );
 
         await setSession(session.id, { reserved_slots: 8 });
         await invite([fresh.id]).expect(409).expect(code('SESSION_FULL'));
@@ -2339,13 +2331,7 @@ describe('Sessions (e2e)', () => {
         const guest = await onboarded();
         await befriend(host, guest);
         const session = await create(host, overrides);
-        const invite = () =>
-          as(host)
-            .post(`/v1/sessions/${session.id}/invitations`, {
-              user_ids: [guest.id],
-            })
-            .expect(201)
-            .then(({ body }) => body.items[0].id as string);
+        const invite = () => inviteFriend(host, session.id, guest);
         const respond = (id: string, status: string, caller = guest) =>
           as(caller).patch(`/v1/invitations/${id}`, { status });
         return { host, guest, session, invite, respond, id: await invite() };
@@ -2469,7 +2455,7 @@ describe('Sessions (e2e)', () => {
           .patch(`/v1/sessions/${session.id}/participants/${guest.id}`, {
             status: 'rejected',
           })
-          .expect(200);
+          .expect(204);
 
         await respond(id, 'accepted')
           .expect(409)

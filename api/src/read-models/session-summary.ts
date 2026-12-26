@@ -36,7 +36,6 @@ export function categoryAndArea(eb: SessionExpressions) {
           'a.name',
           'a.district',
           'a.district_code',
-          'a.city',
           'd.city_label',
         ])
         .whereRef('a.id', '=', 's.area_id'),

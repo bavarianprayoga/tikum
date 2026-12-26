@@ -14,7 +14,7 @@ Rules that apply to every endpoint. Endpoint pages only document what differs.
 | Local, from the Android emulator | `http://10.0.2.2:3000/v1` |
 | Hosted | `https://<Tailscale Funnel host>:10000/v1`: the compose container on the project server ([README § API image](../../../README.md#api-image-deployment)) |
 
-The prefix is set once with `app.setGlobalPrefix('v1')` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). Within `v1`, changes are additive only: new endpoints, new optional request fields, new response fields. Clients ignore unknown response fields. Removing or renaming a field, changing its type or meaning, or tightening validation requires `v2`.
+The prefix is set once with `app.setGlobalPrefix('v1')` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). Within `v1`, changes are additive only: new endpoints, new optional request fields, new response fields. Clients ignore unknown response fields. Removing or renaming a field, changing its type or meaning, or tightening validation requires `v2`. The one exception was made on 26 December 2026, before the launch: response bodies, response fields and query parameters that no released version of the app used were removed from `v1`.
 
 All traffic outside local development uses HTTPS.
 
@@ -58,7 +58,7 @@ Spec: [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) (bearer tokens), [Supab
 | --- | --- |
 | `200 OK` | Reads, updates, and idempotent repeats of a create that already happened |
 | `201 Created` | A new resource was created; the body is the resource |
-| `204 No Content` | Success without a body (deletes, read markers) |
+| `204 No Content` | Success without a body (deletes, read markers, reports, invitations sent, a decided join request, attendance) |
 | `400` / `401` / `403` / `404` / `409` | See [Errors](#errors) |
 | `502 Bad Gateway` | An upstream API (Google Places, Geocoding, the Supabase Auth key set) failed |
 | `500 Internal Server Error` | Bug; logged with a request id |

@@ -159,7 +159,7 @@ All of the GET handlers above were read and none writes. The exception is the gu
 
 ## Contract lock
 
-`contract/paths.json` holds 200 requests across the 22 endpoints, between 3 and 20 each. They cover first, middle and deep pages, owners and users who see differently (friends, strangers, blocked either way, invitees, hosts, suspended and deleted accounts), no token (401), and bad input (400/403/404). `contract/snapshots.json` holds their responses, first recorded on main at 32226e3.
+`contract/paths.json` holds 195 requests across the 22 endpoints, between 2 and 20 each. They cover first, middle and deep pages, owners and users who see differently (friends, strangers, blocked either way, invitees, hosts, suspended and deleted accounts), no token (401), and bad input (400/403/404). `contract/snapshots.json` holds their responses, first recorded on main at 32226e3.
 
 The file is never recorded again as a whole. An intended response change is recorded case by case: on the commit that makes it, `api.sh up <ref>`, then `contract.sh record --replace '<case name>' …`. It re-seeds, records only the named cases again, prints each one's differences from its old snapshot, and leaves every other snapshot byte for byte. A name that is no longer in `paths.json` is dropped. `snapshots.json` notes under `replaced` which revision replaced which case. Commit the result on its own, so the review sees exactly which responses changed.
 
@@ -168,11 +168,11 @@ A new case is an entry added to `paths.json` by hand and recorded with the same 
 Each response is stored as its status, the headers `content-type` and `cache-control`, the ETag (absent, weak or strong), whether `x-request-id` is present, and the parsed JSON body. Only these are normalised:
 
 - ISO timestamps become offsets from T0, including the timestamps inside decoded `next_cursor` values and inside the cursors of the recorded paths.
-- Signed Storage URLs lose their `token` parameter, and `url_expires_at` its value.
+- Signed Storage URLs lose their `token` parameter.
 - `request_id` fields are dropped.
 - `*last_seen_at` keeps only null or not null, because `ProfileGuard` sets it to `now()` on these very requests.
 
-Bodies are compared as parsed JSON: key order is ignored, array order is significant. `contract.sh check` re-seeds, requests all 200 cases, prints each difference as `path: recorded -> now`, and exits 1 on any difference. `run.sh mixed --contract` runs the same check, without re-seeding, 15 s into the measured window of a mixed run.
+Bodies are compared as parsed JSON: key order is ignored, array order is significant. `contract.sh check` re-seeds, requests every case, prints each difference as `path: recorded -> now`, and exits 1 on any difference. `run.sh mixed --contract` runs the same check, without re-seeding, 15 s into the measured window of a mixed run.
 
 The harness itself was checked two ways:
 

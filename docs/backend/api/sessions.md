@@ -24,7 +24,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 ```json
 {
   "happening_now": null,
-  "near_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+  "near_district": { "code": "36.74.03", "name": "Pondok Aren", "city_label": "South Tangerang" },
   "sections": [
     { "key": "recommended", "items": [] },
     { "key": "popular_nearby", "items": [] },
