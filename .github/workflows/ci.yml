@@ -249,6 +249,14 @@ jobs:
           flutter-version: 3.50.1
           cache: true
       - run: flutter pub get
+      # The app as the last push to main compiled it for the tests; `flutter
+      # test` compares it with the sources and compiles only what has changed.
+      - id: compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: app/build/test_cache
+          key: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-${{ hashFiles('app/lib/**') }}
+          restore-keys: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-
       - env:
           SHARD: ${{ strategy.job-index }}
           SHARDS: ${{ strategy.job-total }}
@@ -256,6 +264,12 @@ jobs:
           find test -name '*_test.dart' | sort |
           awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard' |
           xargs flutter test
+      # Any shard's copy will do: nearly all of it is the app and its packages.
+      - if: github.event_name == 'push' && strategy.job-index == 0 && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: app/build/test_cache
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
 
   # The required check for the app. It always runs, because GitHub counts a
   # job skipped after a failed one as passed.
