@@ -16,8 +16,7 @@ Android app for finding participants and organising shared activities.
 │   └── android/         Gradle project (application id com.tikum.tikum)
 ├── supabase/            Supabase CLI project
 │   ├── config.jsonc     Local stack configuration
-│   ├── migrations/      SQL migrations: the single source of truth for the database schema
-│   └── seed.sql         Sample data, applied by `supabase db reset`
+│   └── migrations/      SQL migrations: the single source of truth for the database schema
 ├── docs/                Engineering documentation: API contract, data model, architecture
 ├── .github/workflows/   CI (API lint/test/build; the Docker image, pushed to GHCR from main; database types, integration and e2e tests; Flutter analyze/test)
 ├── compose.yaml         The deployed API: api/Dockerfile, configured by api/.env.production
@@ -165,7 +164,7 @@ flutter run --dart-define-from-file=env.json     # add -d <device-id> to pick on
 
 ```bash
 pnpm exec supabase migration new <name>   # creates supabase/migrations/<timestamp>_<name>.sql
-pnpm exec supabase db reset               # recreates the local database: all migrations, then seed.sql
+pnpm exec supabase db reset               # recreates the local database from all migrations
 pnpm --filter api db:types                # regenerates api/src/database/database.types.ts after a schema change
 pnpm exec supabase status                 # URLs and keys of the running stack
 pnpm exec supabase stop                   # stops the stack and keeps its data volumes

@@ -108,7 +108,7 @@ describe('GooglePlacesProvider', () => {
     expect(init!.headers).toEqual({
       'X-Goog-Api-Key': KEY,
       'X-Goog-FieldMask':
-        'id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri',
+        'id,displayName,formattedAddress,location,googleMapsUri',
     });
   });
 

@@ -322,7 +322,7 @@ export class SessionQuery {
           when s.status in ('finished', 'cancelled', 'rescheduled') then null
           else round((extensions.st_distance(s.location, ${origin}) / 1000)::numeric, 1)::float8
         end`.as('distance_km'),
-          participationStatus('s.id', userId).as('my_participation_status'),
+          participationStatus(userId).as('my_participation_status'),
           // The pending invitation, else the latest, while it's pending,
           // declined or expired and the session can still be joined.
           jsonObjectFrom(

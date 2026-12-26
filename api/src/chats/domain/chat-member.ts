@@ -1,7 +1,7 @@
 import { DomainError, ValidationFailed } from '../../common/domain-error.js';
 
 /** Rooms a member can have pinned in their active list (chats.md § Pin and archive chats). */
-export const MAX_PINNED_CHATS = 3;
+const MAX_PINNED_CHATS = 3;
 
 export interface ChatMemberState {
   chatRoomId: string;
@@ -30,7 +30,7 @@ export interface OrganizationContext {
   pinnedElsewhere: number;
 }
 
-export class PinLimit extends DomainError {
+class PinLimit extends DomainError {
   constructor() {
     super(409, 'PIN_LIMIT', `At most ${MAX_PINNED_CHATS} chats can be pinned`);
   }

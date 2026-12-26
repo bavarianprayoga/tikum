@@ -20,8 +20,8 @@ const BIAS_RADIUS_M = 30_000;
  * Place Details fields. The mask decides the billing tier; never `*`
  * (Place Details (New) § Field masks).
  */
-export const DETAILS_FIELD_MASK =
-  'id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri';
+const DETAILS_FIELD_MASK =
+  'id,displayName,formattedAddress,location,googleMapsUri';
 
 // Response shapes of the documented REST APIs. JSON omits empty fields
 // (proto3 JSON mapping), hence the optional array. Google also leaves out a

@@ -9,8 +9,8 @@ import { categorySchema } from './category.presenter.js';
 
 // docs/backend/api/reference-data.md.
 
-export const lat = queryNumber(z.number().min(-90).max(90));
-export const lng = queryNumber(z.number().min(-180).max(180));
+const lat = queryNumber(z.number().min(-90).max(90));
+const lng = queryNumber(z.number().min(-180).max(180));
 
 /** The optional current location in a query: `lat` and `lng`, sent together. */
 export const origin = { lat: lat.optional(), lng: lng.optional() };

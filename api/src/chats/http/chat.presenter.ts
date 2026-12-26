@@ -248,7 +248,7 @@ export function presentChatRoomDetail(
  * by the earliest reaction; each emoji's users in the order they reacted.
  * `rows` come oldest first.
  */
-export function groupReactions<U>(
+function groupReactions<U>(
   rows: { emoji: string; user: U }[],
 ): { emoji: ReactionEmoji; users: U[] }[] {
   const groups = new Map<string, U[]>();

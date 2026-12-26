@@ -411,15 +411,14 @@ export class SessionRepository {
    * /sessions/{id}/reschedule, effect 4): pending requests and invitations
    * expire. The session's new status archives its chat; the room's lock lets
    * a message being sent commit first. The host's cancellation or reschedule
-   * adds the `cancelled` or `rescheduled` system message, sent by
-   * the host (`message`). A system cancellation (`message` `null`) adds
-   * none: it has no sender (chats.md § System messages). Returns who
-   * `expirePending` expired.
+   * adds the `cancelled` or `rescheduled` system message (`event`), sent by
+   * the host. A system cancellation (`event` `null`) adds none: it has no
+   * sender (chats.md § System messages). Returns who `expirePending` expired.
    */
   async close(
     db: Executor,
     session: Session,
-    message: { event: 'cancelled' | 'rescheduled'; senderId: string } | null,
+    event: 'cancelled' | 'rescheduled' | null,
   ): Promise<Expired> {
     const expired = await this.expirePending(db, session.id);
     const room = await db
@@ -428,8 +427,8 @@ export class SessionRepository {
       .where('session_id', '=', session.id)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    if (message !== null)
-      await insertSystemMessage(db, room.id, message.senderId, message.event);
+    if (event !== null)
+      await insertSystemMessage(db, room.id, session.hostId, event);
     return expired;
   }
 }

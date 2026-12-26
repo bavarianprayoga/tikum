@@ -26,7 +26,7 @@ export class ParticipationRepository {
   ): Promise<ParticipationStatus | null> {
     const { status } = await db
       .selectFrom('sessions as s')
-      .select(participationStatus('s.id', userId).as('status'))
+      .select(participationStatus(userId).as('status'))
       .where('s.id', '=', sessionId)
       .executeTakeFirstOrThrow();
     return status;

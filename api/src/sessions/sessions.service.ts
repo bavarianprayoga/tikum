@@ -220,7 +220,7 @@ export class SessionsService {
     const { requesters, invitees } = await this.sessions.close(
       trx,
       session,
-      by === 'host' ? { event: 'cancelled', senderId: hostId } : null,
+      by === 'host' ? 'cancelled' : null,
     );
     const joined = await this.sessions.participantIds(trx, session.id);
     await this.notifications.notify(
@@ -279,10 +279,7 @@ export class SessionsService {
       await this.sessions.update(trx, session);
       const invitees = await this.sessions.rescheduleInvitees(trx, session);
       // The requesters whose request expires aren't notified (UC-07).
-      await this.sessions.close(trx, session, {
-        event: 'rescheduled',
-        senderId: userId,
-      });
+      await this.sessions.close(trx, session, 'rescheduled');
       if (invitees.length > 0)
         await this.invitations.insertInvitations(
           trx,

@@ -181,8 +181,8 @@ jobs:
         run: |
           echo '[]' > supabase/signing_keys.json
           pnpm exec supabase gen signing-key --algorithm ES256 --append
-      # Applies the migrations and seed.sql. Only Postgres, Auth, Storage and
-      # the API gateway (SUPABASE_URL, JWKS) are needed by the tests.
+      # Applies the migrations. Only Postgres, Auth, Storage and the API
+      # gateway (SUPABASE_URL, JWKS) are needed by the tests.
       - if: steps.paths.outputs.api != 'false'
         name: Start Supabase
         run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
