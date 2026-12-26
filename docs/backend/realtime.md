@@ -122,7 +122,7 @@ The payload is only a signal: the messages themselves come from the API, as [Mes
 - **Bursts.** A chat has at most one reload running and one waiting, however many events come in.
 - **Which change was a read.** A read stores its time in one transaction as the reader's `last_read_at` and as the row's `changed_at`, so the app looks for the event's `changed_at` among the room's `members`, to the millisecond, which is all the API answers. A read changes only the ticks, and those come from the room. Whenever the app can't be sure, the messages load too: no member has that time (a reaction, a pin, or a read that a newer one replaced), the event has none, or the room couldn't load. So they do when they were loaded over 50 minutes ago, as their signed URLs last an hour ([storage.md § Reading files](storage.md#reading-files)).
 - **Reads.** A `chat_room_changes` event never marks the room read: a reaction, a pin or someone else's read brings no new message. Marking it read there would let one new message in a room with k open chats cause k reads, each touching the row and waking the k chats again: k² more reads and reloads.
-- **Lists.** The Social tab's lists are refreshed too.
+- **Lists.** The Social tab's lists are refreshed too, once the chat has finished sliding in: until then they are on screen and would load behind it.
 
 ### Reconnects and gaps
 
