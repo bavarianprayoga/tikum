@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
+import { blocksViewer } from '../../read-models/visibility.js';
 import type { Report, ReportTarget, ReviewDecision } from '../domain/report.js';
 
 const TARGET_COLUMN = {
@@ -333,12 +334,7 @@ export class ReportRepository {
       .select('u.id')
       .where('u.id', '=', userId)
       .where('u.deleted_at', 'is', null)
-      .where(
-        sql<boolean>`not exists (
-          select 1 from blocks b
-          where b.blocker_id = u.id and b.blocked_id = ${reporterId}::uuid
-        )`,
-      )
+      .where((eb) => eb.not(blocksViewer('u.id', reporterId)))
       .forKeyShare('u')
       .executeTakeFirst();
     return row !== undefined;

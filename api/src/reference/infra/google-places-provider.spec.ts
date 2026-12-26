@@ -1,9 +1,7 @@
 import { Logger } from '@nestjs/common';
+import { UpstreamUnavailable } from '../../common/domain-error.js';
 import type { AppConfigService } from '../../config/env.js';
-import {
-  PlaceNotFound,
-  UpstreamUnavailable,
-} from '../domain/places-provider.js';
+import { PlaceNotFound } from '../domain/places-provider.js';
 import { GooglePlacesProvider } from './google-places-provider.js';
 
 const KEY = 'test-key';

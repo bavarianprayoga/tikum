@@ -1,9 +1,9 @@
 import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { UpstreamUnavailable } from '../src/common/domain-error.js';
 import {
   PlaceNotFound,
   PlacesProvider,
-  UpstreamUnavailable,
   type PlaceDetails,
 } from '../src/reference/domain/places-provider.js';
 import { ReverseGeocoder } from '../src/reference/domain/reverse-geocoder.js';
@@ -247,7 +247,9 @@ describe('Reference (e2e)', () => {
         .expect(404)
         .expect(code('NOT_FOUND'));
 
-      places.details.mockRejectedValueOnce(new UpstreamUnavailable());
+      places.details.mockRejectedValueOnce(
+        new UpstreamUnavailable('Google failed'),
+      );
       await as(caller)
         .get('/v1/places/ChIJdown')
         .expect(502)

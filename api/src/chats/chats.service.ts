@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Kysely } from 'kysely';
-import { ValidationFailed } from '../common/domain-error.js';
+import { invalid } from '../common/domain-error.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import { lockPair } from '../database/pair-lock.js';
@@ -188,13 +188,7 @@ export class ChatsService implements OnApplicationBootstrap {
     return this.db.transaction().execute(async (trx) => {
       const { room } = await this.lock(trx, id, callerId);
       if (userIds.includes(callerId))
-        throw new ValidationFailed([
-          {
-            path: ['user_ids'],
-            code: 'custom',
-            message: 'user_ids must not include yourself',
-          },
-        ]);
+        throw invalid('user_ids', 'user_ids must not include yourself');
       const members = new Set(await this.rooms.memberIds(trx, id));
       const added = userIds.filter((userId) => !members.has(userId));
       room.checkAddMembers(members.size, added.length);
@@ -261,13 +255,7 @@ export class ChatsService implements OnApplicationBootstrap {
       cursor !== undefined &&
       !(await this.messages.findInRoom(this.db, roomId, cursor))
     )
-      throw new ValidationFailed([
-        {
-          path: [param],
-          code: 'custom',
-          message: 'The cursor is not a message of this chat',
-        },
-      ]);
+      throw invalid(param, 'The cursor is not a message of this chat');
     if (page.around !== undefined) {
       const items = await this.query.around(this.db, viewerId, roomId, {
         around: page.around,
@@ -637,13 +625,7 @@ export class ChatsService implements OnApplicationBootstrap {
     userId: string,
   ): Promise<{ room: ChatRoomDetailView; created: boolean }> {
     if (userId === callerId)
-      throw new ValidationFailed([
-        {
-          path: ['user_id'],
-          code: 'custom',
-          message: "You can't start a chat with yourself",
-        },
-      ]);
+      throw invalid('user_id', "You can't start a chat with yourself");
     return this.db.transaction().execute(async (trx) => {
       await lockPair(trx, callerId, userId);
       const recipient = await this.rooms.directRecipient(trx, callerId, userId);
@@ -677,13 +659,7 @@ export class ChatsService implements OnApplicationBootstrap {
     memberIds: string[],
   ): Promise<{ room: ChatRoomDetailView; created: boolean }> {
     if (memberIds.includes(callerId))
-      throw new ValidationFailed([
-        {
-          path: ['member_ids'],
-          code: 'custom',
-          message: 'member_ids must not include yourself',
-        },
-      ]);
+      throw invalid('member_ids', 'member_ids must not include yourself');
     return this.db.transaction().execute(async (trx) => {
       await this.checkFriends(trx, callerId, memberIds);
       const { id, members } = await this.rooms.insertGroup(

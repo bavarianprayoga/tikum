@@ -6,6 +6,8 @@
  * the button.
  */
 
+import { JAKARTA_DATE, JAKARTA_TIME } from './common/time.js';
+
 /** The app's Android package (app/android/app/build.gradle.kts). */
 const ANDROID_PACKAGE = 'com.tikum.tikum';
 
@@ -29,23 +31,9 @@ export interface InvitePreview {
   imageUrl: string;
 }
 
-const TIME_ZONE = 'Asia/Jakarta';
-const DATE = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-const TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
 /** "Sat 12 Dec, 12:00 · hachi grill" in Asia/Jakarta. */
 export function inviteDetail(start: Date, place: string): string {
-  return `${DATE.format(start)}, ${TIME.format(start)} · ${place}`;
+  return `${JAKARTA_DATE.format(start)}, ${JAKARTA_TIME.format(start)} · ${place}`;
 }
 
 /** The category photo of `slug`, one of `CATEGORY_IMAGES`. */

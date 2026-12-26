@@ -5,12 +5,15 @@ import type { Executor } from '../../database/executor.js';
 import { escapeLike } from '../../database/like.js';
 import {
   blockedEitherWay,
+  blocksViewer,
   friendIdsOf,
   hiddenByPrivacy,
   isFriend,
+  isPairOf,
   mutualFriendsCount,
   relationshipTo,
 } from '../../read-models/visibility.js';
+import { profileSummary } from '../../read-models/profile-select.js';
 import { sessionSummary } from '../../read-models/session-summary.js';
 import type { Relationship } from '../../read-models/profile-summary.js';
 import { profileRecord } from './me.query.js';
@@ -28,22 +31,11 @@ const blockedByViewer = (viewerId: string) =>
     where b.blocker_id = ${viewerId}::uuid and b.blocked_id = p.id
   )`;
 
-/** `true` when the profile `p.id` names blocked the viewer: its profile then reads as missing (social.md § Blocks apply everywhere). */
-const blocksViewer = (viewerId: string) =>
-  sql<boolean>`exists (
-    select 1 from blocks b
-    where b.blocker_id = p.id and b.blocked_id = ${viewerId}::uuid
-  )`;
-
 /** The id of the viewer's friendship or request with the profile `userRef` names. */
-const friendshipWith = (userRef: string, viewerId: string) => {
-  const user = sql.ref(userRef);
-  return sql<string | null>`(
-    select f.id from friendships f
-    where least(f.requester_id, f.addressee_id) = least(${user}, ${viewerId}::uuid)
-      and greatest(f.requester_id, f.addressee_id) = greatest(${user}, ${viewerId}::uuid)
+const friendshipWith = (userRef: string, viewerId: string) =>
+  sql<string | null>`(
+    select f.id from friendships f where ${isPairOf(userRef, viewerId)}
   )`;
-};
 
 /**
  * Read models for other users: the search results of `GET /users` and the
@@ -70,12 +62,8 @@ export class UserQuery {
     const key = sql<string>`case when u.username ilike ${prefix} then u.username else u.name end`;
     let query = db
       .selectFrom('profiles as u')
+      .select(profileSummary(viewerId))
       .select([
-        'u.id',
-        'u.username',
-        'u.name',
-        'u.photo_path',
-        relationshipTo('u.id', viewerId).as('relationship'),
         mutualFriendsCount('u.id', viewerId).as('mutual_friends_count'),
         friendshipWith('u.id', viewerId).as('friendship_id'),
         group.as('match_group'),
@@ -154,12 +142,7 @@ export class UserQuery {
           eb
             .selectFrom('friendships as f')
             .select(['f.id', 'f.status', 'f.requester_id', 'f.created_at'])
-            .where(
-              sql<boolean>`least(f.requester_id, f.addressee_id) = least(p.id, ${viewerId}::uuid)`,
-            )
-            .where(
-              sql<boolean>`greatest(f.requester_id, f.addressee_id) = greatest(p.id, ${viewerId}::uuid)`,
-            ),
+            .where(isPairOf('p.id', viewerId)),
         ).as('friendship'),
         // Up to 5 upcoming sessions the user hosts that the viewer may see
         // (sessions.md § Visibility: no block either way), `friend_only`
@@ -180,7 +163,7 @@ export class UserQuery {
       ])
       .where('p.id', '=', userId)
       .where('p.deleted_at', 'is', null)
-      .where((eb) => eb.not(blocksViewer(viewerId)))
+      .where((eb) => eb.not(blocksViewer('p.id', viewerId)))
       .executeTakeFirst();
   }
 
@@ -198,7 +181,7 @@ export class UserQuery {
       ])
       .where('p.id', '=', userId)
       .where('p.deleted_at', 'is', null)
-      .where((eb) => eb.not(blocksViewer(viewerId)))
+      .where((eb) => eb.not(blocksViewer('p.id', viewerId)))
       .executeTakeFirst();
   }
 
@@ -225,12 +208,8 @@ export class UserQuery {
           sql<boolean>`u.id = case when f.requester_id = ${userId}::uuid then f.addressee_id else f.requester_id end`,
         ),
       )
+      .select(profileSummary(viewerId))
       .select([
-        'u.id',
-        'u.username',
-        'u.name',
-        'u.photo_path',
-        relationshipTo('u.id', viewerId).as('relationship'),
         mutualFriendsCount('u.id', viewerId).as('mutual_friends_count'),
         rank.as('rank'),
       ])

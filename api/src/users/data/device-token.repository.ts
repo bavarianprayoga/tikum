@@ -21,14 +21,6 @@ export class DeviceTokenRepository {
       .execute();
   }
 
-  /** Removes every token of the user: a suspension stops their pushes (social.md § Reviewing reports). */
-  async deleteAll(db: Executor, userId: string): Promise<void> {
-    await db
-      .deleteFrom('device_tokens')
-      .where('user_id', '=', userId)
-      .execute();
-  }
-
   /** Removes every token of the user but `keep`; `null` keeps none. */
   async deleteOthers(
     db: Executor,

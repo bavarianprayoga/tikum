@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   nameSchema,
+  queryNumber,
   uuidSchema,
   uuidV4Schema,
 } from '../../common/validation.js';
@@ -11,8 +12,9 @@ import {
   limitSchema,
 } from '../../common/pagination.js';
 import {
-  lat,
-  lng,
+  bothOrNeither,
+  bothOrNeitherError,
+  origin,
   placeIdParamSchema,
 } from '../../reference/http/reference.schemas.js';
 import { RESERVED_CANCEL_REASONS } from '../domain/session.js';
@@ -97,22 +99,6 @@ export const cancelSessionSchema = z.strictObject({
 
 export const sessionIdParamSchema = uuidSchema;
 
-const origin = {
-  lat: lat.optional(),
-  lng: lng.optional(),
-};
-const bothOrNeither = (query: { lat?: number; lng?: number }) =>
-  (query.lat === undefined) === (query.lng === undefined);
-const bothOrNeitherError = {
-  path: ['lng'],
-  message: 'lat and lng must be sent together',
-};
-
-/** `GET /sessions/{id}`: the optional current location, for `distance_km`. */
-export const getSessionQuerySchema = z
-  .strictObject(origin)
-  .refine(bothOrNeither, bothOrNeitherError);
-
 /** `GET /me/sessions` (me.md). */
 export const mySessionsQuerySchema = z
   .strictObject({
@@ -124,12 +110,7 @@ export const mySessionsQuerySchema = z
   .refine(bothOrNeither, bothOrNeitherError);
 
 /** A whole number in a query string, at least `min`; int32, as the `integer` columns it's compared with. */
-const integerParam = (min: number) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .pipe(z.coerce.number<string>().pipe(z.int32().min(min)));
+const integerParam = (min: number) => queryNumber(z.int32().min(min));
 /** A repeatable query parameter (`?category_id=1&category_id=3`), read as a list either way. */
 const repeatable = <T extends z.ZodType<unknown, string>>(item: T) =>
   z.union([z.array(item).min(1), item.transform((value) => [value])]);
@@ -146,12 +127,7 @@ export const searchSessionsQuerySchema = z
     date: z.iso.date().optional(),
     time_from: timeOfDay.optional(),
     time_to: timeOfDay.optional(),
-    max_distance_km: z
-      .string()
-      .trim()
-      .min(1)
-      .pipe(z.coerce.number<string>().positive())
-      .optional(),
+    max_distance_km: queryNumber(z.number().positive()).optional(),
     district_code: repeatable(z.string().trim().min(1)).optional(),
     fee_min: integerParam(0).optional(),
     fee_max: integerParam(0).optional(),
@@ -194,6 +170,5 @@ export type CreateSessionBody = z.infer<typeof createSessionSchema>;
 export type UpdateSessionBody = z.infer<typeof updateSessionSchema>;
 export type RescheduleSessionBody = z.infer<typeof rescheduleSessionSchema>;
 export type CancelSessionBody = z.infer<typeof cancelSessionSchema>;
-export type GetSessionQuery = z.infer<typeof getSessionQuerySchema>;
 export type MySessionsQuery = z.infer<typeof mySessionsQuerySchema>;
 export type SearchSessionsQuery = z.infer<typeof searchSessionsQuerySchema>;

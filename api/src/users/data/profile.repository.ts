@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseError } from 'pg';
-import { ValidationFailed } from '../../common/domain-error.js';
+import { invalid } from '../../common/domain-error.js';
 import type { Executor } from '../../database/executor.js';
 import {
   Profile,
@@ -23,21 +23,15 @@ function toDomainError(error: unknown): unknown {
     case 'profiles_username_key':
       return new UsernameTaken();
     case 'profiles_home_district_code_fkey':
-      return new ValidationFailed([
-        {
-          code: 'custom',
-          path: ['home_district_code'],
-          message: 'home_district_code is not a known district',
-        },
-      ]);
+      return invalid(
+        'home_district_code',
+        'home_district_code is not a known district',
+      );
     case 'user_interests_category_id_fkey':
-      return new ValidationFailed([
-        {
-          code: 'custom',
-          path: ['interest_category_ids'],
-          message: 'interest_category_ids contains an unknown category',
-        },
-      ]);
+      return invalid(
+        'interest_category_ids',
+        'interest_category_ids contains an unknown category',
+      );
     default:
       return error;
   }
