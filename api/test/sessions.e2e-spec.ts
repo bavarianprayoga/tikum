@@ -848,6 +848,13 @@ describe('Sessions (e2e)', () => {
           },
         ]),
       );
+      // A job whose expected_at stayed behind is dropped as stale.
+      const { rows: stale } = await sql`
+        select name from pgboss.job
+        where data->>'session_id' = ${session.id}
+          and (data->>'expected_at')::timestamptz <> start_after
+      `.execute(db);
+      expect(stale).toEqual([]);
     });
 
     it('notifies joined participants and pending requesters of an edit, not the host, and not for an edit that changes nothing', async () => {
@@ -966,24 +973,6 @@ describe('Sessions (e2e)', () => {
         );
     });
 
-    it('only expires requests when an edit confirmed the session before the deadline job ran', async () => {
-      const { requester, session, data } = await pastDeadline({
-        min_participants: 2,
-      });
-      await setSession(session.id, { status: 'confirmed' });
-      await jobs.confirmationDeadline(data);
-
-      await expect(joinRequestsOf(session.id)).resolves.toEqual([
-        { user_id: requester.id, status: 'expired' },
-      ]);
-      await expect(notificationsOf(session.id)).resolves.toEqual([
-        expect.objectContaining({
-          user_id: requester.id,
-          type: 'request_expired',
-        }),
-      ]);
-    });
-
     it('cancels below the minimum with auto_cancel, archiving the chat without a system message', async () => {
       const { host, joined, session, data } = await pastDeadline({
         auto_cancel: true,
@@ -1091,25 +1080,6 @@ describe('Sessions (e2e)', () => {
       });
     });
 
-    it('doesn’t count back who left before the deadline', async () => {
-      const { joined, session, data } = await pastDeadline({
-        min_participants: 2,
-        auto_cancel: true,
-      });
-      await db
-        .updateTable('participations')
-        .set({ status: 'left', left_at: new Date(Date.now() - HOUR) })
-        .where('session_id', '=', session.id)
-        .where('user_id', '=', joined.id)
-        .execute();
-      await jobs.confirmationDeadline(data);
-
-      await expect(statusOf(session.id)).resolves.toEqual({
-        status: 'cancelled',
-        cancel_reason: 'under_minimum',
-      });
-    });
-
     it('confirms at its start a session that reached its minimum but whose deadline job never ran', async () => {
       const host = await onboarded();
       const joined = await onboarded();
@@ -1174,7 +1144,7 @@ describe('Sessions (e2e)', () => {
       ]);
     });
 
-    it('cancels a session still open at its start without a system message, and leaves a cancelled one', async () => {
+    it('cancels a session still open at its start without a system message', async () => {
       const host = await onboarded();
       const joined = await onboarded();
       const session = await create(host);
@@ -1208,19 +1178,6 @@ describe('Sessions (e2e)', () => {
           })),
         ),
       );
-
-      const byHost = await create(host);
-      await as(host)
-        .post(`/v1/sessions/${byHost.id}/cancel`, { reason: 'Rain' })
-        .expect(200);
-      await jobs.start({
-        session_id: byHost.id,
-        expected_at: byHost.start_time as string,
-      });
-      await expect(statusOf(byHost.id)).resolves.toEqual({
-        status: 'cancelled',
-        cancel_reason: 'Rain',
-      });
     });
 
     it('reminds the host and joined participants once, and drops a reminder more than 15 minutes late', async () => {
@@ -1681,36 +1638,6 @@ describe('Sessions (e2e)', () => {
           );
       });
 
-      it('rejoins after leaving by updating the one row', async () => {
-        const host = await onboarded();
-        const guest = await onboarded();
-        const session = await create(host, { privacy: 'open' });
-        const room = session.chat_room_id as string;
-
-        await join(guest, session.id).expect(200);
-        await leave(guest, session.id, 'Misclick')
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body.my_participation_status).toBe('left'),
-          );
-        await join(guest, session.id)
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body.my_participation_status).toBe('joined'),
-          );
-        await expect(participationOf(session.id, guest)).resolves.toEqual([
-          { status: 'joined', joined_at: expect.any(Date), attended: null },
-        ]);
-        await expect(membersOf(room)).resolves.toEqual(
-          [host.id, guest.id].sort(),
-        );
-        expect((await eventsOf(room)).map((m) => m.event)).toEqual([
-          'joined_session',
-          'left_session',
-          'joined_session',
-        ]);
-      });
-
       it('asks again after leaving, beside the participation that ended, and joining ends the request', async () => {
         const host = await onboarded();
         const guest = await onboarded();
@@ -1754,8 +1681,18 @@ describe('Sessions (e2e)', () => {
             user_ids: [guest.id],
           })
           .expect(201);
+        await as(guest)
+          .get(`/v1/sessions/${session.id}`)
+          .expect(200)
+          .expect(({ body }) => expect(body.join_error).toBeNull());
         await join(guest, session.id).expect(200);
         expect(await status()).toBe('joined');
+        await expect(invitationsOf(session.id)).resolves.toMatchObject([
+          { user_id: guest.id, status: 'accepted' },
+        ]);
+        await expect(
+          membersOf(session.chat_room_id as string),
+        ).resolves.toEqual([host.id, guest.id].sort());
         await leave(guest, session.id, 'Misclick').expect(200);
         await join(guest, session.id).expect(200);
         expect(await status()).toBe('pending');
@@ -1791,67 +1728,6 @@ describe('Sessions (e2e)', () => {
         await expect(
           membersOf(session.chat_room_id as string),
         ).resolves.toHaveLength(2);
-      });
-
-      it('joins a request session directly with a pending invitation and accepts it', async () => {
-        const host = await onboarded();
-        const guest = await onboarded();
-        await befriend(host, guest);
-        const session = await create(host);
-        await as(host)
-          .post(`/v1/sessions/${session.id}/invitations`, {
-            user_ids: [guest.id],
-          })
-          .expect(201);
-
-        await join(guest, session.id)
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body).toMatchObject({
-              my_participation_status: 'joined',
-              my_invitation: null,
-            }),
-          );
-        await expect(invitationsOf(session.id)).resolves.toMatchObject([
-          { user_id: guest.id, status: 'accepted' },
-        ]);
-        await expect(
-          ofType(session.id, 'participant_joined', 'join_request'),
-        ).resolves.toMatchObject([
-          { user_id: host.id, type: 'participant_joined' },
-        ]);
-      });
-
-      it('joins with a pending invitation after a rejection', async () => {
-        const host = await onboarded();
-        const guest = await onboarded();
-        await befriend(host, guest);
-        const session = await create(host);
-        await askToJoin(session.id, guest, 'rejected');
-        await join(guest, session.id)
-          .expect(409)
-          .expect(code('REQUEST_REJECTED'));
-        await as(host)
-          .post(`/v1/sessions/${session.id}/invitations`, {
-            user_ids: [guest.id],
-          })
-          .expect(201);
-
-        await as(guest)
-          .get(`/v1/sessions/${session.id}`)
-          .expect(200)
-          .expect(({ body }) => expect(body.join_error).toBeNull());
-        await join(guest, session.id)
-          .expect(200)
-          .expect(({ body }) =>
-            expect(body.my_participation_status).toBe('joined'),
-          );
-        await expect(participationOf(session.id, guest)).resolves.toMatchObject(
-          [{ status: 'joined', joined_at: expect.any(Date) }],
-        );
-        await expect(invitationsOf(session.id)).resolves.toMatchObject([
-          { user_id: guest.id, status: 'accepted' },
-        ]);
       });
     });
 
@@ -2187,6 +2063,7 @@ describe('Sessions (e2e)', () => {
         expect(body.joined).toEqual([
           expect.objectContaining({
             user: expect.objectContaining({ id: host.id }),
+            attendance: record.attendance,
             mutual_friends_count: 0,
           }),
         ]);

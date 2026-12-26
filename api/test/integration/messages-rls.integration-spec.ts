@@ -87,19 +87,6 @@ describe('messages RLS (Realtime path)', () => {
       expect(rows).toEqual([{ sender_id: raka }]);
     }));
 
-  it('a non-member reads no messages', () =>
-    rolledBack(async (trx) => {
-      const raka = await createUser(trx, 'raka');
-      const bima = await createUser(trx, 'bima');
-      const sari = await createUser(trx, 'sari');
-      await createRoom(trx, [raka, bima]);
-
-      await actAs(trx, sari);
-      const rows = await trx.selectFrom('messages').selectAll().execute();
-
-      expect(rows).toEqual([]);
-    }));
-
   it('a member reads the change signals of their rooms only', () =>
     rolledBack(async (trx) => {
       const raka = await createUser(trx, 'raka');

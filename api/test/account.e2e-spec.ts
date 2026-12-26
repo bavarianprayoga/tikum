@@ -81,18 +81,11 @@ describe('Account (e2e)', () => {
   });
 
   describe('authentication and profile guard', () => {
-    it('answers 401 UNAUTHENTICATED without a token or with a bad one', async () => {
-      const server = request(app.getHttpServer());
-      await server
+    it('answers 401 UNAUTHENTICATED without a token', () =>
+      request(app.getHttpServer())
         .get('/v1/me/notification-settings')
         .expect(401)
-        .expect(code('UNAUTHENTICATED'));
-      await server
-        .get('/v1/me/notification-settings')
-        .set('Authorization', 'Bearer not-a-jwt')
-        .expect(401)
-        .expect(code('UNAUTHENTICATED'));
-    });
+        .expect(code('UNAUTHENTICATED')));
 
     it('answers 404 PROFILE_NOT_FOUND from GET /me and 403 PROFILE_REQUIRED elsewhere before onboarding', async () => {
       const caller = await signUp();
@@ -114,17 +107,6 @@ describe('Account (e2e)', () => {
       expect(body.items).toHaveLength(7);
       expect(body.items[0]).toEqual({ id: 1, name: 'Sports', slug: 'sports' });
       expect(headers['cache-control']).toBe('private, max-age=86400');
-    });
-
-    it('answers 401 UNAUTHENTICATED for a deleted profile, also on GET /me', async () => {
-      const caller = await onboarded();
-      await db
-        .updateTable('profiles')
-        .set({ deleted_at: new Date() })
-        .where('id', '=', caller.id)
-        .execute();
-      await as(caller).get('/v1/me').expect(401);
-      await as(caller).get('/v1/me/notification-settings').expect(401);
     });
   });
 

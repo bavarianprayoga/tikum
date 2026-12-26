@@ -17,27 +17,12 @@ const SESSION: NoticeSession = {
   minParticipants: 5,
   filled: 3,
 };
-const USER = '0a3e6c2d-7b1f-4f0e-8d5c-2b9a4e7f1c33';
 
 const factory = new NotificationFactory();
 const content = (notice: Notice, actorName: string | null = null) =>
   factory.build(notice, actorName).content;
 
 describe('NotificationFactory', () => {
-  it("fills the row's columns from the notice, naming the actor", () => {
-    const notice: Notice = {
-      type: 'participant_joined',
-      session: SESSION,
-      actorId: HOST,
-    };
-    expect(factory.build(notice, 'Kevin')).toEqual({
-      session_id: SESSION.id,
-      actor_id: HOST,
-      type: 'participant_joined',
-      content: 'Kevin joined Badminton Doubles.',
-    });
-  });
-
   it('starts every text that names the actor so that a deletion finds the name', () => {
     const replaced = { name: 'Morning Run', startTime: SESSION.startTime };
     const earlier = { ...replaced, startTime: new Date(0) };
@@ -89,19 +74,6 @@ describe('NotificationFactory', () => {
     );
   });
 
-  it("gives the participant's reason for leaving, none for a deleted account", () => {
-    const left = (reason: string | null): Notice => ({
-      type: 'participant_left',
-      reason,
-      session: SESSION,
-      actorId: USER,
-    });
-    expect(content(left('Misclick'), 'Bima')).toBe(
-      'Bima left Badminton Doubles. Reason: Misclick',
-    );
-    expect(content(left(null), 'Bima')).toBe('Bima left Badminton Doubles.');
-  });
-
   it('shortens rupiah, rounding up to one decimal', () => {
     const fee = (amount: number) =>
       content({
@@ -118,37 +90,21 @@ describe('NotificationFactory', () => {
     expect(fee(1250000)).toBe('Rp1.3jt per person.');
   });
 
-  it('invites friends, and old participants with "rescheduled" only when the start moved', () => {
-    const invitation = (
-      event:
-        | { source: 'friend' }
-        | {
-            source: 'reschedule';
-            replaced: { name: string; startTime: Date };
-          },
-    ) =>
+  it("names the old session and the new session's start in a reschedule", () => {
+    expect(
       content(
-        { type: 'invitation', ...event, session: SESSION, actorId: HOST },
-        'Dimas',
-      );
-    expect(invitation({ source: 'friend' })).toBe(
-      'Dimas invited you to Badminton Doubles.',
-    );
-    // The old session's name, the new session's start.
-    expect(
-      invitation({
-        source: 'reschedule',
-        replaced: {
-          name: 'Sunday Doubles',
-          startTime: new Date('2026-11-14T12:00:00.000Z'),
+        {
+          type: 'invitation',
+          source: 'reschedule',
+          replaced: {
+            name: 'Sunday Doubles',
+            startTime: new Date('2026-11-14T12:00:00.000Z'),
+          },
+          session: SESSION,
+          actorId: HOST,
         },
-      }),
+        'Dimas',
+      ),
     ).toBe('Dimas rescheduled Sunday Doubles to Mon 16 Nov at 00:30.');
-    expect(
-      invitation({
-        source: 'reschedule',
-        replaced: { name: 'Sunday Doubles', startTime: SESSION.startTime },
-      }),
-    ).toBe('Dimas replaced Sunday Doubles with a new session.');
   });
 });

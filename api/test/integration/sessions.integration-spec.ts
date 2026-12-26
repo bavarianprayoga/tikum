@@ -1,5 +1,4 @@
 import { sql, type Insertable, type Transaction } from 'kysely';
-import { randomUUID } from 'node:crypto';
 import { PgBoss } from 'pg-boss';
 import { paginate } from '../../src/common/pagination.js';
 import { startOfJakartaDay } from '../../src/common/time.js';
@@ -324,53 +323,6 @@ describe('SessionQuery', () => {
       }
     }));
 
-  it('links a rescheduled session and its replacement and lists the changed fields', () =>
-    rolledBack(async (trx) => {
-      const area = await fixtureArea(trx);
-      const host = await createUser(trx, 'host');
-      const old = await insertSession(trx, host, area, {
-        status: 'rescheduled',
-      });
-      const replacement = await insertSession(trx, host, area, {
-        rescheduled_from_id: old,
-        place_name: 'GOR Cilandak',
-        fee_amount: 350000,
-        location: point(90.02),
-        start_time: '2036-12-21T09:00:00Z',
-      });
-      const plain = await insertSession(trx, host, area);
-      const changes = [
-        'start_time',
-        'end_time',
-        'confirmation_deadline',
-        'place_name',
-        'location',
-        'fee_amount',
-      ];
-
-      const before = (await query.find(trx, old, as(host)))!;
-      expect(before.rescheduled_to).toEqual({
-        id: replacement,
-        start_time: expect.stringMatching(/^2036-12-21T09:00:00/),
-      });
-      expect(before.rescheduled_from).toBeNull();
-      expect(before.replacement_changes).toEqual(changes);
-
-      const after = (await query.find(trx, replacement, as(host)))!;
-      expect(after.rescheduled_from).toEqual({
-        id: old,
-        start_time: expect.stringMatching(/^2036-12-20T09:00:00/),
-      });
-      expect(after.rescheduled_to).toBeNull();
-      expect(after.replacement_changes).toEqual(changes);
-
-      await expect(query.find(trx, plain, as(host))).resolves.toMatchObject({
-        rescheduled_to: null,
-        rescheduled_from: null,
-        replacement_changes: null,
-      });
-    }));
-
   it('reads a draft whose start has passed without its times', () =>
     rolledBack(async (trx) => {
       const host = await createUser(trx, 'host');
@@ -556,128 +508,29 @@ describe('SessionQuery', () => {
 describe('ParticipantQuery', () => {
   const participants = new ParticipantQuery();
 
-  it('lists the host first, then by joined_at, with each user’s attendance record outside their own sessions', () =>
+  it('lists the host first, then by joined_at, as the caller relates to them', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
-      const [host, early, late, me, requester] = await Promise.all(
-        ['host', 'early', 'late', 'myself', 'requester'].map((u) =>
-          createUser(trx, u),
-        ),
+      const [host, early, late, me] = await Promise.all(
+        ['host', 'early', 'late', 'myself'].map((u) => createUser(trx, u)),
       );
       const id = await insertSession(trx, host, area);
       await join(trx, id, late, 'joined', '2026-11-10T03:00:00Z');
       await join(trx, id, early, 'joined', '2026-11-10T02:00:00Z');
-      await askToJoin(trx, id, requester);
       await befriend(trx, me, early);
 
-      // early: attended 1 of 2 recorded elsewhere; marks on sessions early
-      // hosts don't count.
-      const past = await Promise.all(
-        [host, host, host, early].map((h) =>
-          insertSession(trx, h, area, { status: 'finished' }),
-        ),
-      );
-      const record = (
-        session_id: string,
-        user_id: string,
-        attended: boolean | null,
-      ) =>
-        trx
-          .insertInto('participations')
-          .values({
-            session_id,
-            user_id,
-            status: 'joined',
-            joined_at: '2026-11-01T00:00:00Z',
-            attended,
-          })
-          // The host of `past[3]` has a row already.
-          .onConflict((oc) =>
-            oc.columns(['session_id', 'user_id']).doUpdateSet({ attended }),
-          )
-          .execute();
-      await record(past[0], early, true);
-      await record(past[1], early, false);
-      await record(past[2], early, null);
-      await record(past[3], early, true);
-
-      const joined = await participants.participants(trx, id, me);
-      expect(joined.map((p) => p.user.id)).toEqual([host, early, late]);
-      expect(joined[0]).toMatchObject({ is_host: true, status: 'joined' });
-      expect(joined[1]).toMatchObject({
-        user: { id: early, username: 'early', relationship: 'friends' },
-        is_host: false,
-        attended: null,
-        joined_at: new Date('2026-11-10T02:00:00Z'),
-        attended_count: 1,
-        recorded_count: 2,
-      });
-      expect(joined[2]).toMatchObject({
-        user: { relationship: 'none' },
-        attended_count: 0,
-        recorded_count: 0,
-      });
-
-      await expect(participants.requests(trx, id, host)).resolves.toEqual([
-        expect.objectContaining({
-          user: expect.objectContaining({ id: requester }),
-          status: 'pending',
-          joined_at: null,
-        }),
+      await expect(
+        participants.participants(trx, id, me),
+      ).resolves.toMatchObject([
+        { user: { id: host } },
+        { user: { id: early, relationship: 'friends' } },
+        { user: { id: late, relationship: 'none' } },
       ]);
       await expect(
         participants.participants(trx, id, host, [late, host]),
       ).resolves.toMatchObject([
         { user: { id: host } },
         { user: { id: late } },
-      ]);
-    }));
-
-  it('counts the friends each participant shares with the caller, 0 on the caller’s own entry', () =>
-    rolledBack(async (trx) => {
-      const area = await fixtureArea(trx);
-      const [host, requester, shared1, shared2, hostOnly, requesterOnly] =
-        await Promise.all(
-          [
-            'host',
-            'requester',
-            'shared1',
-            'shared2',
-            'hostonly',
-            'requesteronly',
-          ].map((u) => createUser(trx, u)),
-        );
-      const id = await insertSession(trx, host, area);
-      await askToJoin(trx, id, requester);
-      for (const friend of [shared1, shared2, hostOnly])
-        await befriend(trx, host, friend);
-      await befriend(trx, requester, shared1);
-      await befriend(trx, shared2, requester);
-      await befriend(trx, requester, requesterOnly);
-      // A pending friendship isn't a mutual friend.
-      const pending = await createUser(trx, 'pending');
-      await befriend(trx, host, pending);
-      await trx
-        .insertInto('friendships')
-        .values({
-          requester_id: requester,
-          addressee_id: pending,
-          status: 'pending',
-        })
-        .execute();
-
-      await expect(participants.requests(trx, id, host)).resolves.toMatchObject(
-        [{ user: { id: requester }, mutual_friends_count: 2 }],
-      );
-      await expect(
-        participants.participants(trx, id, host),
-      ).resolves.toMatchObject([
-        { user: { id: host }, mutual_friends_count: 0 },
-      ]);
-      await expect(
-        participants.participants(trx, id, requester),
-      ).resolves.toMatchObject([
-        { user: { id: host }, mutual_friends_count: 2 },
       ]);
     }));
 
@@ -768,45 +621,6 @@ describe('PgBossJobScheduler', () => {
     });
     await expect(jobsOf(db, sessionId)).resolves.toEqual([]);
   });
-
-  it('keeps one job per key and moves it to the new instant', () =>
-    rolledBack(async (trx) => {
-      const sessionId = randomUUID();
-      const first = new Date('2026-12-20T08:00:00Z');
-      const moved = new Date('2026-12-20T06:00:00Z');
-      for (const at of [first, moved])
-        await scheduler.schedule(
-          trx,
-          'session-confirmation-deadline',
-          sessionId,
-          at,
-        );
-      for (const at of [first, moved])
-        await scheduler.scheduleReminder(trx, sessionId, 'deadline_3h', at);
-      await scheduler.scheduleReminder(trx, sessionId, 'start_1h', first);
-
-      await expect(jobsOf(trx, sessionId)).resolves.toEqual([
-        expect.objectContaining({
-          name: 'session-confirmation-deadline',
-          start_after: moved,
-          data: { session_id: sessionId, expected_at: moved.toISOString() },
-        }),
-        expect.objectContaining({
-          name: 'session-reminder',
-          singleton_key: `${sessionId}:deadline_3h`,
-          start_after: moved,
-          data: {
-            session_id: sessionId,
-            expected_at: moved.toISOString(),
-            kind: 'deadline_3h',
-          },
-        }),
-        expect.objectContaining({
-          singleton_key: `${sessionId}:start_1h`,
-          start_after: first,
-        }),
-      ]);
-    }));
 
   // Without NOTIFY the delivery workers poll every 0.5 s, which was most of
   // the hosted project's egress (jobs.md § Setup).

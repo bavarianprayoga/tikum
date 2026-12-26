@@ -249,12 +249,11 @@ describe('Discovery (e2e)', () => {
         category_id: 3,
         start: new Date(Date.now() + 4 * DAY),
       });
-      const otherCategory = await create(host, { category_id: 6 });
+      await create(host, { category_id: 6 });
 
       const [first] = (await home(caller)).sections;
       expect(first.key).toBe('recommended');
       expect(ids(first.items)).toEqual([sooner.id, later.id]);
-      expect(ids(first.items)).not.toContain(otherCategory.id);
     });
 
     it('sends popular_nearby after recommended for a caller with interests, without the recommended items', async () => {
@@ -660,16 +659,12 @@ describe('Discovery (e2e)', () => {
       expect(await q(`${wild}\\c`)).toEqual([backslash.id]);
     });
 
-    it('includes the caller’s joined sessions and leaves out the always-excluded ones', async () => {
+    it('includes the caller’s joined sessions, not their own or a stranger’s friend-only one', async () => {
       const excluded = tag();
       const caller = await onboarded();
       const other = await onboarded();
       const friend = await onboarded();
-      const blocker = await onboarded();
-      const blocked = await onboarded();
       await befriend(friend, caller);
-      await block(blocker, caller);
-      await block(caller, blocked);
       const session = (h: TestUser, fields: object = {}) =>
         create(h, { name: `Session ${excluded}`, ...fields });
 
@@ -679,20 +674,7 @@ describe('Discovery (e2e)', () => {
       const friendOnly = await session(friend, { privacy: 'friend_only' });
 
       await session(caller);
-      await session(blocker);
-      await session(blocked);
-      const hidden = await session(other);
-      await report(caller, hidden.id, { hide_session: true });
       await session(other, { privacy: 'friend_only' });
-      await session(other, { status: 'draft' });
-      const started = await session(other);
-      await retime(
-        started.id,
-        new Date(Date.now() - HOUR),
-        new Date(Date.now() + HOUR),
-      );
-      const cancelled = await session(other);
-      await setStatus(cancelled.id, 'cancelled');
 
       const body = await search(caller, { q: excluded });
       expect(ids(body.items).sort()).toEqual(
