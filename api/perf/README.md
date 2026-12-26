@@ -191,7 +191,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2 min), unless the pull request carries the label `perf`: then two more jobs, `perf-load`, compare base and head under load beside it, and `perf-gate` gives the verdict (about 16 min in all), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. The load comparison runs on two GitHub-hosted `ubuntu-24.04-arm` runners (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 1.5 min), unless the pull request carries the label `perf`: then two more jobs, `perf-load`, compare base and head under load beside it, and `perf-gate` gives the verdict (about 16 min in all), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. The load comparison runs on two GitHub-hosted `ubuntu-24.04-arm` runners (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster. For the same reason only the contract lock keeps Docker's storage in memory (`.github/docker-in-memory.sh`): `ci-noise.json` was measured with it on disk.
 
 ### CI mode
 
@@ -202,9 +202,9 @@ Repeat the baseline after anything that changes the host or the caps.
 | Step | Time |
 | --- | ---: |
 | Checkout, `pnpm install`, user manager, `tools.sh` | 15 s |
-| `stack.sh up` and, beside it, `api.sh build` for the head (and the base, for the load comparison) | 50–80 s |
+| `stack.sh up` and, beside it, `api.sh build` for the head (and the base, for the load comparison) | 30–50 s, 50–80 s for the load |
 | `api.sh up` and `contract.sh check` on the head: it must pass | 20–30 s |
-| **`perf`: the contract lock** | **about 2 min** |
+| **`perf`: the contract lock** | **about 1.5 min** |
 | Two passes on each load runner: base then head on one, head then base on the other | 13–14 min |
 | `perf-gate` | 10 s |
 | **With the `perf` label, or dispatched** | **15.5–16.5 min** |
