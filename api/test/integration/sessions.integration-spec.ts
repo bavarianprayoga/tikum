@@ -622,65 +622,41 @@ describe('PgBossJobScheduler', () => {
     await expect(jobsOf(db, sessionId)).resolves.toEqual([]);
   });
 
-  // Without NOTIFY the delivery workers poll every 0.5 s, which was most of
-  // the hosted project's egress (jobs.md § Setup).
-  it('wakes the queues whose jobs run at once by NOTIFY, on queues created before it too', async () => {
+  // createQueue skips a queue that exists, so without updateQueue a changed
+  // policy never reaches the hosted queues.
+  it('applies every policy to the queues created before it', async () => {
+    const queues = () =>
+      sql<{ name: string; expire_seconds: number; notify: boolean }>`
+        select name, retry_limit, retry_delay, retry_backoff, retry_delay_max, expire_seconds, notify
+        from pgboss.queue where not starts_with(name, '__pgboss') order by name
+      `
+        .execute(db)
+        .then((result) => result.rows);
+    const before = await queues();
     await sql`
-      update pgboss.queue set notify = false
-      where name in ('notification-delivery', 'chat-message-push', 'auth-user-delete', 'storage-orphans')
+      update pgboss.queue set retry_limit = retry_limit + 1, retry_delay = retry_delay + 1,
+        retry_backoff = not retry_backoff, retry_delay_max = null,
+        expire_seconds = expire_seconds + 1, notify = false
+      where not starts_with(name, '__pgboss')
     `.execute(db);
     // pg-boss has started, so this only creates and updates the queues again.
     await jobs.onModuleInit();
-    const { rows } = await sql<{ name: string; notify: boolean }>`
-      select name, notify from pgboss.queue
-      where name in ('notification-delivery', 'chat-message-push', 'auth-user-delete', 'storage-orphans', 'session-start')
-      order by name
-    `.execute(db);
-    expect(rows).toEqual([
-      { name: 'auth-user-delete', notify: true },
-      { name: 'chat-message-push', notify: true },
-      { name: 'notification-delivery', notify: true },
-      { name: 'session-start', notify: false },
-      { name: 'storage-orphans', notify: true },
-    ]);
-  });
+    const after = await queues();
+    expect(after).toEqual(before);
 
-  // A delivery job that expires while firebase-admin is still retrying is
-  // sent again; the hosted queues were created with a 60 s expiry.
-  it('applies the delivery and auth-user-delete policies to queues created before them', async () => {
-    await sql`
-      update pgboss.queue set expire_seconds = 60
-      where name in ('notification-delivery', 'chat-message-push')
-    `.execute(db);
-    await sql`
-      update pgboss.queue set retry_limit = 2, retry_delay_max = null
-      where name = 'auth-user-delete'
-    `.execute(db);
-    await jobs.onModuleInit();
-    const { rows } = await sql`
-      select name, retry_limit, retry_delay, retry_backoff, retry_delay_max, expire_seconds
-      from pgboss.queue
-      where name in ('notification-delivery', 'chat-message-push', 'auth-user-delete')
-      order by name
-    `.execute(db);
-    const delivery = {
-      retry_limit: 3,
-      retry_delay: 10,
-      retry_backoff: true,
-      retry_delay_max: null,
-      expire_seconds: 360,
-    };
-    expect(rows).toEqual([
-      {
-        name: 'auth-user-delete',
-        retry_limit: 18,
-        retry_delay: 30,
-        retry_backoff: true,
-        retry_delay_max: 3600,
-        expire_seconds: 60,
-      },
-      { name: 'chat-message-push', ...delivery },
-      { name: 'notification-delivery', ...delivery },
+    // Without NOTIFY the delivery workers poll every 0.5 s, which was most of
+    // the hosted project's egress (jobs.md § Setup).
+    expect(after.filter((q) => q.notify).map((q) => q.name)).toEqual([
+      'auth-user-delete',
+      'chat-message-push',
+      'notification-delivery',
+      'storage-orphans',
     ]);
+    // A delivery job that expires while firebase-admin is still retrying, for
+    // up to 315 s, is sent again (jobs.md § Retry policy).
+    for (const name of ['chat-message-push', 'notification-delivery'])
+      expect(
+        after.find((q) => q.name === name)!.expire_seconds,
+      ).toBeGreaterThan(315);
   });
 });

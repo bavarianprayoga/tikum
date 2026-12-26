@@ -103,28 +103,20 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
       this.logger.warn([message, ...fields.filter(Boolean)].join(' '));
     });
     await this.boss.start();
-    for (const name of SESSION_QUEUES)
-      await this.boss.createQueue(name, SESSION_QUEUE_OPTIONS);
     // createQueue leaves a queue that exists as it is, so updateQueue also
-    // applies the options (`notify`, the expiry) to the queues created
-    // before them. A job takes its queue's options when it's inserted.
-    for (const name of DELIVERY_QUEUES) {
-      await this.boss.createQueue(name, DELIVERY_QUEUE_OPTIONS);
-      await this.boss.updateQueue(name, DELIVERY_QUEUE_OPTIONS);
-    }
-    await this.boss.createQueue(
-      'auth-user-delete',
-      AUTH_USER_DELETE_QUEUE_OPTIONS,
-    );
-    await this.boss.updateQueue(
-      'auth-user-delete',
-      AUTH_USER_DELETE_QUEUE_OPTIONS,
-    );
-    await this.boss.createQueue(
-      'storage-orphans',
-      STORAGE_ORPHANS_QUEUE_OPTIONS,
-    );
-    await this.boss.updateQueue('storage-orphans', { notify: true });
+    // applies the options to it. It changes only the options it's given: one
+    // taken out of a policy keeps its old value. A job takes its queue's
+    // options when it's inserted.
+    for (const [names, options] of [
+      [SESSION_QUEUES, SESSION_QUEUE_OPTIONS],
+      [DELIVERY_QUEUES, DELIVERY_QUEUE_OPTIONS],
+      [['auth-user-delete'], AUTH_USER_DELETE_QUEUE_OPTIONS],
+      [['storage-orphans'], STORAGE_ORPHANS_QUEUE_OPTIONS],
+    ] as const)
+      for (const name of names) {
+        await this.boss.createQueue(name, options);
+        await this.boss.updateQueue(name, options);
+      }
     // Daily at 03:00 WIB (jobs.md § Time zone). One schedule per queue name:
     // every start rewrites the same row instead of adding one (pg-boss: scheduling).
     await this.boss.schedule('storage-orphans', '0 3 * * *', null, {
