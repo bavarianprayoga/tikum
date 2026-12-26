@@ -32,7 +32,7 @@ flowchart LR
     FCM --> App
 ```
 
-Thesis §2.1.8 puts the API in the same region as the Supabase project, so each request's database round trips stay within the region. The test deployment doesn't yet: the API's server is in OCI `ap-batam-1` and the hosted project in Tokyo (`ap-northeast-1`), about 75 ms apart ([Hosting](#hosting)).
+Thesis §2.1.8 puts the API in the same region as the Supabase project, so each request's database round trips stay within the region. The test deployment doesn't yet: the API's server is in OCI `ap-batam-1` and the hosted project in Singapore (`ap-southeast-1`), about 4 ms apart ([Hosting](#hosting)).
 
 ## Layers
 
