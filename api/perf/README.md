@@ -112,7 +112,7 @@ The load runs under `session_replication_role = replica`, with no FK or trigger 
 
 ## Load test
 
-`load.js` (k6) uses `constant-arrival-rate` scenarios. Requests are tagged by endpoint, and the statistics come from submetrics of the measured scenarios only (`scenario:m_*`). Warm-up scenarios run first and are left out. The report uses p50, p95, p99 and max, and response bodies are discarded.
+`load.js` (k6) uses `constant-arrival-rate` scenarios. Requests are tagged by endpoint, and the statistics come from submetrics of the measured scenarios only (`scenario:m_*`). Warm-up scenarios run first and are left out. The report uses p50, p95, p99 and max, and response bodies are discarded. Requests ask for gzip, as the app's do.
 
 Every iteration draws a (user, path) entry from the endpoint's pool in the fixtures file. The draw is a hash of a fixed seed, the scenario and the iteration's index in it (`exec.scenario.iterationInTest`), not `Math.random()`, so two runs over the same fixtures send the same requests in the same order and differ only in the API under test. The mixed suite draws its endpoints the same way. This draw replaced a random one after the 32226e3 baseline: the numbers in [Rates](#rates-32226e3-21-dec-2026) and [Noise floor](#noise-floor) belong to the random draw. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision.
 

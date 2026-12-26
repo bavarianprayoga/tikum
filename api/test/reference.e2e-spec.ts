@@ -105,6 +105,22 @@ describe('Reference (e2e)', () => {
         .get('/v1/areas/districts?q=ujis')
         .expect(200, { items: [DISTRICT] });
     });
+
+    it('sends the list gzipped, and 304 without a body for its ETag', async () => {
+      const caller = await signUp();
+      const { headers } = await as(caller)
+        .get('/v1/areas/districts')
+        .set('Accept-Encoding', 'gzip')
+        .expect(200)
+        .expect('Content-Encoding', 'gzip')
+        .expect('Vary', /Accept-Encoding/);
+
+      await as(caller)
+        .get('/v1/areas/districts')
+        .set('Accept-Encoding', 'gzip')
+        .set('If-None-Match', headers.etag)
+        .expect(304, '');
+    });
   });
 
   describe('GET /areas/nearby', () => {

@@ -101,7 +101,8 @@ function hit(name) {
   const [start, length] = meta.offsets[name];
   const e = data[start + Math.floor(draw('entry') * length)];
   http.get(BASE_URL + e.p, {
-    headers: { Authorization: data[meta.headerOffset + e.u] },
+    // k6 asks for no compression by default; the app's HttpClient asks for gzip.
+    headers: { Authorization: data[meta.headerOffset + e.u], 'Accept-Encoding': 'gzip' },
     tags: { endpoint: name, name },
     timeout: '10s',
   });

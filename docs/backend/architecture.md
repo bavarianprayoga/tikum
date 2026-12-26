@@ -226,6 +226,8 @@ sequenceDiagram
 
 Before all of these, an Express middleware registered first in `setupApp` (`common/request-log.ts`) gives the request its id, returned as `X-Request-Id` ([conventions.md § Request id](api/conventions.md#request-id)), and logs one line once the response is done or the client went away: method, path without the query string or a push token (`loggedPath`), status, duration, user id and request id. It skips `GET /v1/health`, which Docker's health check polls. Being Express middleware, it also sees the requests a guard or the router rejects. pg-boss's `warning` events (handler overruns, slow queries, backlogs, clock skew) are logged at `warn` with their message, `type` and `queue` (`JobsService`).
 
+After it, [`compression`](https://github.com/expressjs/compression) compresses text and JSON responses of 1 KB or more for clients that accept it ([NestJS: compression](https://docs.nestjs.com/http/compression)), because Tailscale Funnel doesn't. The app needs no code for it: Dart's `HttpClient` asks for gzip and unpacks it by default. ETags are computed from the uncompressed body, so `304` answers work as before. BREACH doesn't apply: a browser never attaches the bearer token by itself, so another site can't make one send signed-in requests and compare their sizes.
+
 ## Persistence
 
 | Concern | Approach |
