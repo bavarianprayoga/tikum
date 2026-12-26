@@ -1,149 +1,39 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { Kysely, sql, type Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { signUp } from './sign-up.js';
-import type { Database } from '../src/database/executor.js';
-
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
-const HOUR = 60 * 60 * 1000;
-const PIN = { lat: -6.2722, lng: 106.7183 };
-
-interface TestUser {
-  id: string;
-  token: string;
-  username: string;
-}
+import {
+  as,
+  askToJoin,
+  befriend,
+  block,
+  code,
+  createSession,
+  db,
+  HOUR,
+  nearArea,
+  onboarded,
+  pair,
+  participate,
+  setSession,
+  softDelete,
+  startApp,
+  stopApp,
+  type TestUser,
+  times,
+} from './harness.js';
 
 /** Lowercase letters and digits, unique per run, for usernames and names. */
 const tag = () => `zq${randomUUID().replace(/-/g, '').slice(0, 8)}`;
 
 describe('People and friends (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
-  let nearArea: number;
-  const users: TestUser[] = [];
-
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string) => agent.get(url).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-      patch: (url: string, body: object) =>
-        agent.patch(url).set(auth).send(body),
-      delete: (url: string) => agent.delete(url).set(auth),
-    };
-  }
-
-  async function onboarded(
-    fields: { username?: string; name?: string } = {},
-  ): Promise<TestUser> {
-    const signed = await signUp();
-    const username = fields.username ?? `s${signed.id.slice(0, 8)}`;
-    const caller = { ...signed, username };
-    users.push(caller);
-    await as(caller)
-      .post('/v1/me', { username, name: fields.name ?? 'Test' })
-      .expect(201);
-    return caller;
-  }
-
   /** An `open` session starting `hours` from now. */
-  async function create(host: TestUser, hours = 72, overrides: object = {}) {
-    const start = new Date(Date.now() + hours * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    const { body: session } = await as(host)
-      .post('/v1/sessions', {
-        status: 'open',
-        name: 'Badminton Doubles',
-        category_id: 1,
-        start_time: start.toISOString(),
-        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        place_name: 'GOR Bintaro',
-        address:
-          'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
-        location: PIN,
-        area_id: nearArea,
-        fee_type: 'free',
-        min_participants: 2,
-        max_participants: 10,
-        privacy: 'open',
-        auto_cancel: false,
-        ...overrides,
-      })
-      .expect(201);
-    return session as { id: string; start_time: string; name: string };
-  }
-
-  const befriend = (a: TestUser, b: TestUser, status = 'accepted') =>
-    db
-      .insertInto('friendships')
-      .values({ requester_id: a.id, addressee_id: b.id, status })
-      .returning('id')
-      .executeTakeFirstOrThrow()
-      .then((f) => f.id);
-
-  /** No endpoint blocks yet (PR B), so blocks are rows. */
-  const block = (blocker: TestUser, blocked: TestUser) =>
-    db
-      .insertInto('blocks')
-      .values({ blocker_id: blocker.id, blocked_id: blocked.id })
-      .execute();
-
-  const join = (sessionId: string, user: TestUser) =>
-    db
-      .insertInto('participations')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status: 'joined',
-        joined_at: new Date(),
-      })
-      .execute();
-
-  const askToJoin = (sessionId: string, user: TestUser) =>
-    db
-      .insertInto('join_requests')
-      .values({
-        session_id: sessionId,
-        user_id: user.id,
-        status: 'pending',
-        requested_at: new Date(),
-      })
-      .execute();
-
-  const setSession = (id: string, values: Updateable<Database['sessions']>) =>
-    db.updateTable('sessions').set(values).where('id', '=', id).execute();
+  const create = async (host: TestUser, hours = 72, overrides: object = {}) =>
+    (await createSession(host, { ...times(hours), ...overrides })) as {
+      id: string;
+      start_time: string;
+      name: string;
+    };
 
   const setFriendsVisibility = (user: TestUser, friends_visibility: string) =>
     as(user).patch('/v1/me', { friends_visibility }).expect(200);
-
-  const softDelete = (user: TestUser) =>
-    db
-      .updateTable('profiles')
-      .set({ deleted_at: new Date() })
-      .where('id', '=', user.id)
-      .execute();
-
-  const pair = (a: TestUser, b: TestUser) =>
-    db
-      .selectFrom('friendships')
-      .selectAll()
-      .where(
-        sql<boolean>`least(requester_id, addressee_id) = least(${a.id}::uuid, ${b.id}::uuid)`,
-      )
-      .where(
-        sql<boolean>`greatest(requester_id, addressee_id) = greatest(${a.id}::uuid, ${b.id}::uuid)`,
-      )
-      .execute();
 
   /** The user's friend notifications in the feed, newest first. */
   async function friendsFeed(user: TestUser) {
@@ -160,116 +50,10 @@ describe('People and friends (e2e)', () => {
     }[];
   }
 
-  const code =
-    (expected: string) =>
-    ({ body }: { body: { code: string } }) =>
-      expect(body.code).toBe(expected);
-
   const ids = (items: { id: string }[]) => items.map((i) => i.id);
 
-  beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
-    nearArea = await db
-      .selectFrom('areas')
-      .select('id')
-      .where('code', '=', '36.74.03.1004')
-      .executeTakeFirstOrThrow()
-      .then((a) => a.id);
-  });
-
-  afterAll(async () => {
-    const userIds = users.map((u) => u.id);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', userIds)
-        .execute()
-    ).map((s) => s.id);
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([
-          eb('user_id', 'in', userIds),
-          eb('actor_id', 'in', userIds),
-          ...(sessions.length ? [eb('session_id', 'in', sessions)] : []),
-        ]),
-      )
-      .execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      const rooms = db
-        .selectFrom('chat_rooms')
-        .select('id')
-        .where('session_id', 'in', sessions);
-      await db
-        .deleteFrom('messages')
-        .where('chat_room_id', 'in', rooms)
-        .execute();
-      await db
-        .deleteFrom('chat_rooms')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('participations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('join_requests')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('invitations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-    }
-    await db
-      .deleteFrom('friendships')
-      .where((eb) =>
-        eb.or([
-          eb('requester_id', 'in', userIds),
-          eb('addressee_id', 'in', userIds),
-        ]),
-      )
-      .execute();
-    await db
-      .deleteFrom('blocks')
-      .where((eb) =>
-        eb.or([
-          eb('blocker_id', 'in', userIds),
-          eb('blocked_id', 'in', userIds),
-        ]),
-      )
-      .execute();
-    await db
-      .deleteFrom('participations')
-      .where('user_id', 'in', userIds)
-      .execute();
-    await db
-      .deleteFrom('join_requests')
-      .where('user_id', 'in', userIds)
-      .execute();
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', userIds)
-      .execute();
-    for (const id of userIds)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
-    await app.close();
-  });
+  beforeAll(() => startApp());
+  afterAll(stopApp);
 
   describe('GET /users', () => {
     it('says how the caller relates to each person, and which friendship to act on', async () => {
@@ -436,33 +220,28 @@ describe('People and friends (e2e)', () => {
       await befriend(host, caller);
       const mine = await create(caller, 72);
       const later = await create(host, 96, { name: 'Morning Run 5K' });
-      await join(later.id, caller);
+      await participate(later.id, caller);
 
       const both = await onboarded();
       const onlyMine = await onboarded();
       const onlyLater = await onboarded();
-      await join(mine.id, both);
-      await join(later.id, both);
-      await join(mine.id, onlyMine);
-      await join(later.id, onlyLater);
+      await participate(mine.id, both);
+      await participate(later.id, both);
+      await participate(mine.id, onlyMine);
+      await participate(later.id, onlyLater);
       // A cancelled session counts for nobody, though it's the latest.
       const onlyCancelled = await onboarded();
       const cancelled = await create(caller, 120);
-      await join(cancelled.id, both);
-      await join(cancelled.id, onlyCancelled);
-      await db
-        .updateTable('sessions')
-        .set({ status: 'cancelled', cancel_reason: 'Rain' })
-        .where('id', '=', cancelled.id)
-        .execute();
+      await participate(cancelled.id, both);
+      await participate(cancelled.id, onlyCancelled);
+      await setSession(cancelled.id, {
+        status: 'cancelled',
+        cancel_reason: 'Rain',
+      });
       // Nor does a rescheduled one: its replacement counts instead.
       const rescheduled = await create(caller, 144);
-      await join(rescheduled.id, both);
-      await db
-        .updateTable('sessions')
-        .set({ status: 'rescheduled' })
-        .where('id', '=', rescheduled.id)
-        .execute();
+      await participate(rescheduled.id, both);
+      await setSession(rescheduled.id, { status: 'rescheduled' });
 
       // Excluded: a pending participant, requests either way, blocks either
       // way, a deleted profile, and the friend who hosts `later`.
@@ -474,7 +253,7 @@ describe('People and friends (e2e)', () => {
       const deleted = await onboarded();
       await askToJoin(mine.id, pending);
       for (const u of [requested, requester, blocked, blocker, deleted])
-        await join(mine.id, u);
+        await participate(mine.id, u);
       await befriend(caller, requested, 'pending');
       await befriend(requester, caller, 'pending');
       await block(caller, blocked);
@@ -859,7 +638,7 @@ describe('People and friends (e2e)', () => {
       const cancelled = await create(host, 110);
       const own = await create(user, 120);
       for (const s of [early, mid, late, missed, unrecorded, cancelled])
-        await join(s.id, user);
+        await participate(s.id, user);
       for (const s of [early, mid, late, missed, unrecorded, own])
         await setSession(s.id, { status: 'finished' });
       await setSession(cancelled.id, {
@@ -922,7 +701,7 @@ describe('People and friends (e2e)', () => {
       const open = await create(host, 24);
       const closed = await create(host, 48, { privacy: 'friend_only' });
       for (const s of [open, closed]) {
-        await join(s.id, user);
+        await participate(s.id, user);
         await setSession(s.id, { status: 'finished' });
         await attend(s.id, user, true);
       }
@@ -1310,7 +1089,7 @@ describe('People and friends (e2e)', () => {
       const other = await onboarded();
       const hosted = await create(budi, 72);
       const joined = await create(other, 48);
-      await join(joined.id, budi);
+      await participate(joined.id, budi);
       const cancelled = await create(budi, 24);
       await setSession(cancelled.id, {
         status: 'cancelled',
@@ -1372,7 +1151,7 @@ describe('People and friends (e2e)', () => {
       await befriend(caller, friend);
       await befriend(friend, host);
       const closed = await create(host, 24, { privacy: 'friend_only' });
-      await join(closed.id, friend);
+      await participate(closed.id, friend);
       const open = await create(friend, 48);
       const next = async () =>
         (

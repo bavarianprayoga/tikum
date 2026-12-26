@@ -1,34 +1,32 @@
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { StorageClient } from '@supabase/storage-js';
-import { Kysely, sql } from 'kysely';
+import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
-import { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
-import { setupApp } from '../src/app.setup.js';
-import { ResponseSchemaInterceptor } from './response-schema.interceptor.js';
-import { createAuthUser, signUp } from './sign-up.js';
 import { ChatsService } from '../src/chats/chats.service.js';
-import type { Database } from '../src/database/executor.js';
 import {
   PushSender,
   type PushMessage,
 } from '../src/notifications/domain/push.js';
 import { UploadsService } from '../src/uploads/uploads.service.js';
-
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY!;
-const HOUR = 60 * 60 * 1000;
-const PIN = { lat: -6.2722, lng: 106.7183 };
-const storage = new StorageClient(`${SUPABASE_URL}/storage/v1`, {
-  apikey: SECRET_KEY,
-});
-
-interface TestUser {
-  id: string;
-  token: string;
-}
+import {
+  app,
+  as,
+  befriend,
+  block,
+  code,
+  createSession,
+  createUser,
+  db,
+  HOUR,
+  onboarded,
+  PIN,
+  roomOf,
+  startApp,
+  stopApp,
+  storage,
+  SUPABASE_URL,
+  type TestUser,
+  upload,
+  uploadCover,
+} from './harness.js';
 
 interface Room {
   id: string;
@@ -36,16 +34,7 @@ interface Room {
 }
 
 describe('Chats (e2e)', () => {
-  let app: INestApplication<App>;
-  let db: Kysely<Database>;
   let chats: ChatsService;
-  let nearArea: number;
-  const users: TestUser[] = [];
-  const uploaded: string[] = [];
-  const uploadedImages = {
-    avatars: [] as string[],
-    'session-covers': [] as string[],
-  };
   // No test calls Firebase. The app's own worker may push the same jobs, so
   // tests read what was sent by message id.
   const push = {
@@ -58,36 +47,11 @@ describe('Chats (e2e)', () => {
       .flatMap(([messages]) => messages)
       .filter((m) => m.data.message_id === messageId);
 
-  function as(caller: TestUser) {
-    const agent = request(app.getHttpServer());
-    const auth = { Authorization: `Bearer ${caller.token}` };
-    return {
-      get: (url: string, query: object = {}) =>
-        agent.get(url).query(query).set(auth),
-      post: (url: string, body?: object) =>
-        agent.post(url).set(auth).send(body),
-      patch: (url: string, body: object) =>
-        agent.patch(url).set(auth).send(body),
-      put: (url: string, body: object) => agent.put(url).set(auth).send(body),
-      delete: (url: string) => agent.delete(url).set(auth),
-    };
-  }
-
-  async function onboarded(name = 'Test'): Promise<TestUser> {
-    const caller = await signUp();
-    users.push(caller);
-    await as(caller)
-      .post('/v1/me', { username: `c${caller.id.slice(0, 8)}`, name })
-      .expect(201);
-    return caller;
-  }
-
   /** `n` users with profiles but no session, as group members that never call the API. */
   async function bareUsers(n: number): Promise<string[]> {
     const ids = await Promise.all(
-      Array.from({ length: n }, () => createAuthUser()),
+      Array.from({ length: n }, () => createUser().then((user) => user.id)),
     );
-    users.push(...ids.map((id) => ({ id, token: '' })));
     await db
       .insertInto('profiles')
       .values(
@@ -97,58 +61,12 @@ describe('Chats (e2e)', () => {
     return ids;
   }
 
-  const befriend = (a: { id: string }, b: { id: string }) =>
-    db
-      .insertInto('friendships')
-      .values({ requester_id: a.id, addressee_id: b.id, status: 'accepted' })
-      .execute();
-
-  const block = (blocker: TestUser, blocked: TestUser) =>
-    db
-      .insertInto('blocks')
-      .values({ blocker_id: blocker.id, blocked_id: blocked.id })
-      .execute();
-
   const setPermission = (user: TestUser, permission: string) =>
     db
       .updateTable('profiles')
       .set({ message_permission: permission })
       .where('id', '=', user.id)
       .execute();
-
-  /** An `open` session starting in 3 days that anyone can join directly. */
-  async function createSession(host: TestUser) {
-    const start = new Date(Date.now() + 72 * HOUR);
-    start.setUTCMinutes(0, 0, 0);
-    const { body } = await as(host)
-      .post('/v1/sessions', {
-        status: 'open',
-        name: 'Badminton Doubles',
-        category_id: 1,
-        start_time: start.toISOString(),
-        end_time: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        place_name: 'GOR Bintaro',
-        address:
-          'Jl. Bintaro Utama 3A, Pondok Karya, Pondok Aren, Tangerang Selatan',
-        location: PIN,
-        area_id: nearArea,
-        fee_type: 'free',
-        min_participants: 2,
-        max_participants: 10,
-        privacy: 'open',
-        auto_cancel: false,
-      })
-      .expect(201);
-    return body as { id: string; name: string };
-  }
-
-  const sessionRoom = (sessionId: string) =>
-    db
-      .selectFrom('chat_rooms')
-      .select('id')
-      .where('session_id', '=', sessionId)
-      .executeTakeFirstOrThrow()
-      .then((r) => r.id);
 
   async function direct(caller: TestUser, other: TestUser): Promise<Room> {
     const { body } = await as(caller)
@@ -229,52 +147,25 @@ describe('Chats (e2e)', () => {
       .orderBy('kind')
       .execute();
 
-  /** A `chat_media` upload through its signed URL; returns the path. */
-  async function uploadMedia(
+  const uploadMedia = (
     caller: TestUser,
-    roomId: string,
-    messageId: string,
-    contentType = 'image/jpeg',
-  ): Promise<string> {
-    const { body: upload } = await as(caller)
-      .post('/v1/uploads', {
-        purpose: 'chat_media',
-        content_type: contentType,
-        chat_room_id: roomId,
-        message_id: messageId,
-      })
-      .expect(201);
-    expect(upload.bucket).toBe('chat-media');
-    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'video/mp4': 'mp4' }[
-      contentType
-    ]!;
-    expect(upload.path).toMatch(
-      new RegExp(`^${roomId}/${messageId}/[0-9a-f-]{36}\\.${ext}$`),
-    );
-    const { error } = await storage
-      .from('chat-media')
-      .uploadToSignedUrl(
-        upload.path,
-        upload.token,
-        new Blob([new Uint8Array(8)], { type: contentType }),
-        { contentType },
-      );
-    expect(error).toBeNull();
-    uploaded.push(upload.path);
-    return upload.path as string;
-  }
+    chat_room_id: string,
+    message_id: string,
+    content_type = 'image/jpeg',
+  ) =>
+    upload(caller, {
+      purpose: 'chat_media',
+      content_type,
+      chat_room_id,
+      message_id,
+    });
 
   const mediaExists = async (path: string) =>
     (await storage.from('chat-media').exists(path)).data;
 
-  const code =
-    (expected: string) =>
-    ({ body }: { body: { code: string } }) =>
-      expect(body.code).toBe(expected);
-
   const summary = (user: TestUser, isFriend: boolean, name = 'Test') => ({
     id: user.id,
-    username: `c${user.id.slice(0, 8)}`,
+    username: user.username,
     name,
     photo_path: null,
     photo_url: null,
@@ -283,97 +174,11 @@ describe('Chats (e2e)', () => {
   });
 
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(PushSender)
-      .useValue(push)
-      .compile();
-    app = moduleFixture.createNestApplication();
-    setupApp(app);
-    app.useGlobalInterceptors(new ResponseSchemaInterceptor());
-    await app.init();
-    db = app.get(Kysely);
+    await startApp([PushSender, push]);
     chats = app.get(ChatsService);
-    nearArea = await db
-      .selectFrom('areas')
-      .select('id')
-      .where('code', '=', '36.74.03.1004')
-      .executeTakeFirstOrThrow()
-      .then((a) => a.id);
   });
 
-  afterAll(async () => {
-    const ids = users.map((u) => u.id);
-    const sessions = (
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('host_id', 'in', ids)
-        .execute()
-    ).map((s) => s.id);
-    await db.deleteFrom('reports').where('reporter_id', 'in', ids).execute();
-    await db
-      .deleteFrom('notifications')
-      .where((eb) =>
-        eb.or([eb('user_id', 'in', ids), eb('actor_id', 'in', ids)]),
-      )
-      .execute();
-    const rooms = db
-      .selectFrom('chat_rooms')
-      .select('id')
-      .where('created_by', 'in', ids);
-    await db
-      .deleteFrom('messages')
-      .where('chat_room_id', 'in', rooms)
-      .execute();
-    await db.deleteFrom('chat_rooms').where('created_by', 'in', ids).execute();
-    if (sessions.length) {
-      await sql`delete from pgboss.job where data->>'session_id' in (${sql.join(sessions)})`.execute(
-        db,
-      );
-      await db
-        .deleteFrom('invitations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('participations')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db
-        .deleteFrom('join_requests')
-        .where('session_id', 'in', sessions)
-        .execute();
-      await db.deleteFrom('sessions').where('id', 'in', sessions).execute();
-    }
-    await db
-      .deleteFrom('friendships')
-      .where((eb) =>
-        eb.or([eb('requester_id', 'in', ids), eb('addressee_id', 'in', ids)]),
-      )
-      .execute();
-    await db
-      .deleteFrom('blocks')
-      .where((eb) =>
-        eb.or([eb('blocker_id', 'in', ids), eb('blocked_id', 'in', ids)]),
-      )
-      .execute();
-    await db.deleteFrom('participations').where('user_id', 'in', ids).execute();
-    await db.deleteFrom('join_requests').where('user_id', 'in', ids).execute();
-    await db
-      .deleteFrom('notification_settings')
-      .where('user_id', 'in', ids)
-      .execute();
-    for (const id of ids)
-      await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
-        method: 'DELETE',
-        headers: { apikey: SECRET_KEY },
-      });
-    if (uploaded.length) await storage.from('chat-media').remove(uploaded);
-    for (const [bucket, paths] of Object.entries(uploadedImages))
-      if (paths.length) await storage.from(bucket).remove(paths);
-    await app.close();
-  });
+  afterAll(stopApp);
 
   describe('POST /chats with type direct', () => {
     it('opens a chat between friends once, from either side', async () => {
@@ -496,7 +301,7 @@ describe('Chats (e2e)', () => {
 
   describe('message requests', () => {
     it('shows the request to the recipient once it says something, hides their reads, and accepts on reply', async () => {
-      const sender = await onboarded('Kevin');
+      const sender = await onboarded({ name: 'Kevin' });
       const recipient = await onboarded();
       const room = await direct(sender, recipient);
 
@@ -699,7 +504,7 @@ describe('Chats (e2e)', () => {
 
   describe('group chats', () => {
     it('creates a group of friends with a group_created line, and previews up to 3 other members', async () => {
-      const caller = await onboarded('Bima');
+      const caller = await onboarded({ name: 'Bima' });
       const friends = await Promise.all([1, 2, 3, 4].map(() => onboarded()));
       for (const f of friends) await befriend(caller, f);
       const room = await group(caller, friends);
@@ -801,9 +606,9 @@ describe('Chats (e2e)', () => {
     });
 
     it('adds friends with one member_added line each, skips members, and stops at 50', async () => {
-      const caller = await onboarded('Bima Sakti');
+      const caller = await onboarded({ name: 'Bima Sakti' });
       const member = await onboarded();
-      const newcomer = await onboarded('Sari');
+      const newcomer = await onboarded({ name: 'Sari' });
       const stranger = await onboarded();
       for (const f of [member, newcomer]) await befriend(caller, f);
       const room = await group(caller, [member]);
@@ -905,7 +710,7 @@ describe('Chats (e2e)', () => {
 
     it('takes a member who leaves out of the group with a left_group line, until a friend adds them again', async () => {
       const caller = await onboarded();
-      const leaver = await onboarded('Sari');
+      const leaver = await onboarded({ name: 'Sari' });
       await befriend(caller, leaver);
       const room = await group(caller, [leaver]);
       await send(caller, room.id);
@@ -947,7 +752,7 @@ describe('Chats (e2e)', () => {
       const session = await createSession(host);
       await as(joiner).post(`/v1/sessions/${session.id}/join`).expect(200);
       const pair = await direct(host, joiner);
-      for (const id of [await sessionRoom(session.id), pair.id]) {
+      for (const id of [(await roomOf(session.id)).id, pair.id]) {
         await as(joiner)
           .post(`/v1/chats/${id}/leave`)
           .expect(400)
@@ -959,11 +764,11 @@ describe('Chats (e2e)', () => {
 
   describe('session chats', () => {
     it('follows publish, join and leave, and stays readable once archived', async () => {
-      const host = await onboarded('Lina');
-      const joiner = await onboarded('Bima');
+      const host = await onboarded({ name: 'Lina' });
+      const joiner = await onboarded({ name: 'Bima' });
       const leaver = await onboarded();
       const session = await createSession(host);
-      const roomId = await sessionRoom(session.id);
+      const roomId = (await roomOf(session.id)).id;
       for (const user of [joiner, leaver])
         await as(user).post(`/v1/sessions/${session.id}/join`).expect(200);
       await as(leaver)
@@ -1598,7 +1403,7 @@ describe('Chats (e2e)', () => {
     }
 
     it('queues chat-message-push with a new text message only, not for a retry or system lines', async () => {
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const friend = await onboarded();
       await befriend(kevin, friend);
       const crew = await group(kevin, [friend]);
@@ -1623,7 +1428,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('pushes to members who have messages push on, haven’t muted the room or blocked the sender, and haven’t read it', async () => {
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const [reader, muted, blocker, off, caughtUp] = await Promise.all(
         Array.from({ length: 5 }, () => onboarded()),
       );
@@ -1686,7 +1491,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('pushes a pending request once, for its first message, and never to its sender', async () => {
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const recipient = await onboarded();
       const kevinsToken = await device(kevin);
       const token = await device(recipient);
@@ -1713,7 +1518,7 @@ describe('Chats (e2e)', () => {
       });
     });
     it('pushes nothing for a request its recipient declined before the push ran', async () => {
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const recipient = await onboarded();
       await device(recipient);
       const room = await direct(kevin, recipient);
@@ -1748,7 +1553,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('pushes a mention through a muted room, never to a blocker or a member who read it', async () => {
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const [mentioned, quiet, blocker, caughtUp] = await Promise.all(
         Array.from({ length: 4 }, () => onboarded()),
       );
@@ -1787,7 +1592,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('treats an archived chat as muted: no push unless the message mentions the member', async () => {
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const [archiver, mentioned] = await Promise.all(
         [0, 1].map(() => onboarded()),
       );
@@ -1814,7 +1619,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('reads a location as 📍 and its name, or 📍 Location, unless it has a caption', async () => {
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const friend = await onboarded();
       await befriend(kevin, friend);
       const token = await device(friend);
@@ -2139,7 +1944,7 @@ describe('Chats (e2e)', () => {
         .expect(code('MESSAGE_REQUEST_DECLINED'));
 
       const session = await createSession(caller);
-      const sessionChat = await sessionRoom(session.id);
+      const sessionChat = (await roomOf(session.id)).id;
       await as(caller)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
         .expect(200);
@@ -2228,41 +2033,15 @@ describe('Chats (e2e)', () => {
   });
 
   describe('storage-orphans', () => {
-    /** An avatar or cover upload through its signed URL; returns the path. */
-    async function uploadImage(
-      caller: TestUser,
-      body: { purpose: string; session_id?: string },
-    ): Promise<string> {
-      const { body: upload } = await as(caller)
-        .post('/v1/uploads', { ...body, content_type: 'image/jpeg' })
-        .expect(201);
-      const { error } = await storage
-        .from(upload.bucket)
-        .uploadToSignedUrl(
-          upload.path,
-          upload.token,
-          new Blob([new Uint8Array(8)], { type: 'image/jpeg' }),
-          { contentType: 'image/jpeg' },
-        );
-      expect(error).toBeNull();
-      uploadedImages[upload.bucket as keyof typeof uploadedImages].push(
-        upload.path,
-      );
-      return upload.path as string;
-    }
-
     it('removes unreferenced objects older than 24 hours from each bucket and keeps the rest', async () => {
       const caller = await onboarded();
       const friend = await onboarded();
       await befriend(caller, friend);
       const room = await direct(caller, friend);
       const session = await createSession(caller);
-      const avatar = () => uploadImage(caller, { purpose: 'avatar' });
-      const cover = () =>
-        uploadImage(caller, {
-          purpose: 'session_cover',
-          session_id: session.id,
-        });
+      const avatar = () =>
+        upload(caller, { purpose: 'avatar', content_type: 'image/jpeg' });
+      const cover = () => uploadCover(caller, session.id);
       const media = () => uploadMedia(caller, room.id, randomUUID());
 
       const photo = await avatar();
@@ -2350,8 +2129,8 @@ describe('Chats (e2e)', () => {
     };
 
     it('quotes the replied message as it is now, and checks reply_to_id', async () => {
-      const caller = await onboarded('Bima');
-      const friend = await onboarded('Sari');
+      const caller = await onboarded({ name: 'Bima' });
+      const friend = await onboarded({ name: 'Sari' });
       await befriend(caller, friend);
       const crew = await group(caller, [friend]);
       const quoted = await send(friend, crew.id, 'Bring the rackets?');
@@ -2422,9 +2201,9 @@ describe('Chats (e2e)', () => {
     });
 
     it('keeps one reaction per member, groups them by emoji and signals the change', async () => {
-      const caller = await onboarded('Bima');
+      const caller = await onboarded({ name: 'Bima' });
       const friends = await Promise.all(
-        ['Sari', 'Raka'].map((name) => onboarded(name)),
+        ['Sari', 'Raka'].map((name) => onboarded({ name })),
       );
       for (const f of friends) await befriend(caller, f);
       const crew = await group(caller, friends);
@@ -2522,7 +2301,7 @@ describe('Chats (e2e)', () => {
       expect(await reactionsOn(caller, mine.id)).toHaveLength(1);
 
       const session = await createSession(caller);
-      const chat = await sessionRoom(session.id);
+      const chat = (await roomOf(session.id)).id;
       const line = await send(caller, chat);
       await as(caller)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
@@ -2722,8 +2501,8 @@ describe('Chats (e2e)', () => {
       (await messagesOf(roomId)).filter((m) => m.event === 'message_pinned');
 
     it('edits the sender’s own text for 15 minutes, as replies then quote it', async () => {
-      const caller = await onboarded('Bima');
-      const friend = await onboarded('Sari');
+      const caller = await onboarded({ name: 'Bima' });
+      const friend = await onboarded({ name: 'Sari' });
       await befriend(caller, friend);
       const crew = await group(caller, [friend]);
       const message = await send(caller, crew.id);
@@ -2816,7 +2595,7 @@ describe('Chats (e2e)', () => {
       await edit(friend, pair.id, theirs.id, 'Edited').expect(200);
 
       const session = await createSession(caller);
-      const chat = await sessionRoom(session.id);
+      const chat = (await roomOf(session.id)).id;
       const line = await send(caller, chat);
       await as(caller)
         .post(`/v1/sessions/${session.id}/cancel`, { reason: 'Rain' })
@@ -2848,9 +2627,9 @@ describe('Chats (e2e)', () => {
     });
 
     it('stores mentions of other members in group and session chats, and refuses any other', async () => {
-      const caller = await onboarded('Bima');
-      const sari = await onboarded('Sari');
-      const raka = await onboarded('Raka');
+      const caller = await onboarded({ name: 'Bima' });
+      const sari = await onboarded({ name: 'Sari' });
+      const raka = await onboarded({ name: 'Raka' });
       const outsider = await onboarded();
       for (const friend of [sari, raka]) await befriend(caller, friend);
       const crew = await group(caller, [sari, raka]);
@@ -2894,15 +2673,15 @@ describe('Chats (e2e)', () => {
       }
 
       const session = await createSession(caller);
-      const chat = await sessionRoom(session.id);
+      const chat = (await roomOf(session.id)).id;
       await as(sari).post(`/v1/sessions/${session.id}/join`).expect(200);
       await mention([sari.id], chat, randomUUID()).expect(201);
       await mention([raka.id], chat, randomUUID()).expect(400);
     });
 
     it('keeps where a mention stands after a rename, until an edit or unsend replaces the text', async () => {
-      const caller = await onboarded('Bima');
-      const sari = await onboarded('Sari');
+      const caller = await onboarded({ name: 'Bima' });
+      const sari = await onboarded({ name: 'Sari' });
       await befriend(caller, sari);
       const crew = await group(caller, [sari]);
       const id = randomUUID();
@@ -2970,8 +2749,8 @@ describe('Chats (e2e)', () => {
     });
 
     it('pins one text message per room, with a line in groups, until unpinned or unsent', async () => {
-      const caller = await onboarded('Bima');
-      const friend = await onboarded('Sari');
+      const caller = await onboarded({ name: 'Bima' });
+      const friend = await onboarded({ name: 'Sari' });
       await befriend(caller, friend);
       const crew = await group(caller, [friend]);
       const first = await send(caller, crew.id, 'Meet at gate 3');
@@ -3043,10 +2822,10 @@ describe('Chats (e2e)', () => {
     });
 
     it('lets only the host pin in a session chat, keeps archived pins, and shows a blocked user’s pin unless the blocker never got the message', async () => {
-      const host = await onboarded('Lina');
+      const host = await onboarded({ name: 'Lina' });
       const joiner = await onboarded();
       const session = await createSession(host);
-      const chat = await sessionRoom(session.id);
+      const chat = (await roomOf(session.id)).id;
       await as(joiner).post(`/v1/sessions/${session.id}/join`).expect(200);
       const line = await send(joiner, chat, 'Court 3');
       await pin(joiner, chat, line.id).expect(403).expect(code('NOT_HOST'));
@@ -3469,7 +3248,7 @@ describe('Chats (e2e)', () => {
 
     it('refuses rooms outside the Messages list, and frees the pin of a session chat archived by its cancel', async () => {
       const caller = await onboarded();
-      const kevin = await onboarded('Kevin');
+      const kevin = await onboarded({ name: 'Kevin' });
       const request = await direct(kevin, caller);
       await send(kevin, request.id, 'Hi, is the session on?');
       const issues = async (roomId: string, body: object) =>
@@ -3504,9 +3283,9 @@ describe('Chats (e2e)', () => {
         ['is_pinned'],
       ]);
 
-      const host = await onboarded('Lina');
+      const host = await onboarded({ name: 'Lina' });
       const session = await createSession(host);
-      const sessionRoomId = await sessionRoom(session.id);
+      const sessionRoomId = (await roomOf(session.id)).id;
       await as(caller).post(`/v1/sessions/${session.id}/join`).expect(200);
       await patch(caller, sessionRoomId, { is_pinned: true }).expect(200);
       const others = await Promise.all([0, 1, 2].map(() => onboarded()));
