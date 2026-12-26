@@ -191,7 +191,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 1.5 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. With the load comparison it runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock alone runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2 min), unless the pull request carries the label `perf`: then it also runs the load comparison (about 27 min more), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. With the load comparison it runs on a GitHub-hosted `ubuntu-24.04-arm` runner (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock alone runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster.
 
 ### CI mode
 
@@ -202,10 +202,9 @@ Repeat the baseline after anything that changes the host or the caps.
 | Step | Time |
 | --- | ---: |
 | Checkout, `pnpm install`, user manager, `tools.sh` | 15 s |
-| `stack.sh up` | 50–75 s |
-| `api.sh up` the base (load comparison only), then the head (build and start) | 26 s, 45 s with the base |
-| `contract.sh check` on the head: it must pass | 40 s |
-| **Without the `perf` label** | **about 2.5 min** |
+| `stack.sh up` and, beside it, `api.sh build` for the head (and the base, for the load comparison) | 50–70 s |
+| `api.sh up` and `contract.sh check` on the head: it must pass | 20–30 s |
+| **Without the `perf` label** | **about 2 min** |
 | Four passes, base and head as A B B A | 26–27.5 min |
 | Gate, summary, artifact | 5 s |
 | **With the `perf` label, or dispatched** | **28–30 min** |
