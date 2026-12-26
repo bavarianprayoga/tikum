@@ -504,7 +504,7 @@ export class SessionsService {
     userId: string,
     id: string,
   ): Promise<Session> {
-    const session = await this.sessions.findVisibleForUpdate(trx, id, userId);
+    const session = await this.sessions.findForUpdate(trx, id, userId);
     if (!session) throw new SessionNotFound();
     return session;
   }

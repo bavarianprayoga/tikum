@@ -9,7 +9,6 @@ import {
   type PlaceDetails,
   type PlaceSuggestion,
 } from '../domain/places-provider.js';
-import type { ReverseGeocoder } from '../domain/reverse-geocoder.js';
 
 /** docs/backend/architecture.md § Side effects: each upstream call gets 3 s. */
 const TIMEOUT_MS = 3000;
@@ -61,7 +60,7 @@ interface GeocodeResponse {
  * (https://google.aip.dev/193).
  */
 interface ErrorResponse {
-  error: { code: number; message: string; status: string };
+  error: { message: string };
 }
 
 interface UpstreamResponse {
@@ -71,16 +70,13 @@ interface UpstreamResponse {
 }
 
 /**
- * `PlacesProvider` on Places API (New) and `ReverseGeocoder` on the
+ * `PlacesProvider` on Places API (New) and, for `reverseGeocode`, the
  * Geocoding API, in Indonesian (`id`), like the addresses on site. The key
  * travels in `X-Goog-Api-Key` for Places and in the `key` query parameter for
  * Geocoding, so request URLs are never logged.
  */
 @Injectable()
-export class GooglePlacesProvider
-  extends PlacesProvider
-  implements ReverseGeocoder
-{
+export class GooglePlacesProvider extends PlacesProvider {
   private readonly logger = new Logger(GooglePlacesProvider.name);
   private readonly apiKey: string;
 

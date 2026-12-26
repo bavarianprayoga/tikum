@@ -130,7 +130,7 @@ export function presentSession(
   session: SessionView,
   uploads: UploadsService,
 ): z.infer<typeof sessionSchema> {
-  const host = presentProfileSummary(session.host!, uploads);
+  const host = presentProfileSummary(session.host, uploads);
   const counts = {
     feeType: session.fee_type as FeeType | null,
     feeAmount: session.fee_amount,
@@ -166,10 +166,10 @@ export function presentSession(
     host: {
       ...host,
       attendance: {
-        attended_count: session.host!.attended_count,
-        recorded_count: session.host!.recorded_count,
+        attended_count: session.host.attended_count,
+        recorded_count: session.host.recorded_count,
       },
-      hosted_count: session.host!.hosted_count,
+      hosted_count: session.host.hosted_count,
     },
 
     joined_count: counts.joinedCount,

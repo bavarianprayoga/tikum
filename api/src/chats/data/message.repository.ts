@@ -29,33 +29,11 @@ const toMentionRangeRows = (ranges: MentionRange[]): string =>
     })),
   );
 
-function toMessage(row: {
-  id: string;
-  chat_room_id: string;
-  sender_id: string;
-  kind: string;
-  content: string | null;
-  reply_to_id: string | null;
-  is_forwarded: boolean;
-  mention_ids: string[];
-  mention_ranges: MentionRangeRow[];
-  location_lat: number | null;
-  location_lng: number | null;
-  location_name: string | null;
-  location_address: string | null;
-  sent_at: Date;
-  edited_at: Date | null;
-  unsent_at: Date | null;
-  is_removed: boolean;
-  attachments: {
-    file_path: string;
-    media_type: string;
-    thumbnail_path: string | null;
-    duration_seconds: number | null;
-    width: number | null;
-    height: number | null;
-  }[];
-}): Message {
+type MessageRow = Awaited<
+  ReturnType<ReturnType<MessageRepository['select']>['executeTakeFirstOrThrow']>
+>;
+
+function toMessage(row: MessageRow): Message {
   return Message.fromPersistence({
     id: row.id,
     chatRoomId: row.chat_room_id,

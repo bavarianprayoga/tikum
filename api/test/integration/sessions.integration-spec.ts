@@ -1,4 +1,4 @@
-import { sql, type Insertable, type Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import { paginate } from '../../src/common/pagination.js';
 import { startOfJakartaDay } from '../../src/common/time.js';
@@ -12,94 +12,18 @@ import {
 } from '../../src/sessions/data/session.query.js';
 import { mySessionsQuerySchema } from '../../src/sessions/http/session.schemas.js';
 import { ParticipantQuery } from '../../src/participants/data/participant.query.js';
-import { createUser, db, rolledBack } from './database.js';
+import {
+  createUser,
+  db,
+  DISTRICT,
+  fixtureArea,
+  insertSession,
+  join,
+  rolledBack,
+  type SessionOverrides,
+} from './database.js';
 
-// Fixtures in province 99, which doesn't exist, around (0, 90) in the Indian
-// Ocean, far from every seeded area. Along the equator 0.01° of longitude is
-// 1.113 km (WGS 84).
-const point = (lng: number) =>
-  sql<string>`extensions.st_point(${lng}, 0, 4326)::extensions.geography`;
-const DISTRICT = '99.96.01';
-type SessionOverrides = Partial<
-  Omit<Insertable<Database['sessions']>, 'location'>
-> & { location?: ReturnType<typeof point> };
 const query = new SessionQuery();
-
-async function fixtureArea(trx: Transaction<Database>): Promise<number> {
-  await trx
-    .insertInto('districts')
-    .values({
-      code: DISTRICT,
-      name: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      city_type: 'kota',
-      city_label: 'Test City',
-      center: point(90),
-    })
-    .execute();
-  const { id } = await trx
-    .insertInto('areas')
-    .values({
-      code: `${DISTRICT}.1001`,
-      district_code: DISTRICT,
-      name: 'Kelurahan Uji',
-      district: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      boundary: sql<string>`extensions.st_multi(extensions.st_expand(${point(90)}::extensions.geometry, 0.01))`,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return id;
-}
-
-/** A complete published session at (0, 90.01), with its host as the last to join; returns its id. */
-async function insertSession(
-  trx: Transaction<Database>,
-  host_id: string,
-  area_id: number,
-  overrides: SessionOverrides = {},
-): Promise<string> {
-  const start = new Date(overrides.start_time ?? '2036-12-20T09:00:00Z');
-  const { id } = await trx
-    .insertInto('sessions')
-    .values({
-      host_id,
-      status: 'open',
-      name: 'Padel for Beginners',
-      category_id: 1,
-      area_id,
-      start_time: start,
-      end_time: new Date(start.getTime() + 2 * 3600e3),
-      confirmation_deadline: new Date(start.getTime() - 3600e3),
-      place_name: 'Padel Point',
-      address: 'Jl. Uji 1',
-      location: point(90.01),
-      fee_type: 'split_total',
-      fee_amount: 300000,
-      min_participants: 2,
-      max_participants: 10,
-      privacy: 'open',
-      ...overrides,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  if (overrides.status !== 'draft')
-    await join(trx, id, host_id, 'joined', '2026-11-10T07:00:00Z');
-  return id;
-}
-
-async function join(
-  trx: Transaction<Database>,
-  session_id: string,
-  user_id: string,
-  status: 'joined' | 'left' = 'joined',
-  joined_at = '2026-11-10T00:00:00Z',
-): Promise<void> {
-  await trx
-    .insertInto('participations')
-    .values({ session_id, user_id, status, joined_at })
-    .execute();
-}
 
 async function askToJoin(
   trx: Transaction<Database>,

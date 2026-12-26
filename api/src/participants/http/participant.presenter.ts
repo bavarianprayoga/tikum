@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
+import { iso, timestampSchema } from '../../common/time.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import {
   presentProfileSummary,
@@ -31,7 +31,7 @@ export function presentParticipant(
   return {
     user: presentProfileSummary(participant.user, uploads),
     status: participant.status,
-    joined_at: participant.joined_at && participant.joined_at.toISOString(),
+    joined_at: iso(participant.joined_at),
     attended: participant.attended,
     is_host: participant.is_host,
     attendance: {

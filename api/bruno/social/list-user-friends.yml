@@ -18,8 +18,6 @@ runtime:
       operator: eq
       value: "200"
     - expression: res.body.items
-      operator: isArray
-    - expression: res.body.items
       operator: isNotEmpty
     - expression: res.body.next_cursor
       operator: isNull

@@ -88,43 +88,33 @@ function toRow(state: Readonly<SessionState>) {
  */
 @Injectable()
 export class SessionRepository {
-  find(db: Executor, id: string): Promise<Session | null> {
-    return this.load(db, id, false);
-  }
-
-  /** Locks the session row (lock order session → participations → chat room, conventions.md § Concurrency). */
-  findForUpdate(db: Executor, id: string): Promise<Session | null> {
-    return this.load(db, id, true);
-  }
-
-  /** As `findForUpdate`; `null` also when the session is hidden from the viewer (sessions.md § Visibility). */
-  findVisibleForUpdate(
-    db: Executor,
-    id: string,
-    viewerId: string,
-  ): Promise<Session | null> {
-    return this.load(db, id, true, viewerId);
-  }
-
   /**
-   * The lock is a statement of its own, and the count runs in the next: a
-   * statement that waited for the lock would miss the join it waited for
-   * (participation.md § Capacity). The same goes for what hides the session
-   * from `viewerId`.
+   * Locks the session row (lock order session → participations → chat room,
+   * conventions.md § Concurrency). The lock is a statement of its own, and
+   * the count runs in the next: a statement that waited for the lock would
+   * miss the join it waited for (participation.md § Capacity). The same goes
+   * for what hides the session from `viewerId`.
    */
-  private async load(
+  async findForUpdate(
     db: Executor,
     id: string,
-    forUpdate: boolean,
     viewerId?: string,
   ): Promise<Session | null> {
-    if (forUpdate)
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('id', '=', id)
-        .forUpdate()
-        .execute();
+    await db
+      .selectFrom('sessions')
+      .select('id')
+      .where('id', '=', id)
+      .forUpdate()
+      .execute();
+    return this.find(db, id, viewerId);
+  }
+
+  /** With `viewerId`, `null` also when the session is hidden from them (sessions.md § Visibility). */
+  async find(
+    db: Executor,
+    id: string,
+    viewerId?: string,
+  ): Promise<Session | null> {
     const row = await db
       .selectFrom('sessions as s')
       .selectAll('s')

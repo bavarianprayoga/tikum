@@ -15,6 +15,7 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { ChatsService } from '../chats.service.js';
 import type { MentionRange } from '../domain/message.js';
@@ -29,7 +30,6 @@ import {
 } from './chat.presenter.js';
 import {
   addMembersSchema,
-  chatIdParamSchema,
   createChatSchema,
   editMessageSchema,
   listChatsQuerySchema,
@@ -38,7 +38,6 @@ import {
   listMediaResponseSchema,
   listMessagesQuerySchema,
   listMessagesResponseSchema,
-  messageIdParamSchema,
   pinMessageSchema,
   reactSchema,
   sendMessageSchema,
@@ -113,7 +112,7 @@ export class ChatsController {
   @ApiOkResponse({ standardSchema: chatRoomDetailSchema })
   async find(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ) {
     const room = await this.chats.find(user.id, id);
     return presentChatRoomDetail(room, user.id, this.uploads);
@@ -123,7 +122,7 @@ export class ChatsController {
   @ApiOkResponse({ standardSchema: chatRoomSchema })
   async update(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: updateChatSchema }) body: UpdateChatBody,
   ) {
     const room = await this.chats.update(user.id, id, {
@@ -141,7 +140,7 @@ export class ChatsController {
   @ApiOkResponse({ standardSchema: chatRoomDetailSchema })
   async addMembers(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: addMembersSchema }) body: AddMembersBody,
   ) {
     const room = await this.chats.addMembers(user.id, id, body.user_ids);
@@ -152,7 +151,7 @@ export class ChatsController {
   @HttpCode(204)
   async leave(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ): Promise<void> {
     await this.chats.leave(user.id, id);
   }
@@ -161,7 +160,7 @@ export class ChatsController {
   @ApiOkResponse({ standardSchema: listMessagesResponseSchema })
   async listMessages(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Query({ schema: listMessagesQuerySchema }) query: ListMessagesQuery,
   ): Promise<z.infer<typeof listMessagesResponseSchema>> {
     const page = await this.chats.listMessages(user.id, id, query);
@@ -175,7 +174,7 @@ export class ChatsController {
   @ApiOkResponse({ standardSchema: listMediaResponseSchema })
   async listMedia(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Query({ schema: listMediaQuerySchema }) query: ListMediaQuery,
   ): Promise<z.infer<typeof listMediaResponseSchema>> {
     const page = await this.chats.listMedia(user.id, id, {
@@ -196,7 +195,7 @@ export class ChatsController {
   @ApiOkResponse({ standardSchema: messageSchema })
   async send(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: sendMessageSchema }) body: SendMessageBody,
     @Res({ passthrough: true }) res: Response,
   ) {
@@ -232,8 +231,8 @@ export class ChatsController {
   @ApiOkResponse({ standardSchema: messageSchema })
   async edit(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
-    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+    @Param('id', { schema: uuidSchema }) id: string,
+    @Param('message_id', { schema: uuidSchema }) messageId: string,
     @Body({ schema: editMessageSchema }) body: EditMessageBody,
   ) {
     const { message, media } = await this.chats.edit(
@@ -250,8 +249,8 @@ export class ChatsController {
   @HttpCode(204)
   async unsend(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
-    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+    @Param('id', { schema: uuidSchema }) id: string,
+    @Param('message_id', { schema: uuidSchema }) messageId: string,
   ): Promise<void> {
     await this.chats.unsend(user.id, id, messageId);
   }
@@ -260,8 +259,8 @@ export class ChatsController {
   @HttpCode(204)
   async react(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
-    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+    @Param('id', { schema: uuidSchema }) id: string,
+    @Param('message_id', { schema: uuidSchema }) messageId: string,
     @Body({ schema: reactSchema }) body: ReactBody,
   ): Promise<void> {
     await this.chats.react(user.id, id, messageId, body.emoji);
@@ -271,8 +270,8 @@ export class ChatsController {
   @HttpCode(204)
   async unreact(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
-    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+    @Param('id', { schema: uuidSchema }) id: string,
+    @Param('message_id', { schema: uuidSchema }) messageId: string,
   ): Promise<void> {
     await this.chats.unreact(user.id, id, messageId);
   }
@@ -281,7 +280,7 @@ export class ChatsController {
   @HttpCode(204)
   async pin(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: pinMessageSchema }) body: PinMessageBody,
   ): Promise<void> {
     await this.chats.pin(user.id, id, body.message_id);
@@ -291,7 +290,7 @@ export class ChatsController {
   @HttpCode(204)
   async unpin(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ): Promise<void> {
     await this.chats.unpin(user.id, id);
   }
@@ -301,8 +300,8 @@ export class ChatsController {
   @HttpCode(204)
   async hide(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
-    @Param('message_id', { schema: messageIdParamSchema }) messageId: string,
+    @Param('id', { schema: uuidSchema }) id: string,
+    @Param('message_id', { schema: uuidSchema }) messageId: string,
   ): Promise<void> {
     await this.chats.hide(user.id, id, messageId);
   }
@@ -311,7 +310,7 @@ export class ChatsController {
   @HttpCode(204)
   async markRead(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: chatIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ): Promise<void> {
     await this.chats.markRead(user.id, id);
   }

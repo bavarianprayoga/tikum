@@ -54,12 +54,7 @@ for r in $rate ${steps//,/ } $per_endpoint; do
   [[ "$r" =~ ^[0-9]+$ ]] && [ "$r" -ge 1 ] && [ "$r" -le 120 ] || { echo "rate $r outside 1–120 req/s" >&2; exit 2; }
 done
 
-mkdir -p "$(dirname "$PERF_LOCK")" "$PERF_RUNS"
-exec 9>"$PERF_LOCK"
-if ! flock -n 9; then
-  echo "waiting for the perf lock ($PERF_LOCK)" >&2
-  flock 9
-fi
+take_perf_lock
 
 docker ps --format '{{.Names}}' | grep -qx "$API_CONTAINER" || { echo "API not running (api.sh up)" >&2; exit 1; }
 ! $PERF_CI && in_quiet_window && { echo "02:45–03:30 WIB: production's storage-orphans job, no runs" >&2; exit 1; }

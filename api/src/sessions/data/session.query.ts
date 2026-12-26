@@ -1,14 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type ExpressionBuilder } from 'kysely';
+import { sql } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import type { Database, Executor } from '../../database/executor.js';
+import type { Executor } from '../../database/executor.js';
 import { cursorKey } from '../../database/cursor-key.js';
 import {
   involvedSessionIds,
   participationStatus,
 } from '../../read-models/participation.js';
 import { profileSummary } from '../../read-models/profile-select.js';
-import { categoryAndArea } from '../../read-models/session-summary.js';
+import {
+  categoryAndArea,
+  type SessionExpressions,
+} from '../../read-models/session-summary.js';
 import {
   blockedEitherWay,
   hiddenByPrivacy,
@@ -77,12 +80,6 @@ export function recordedCount(userRef: string) {
       )
   )`;
 }
-
-/** Builds expressions over `sessions as s`. */
-export type SessionExpressions = ExpressionBuilder<
-  Database & { s: Database['sessions'] },
-  's'
->;
 
 /** The viewer's origin as `geography`: `lat`/`lng`, else the centre of the home district, else `null`. */
 export function viewerOrigin(viewer: Viewer) {

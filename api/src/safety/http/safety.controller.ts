@@ -13,6 +13,7 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import type { ReportTarget } from '../domain/report.js';
 import { SafetyService } from '../safety.service.js';
@@ -24,7 +25,6 @@ import {
 } from './safety.presenter.js';
 import {
   blockUserSchema,
-  blockedUserIdParamSchema,
   createReportSchema,
   listBlocksQuerySchema,
   listBlocksResponseSchema,
@@ -75,7 +75,7 @@ export class BlocksController {
   @HttpCode(204)
   async unblock(
     @CurrentUser() user: AuthUser,
-    @Param('user_id', { schema: blockedUserIdParamSchema }) userId: string,
+    @Param('user_id', { schema: uuidSchema }) userId: string,
   ): Promise<void> {
     await this.safety.unblock(user.id, userId);
   }
