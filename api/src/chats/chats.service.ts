@@ -221,7 +221,7 @@ export class ChatsService implements OnApplicationBootstrap {
   ): Promise<Upload> {
     const membership = await this.rooms.find(this.db, roomId, userId);
     if (!membership) throw new ChatNotFound();
-    await this.checkSend(this.db, membership.room, userId);
+    membership.room.checkSend({ blocked: membership.blocking });
     return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
   }
 
@@ -349,8 +349,12 @@ export class ChatsService implements OnApplicationBootstrap {
       ),
     );
     const sent = await this.db.transaction().execute(async (trx) => {
-      const { room, member } = await this.lock(trx, roomId, callerId);
-      const block = await this.checkSend(trx, room, callerId);
+      const { room, member, blocking, blockedBy } = await this.lock(
+        trx,
+        roomId,
+        callerId,
+      );
+      room.checkSend({ blocked: blocking });
       // The insert reports a taken id. Only the reply and mention checks need
       // it earlier: a retry may come after the quoted message was unsent or a
       // mentioned member left.
@@ -375,8 +379,7 @@ export class ChatsService implements OnApplicationBootstrap {
           (await this.messages.find(trx, message.id))!,
           message,
         );
-      if (block.blockedBy)
-        await this.messages.hide(trx, message.id, block.blockedBy);
+      if (blockedBy) await this.messages.hide(trx, message.id, blockedBy);
       member.markReadAt(sentAt);
       await this.rooms.updateMember(trx, member);
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
@@ -405,11 +408,11 @@ export class ChatsService implements OnApplicationBootstrap {
     mentionRanges: MentionRange[],
   ): Promise<{ message: MessageView; media: SignedUrls }> {
     const edited = await this.db.transaction().execute(async (trx) => {
-      const { room } = await this.lock(trx, roomId, callerId);
+      const { room, blocking } = await this.lock(trx, roomId, callerId);
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkEditable(callerId);
-      await this.checkSend(trx, room, callerId);
+      room.checkSend({ blocked: blocking });
       if (message.edit(content, mentionRanges, new Date()))
         await this.messages.edit(trx, message);
       return this.query.message(trx, callerId, messageId);
@@ -487,15 +490,19 @@ export class ChatsService implements OnApplicationBootstrap {
     emoji: ReactionEmoji,
   ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
-      const { room } = await this.lock(trx, roomId, callerId);
+      const { room, blocking, blockedBy } = await this.lock(
+        trx,
+        roomId,
+        callerId,
+      );
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkLive();
-      const block = await this.checkSend(trx, room, callerId);
+      room.checkSend({ blocked: blocking });
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
       if (
         (await this.messages.react(trx, messageId, callerId, emoji)) &&
-        !block.blockedBy
+        !blockedBy
       )
         await this.rooms.touch(trx, roomId);
     });
@@ -525,12 +532,12 @@ export class ChatsService implements OnApplicationBootstrap {
    */
   pin(callerId: string, roomId: string, messageId: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
-      const { room } = await this.lock(trx, roomId, callerId);
+      const { room, blocking } = await this.lock(trx, roomId, callerId);
       room.checkPinner(callerId);
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkLive();
-      await this.checkSend(trx, room, callerId);
+      room.checkSend({ blocked: blocking });
       if (!room.pin(messageId)) return;
       room.acceptOnReply(callerId);
       await this.rooms.update(trx, room);
@@ -692,13 +699,6 @@ export class ChatsService implements OnApplicationBootstrap {
     const membership = await this.rooms.findForUpdate(trx, roomId, userId);
     if (!membership) throw new ChatNotFound();
     return membership;
-  }
-
-  /** `ChatRoom.checkSend` for the caller; returns the blocks it read. */
-  private async checkSend(db: Executor, room: ChatRoom, userId: string) {
-    const block = await this.rooms.directBlock(db, room, userId);
-    room.checkSend({ blocked: block.blocking });
-    return block;
   }
 
   /** The stored message for a retried send, or `409 MESSAGE_ID_CONFLICT`. */
