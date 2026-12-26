@@ -60,6 +60,13 @@ start_supabase() {
     return
   fi
   generate_workdir
+  # On a CI runner, the db job's snapshot of the migrated database (perf.yml).
+  # That project's seed.sql has no rows either. With a volume in place the CLI
+  # applies nothing.
+  if $PERF_CI && [ -f ~/supabase-db.tar.zst ]; then
+    docker volume create --label "com.supabase.cli.project=$PROJECT_ID" "$DB_CONTAINER" >/dev/null
+    zstd -dc ~/supabase-db.tar.zst | sudo tar --numeric-owner -xpf - -C "/var/lib/docker/volumes/$DB_CONTAINER/_data"
+  fi
   # Only what the API needs, as in CI: Postgres, Auth (JWKS), Storage, Kong.
   supabase_cli start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 }

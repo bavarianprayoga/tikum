@@ -67,7 +67,7 @@ On 21 Dec 2026 at 10:26 WIB, a knee search at 40–240 req/s drove k6 to 12 GB R
 
 ## Stack
 
-`stack.sh up` copies `supabase/migrations` and `supabase/config.jsonc` into `~/.cache/tikum-perf/supabase`. It rewrites the copy with exact, match-once replacements: project id `tikum-perf`, the 5532x ports, seed off, and `auth.jwt_issuer` set to the address the API reaches Auth through. A throwaway ES256 signing key comes from `supabase gen signing-key`. It then starts the project with the same exclusions CI uses (`-x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor`), so only Postgres, Kong, GoTrue and Storage run. All migrations apply, the wilayah import included (7,776 areas).
+`stack.sh up` copies `supabase/migrations` and `supabase/config.jsonc` into `~/.cache/tikum-perf/supabase`. It rewrites the copy with exact, match-once replacements: project id `tikum-perf`, the 5532x ports, seed off, and `auth.jwt_issuer` set to the address the API reaches Auth through. A throwaway ES256 signing key comes from `supabase gen signing-key`. It then starts the project with the same exclusions CI uses (`-x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor`), so only Postgres, Kong, GoTrue and Storage run. All migrations apply, the wilayah import included (7,776 areas). In CI the stack starts on the `db` job's snapshot of the migrated database when there is one for the day ([architecture.md](../../docs/backend/architecture.md)).
 
 Toxiproxy v2.13.0 sits between the API and the project:
 

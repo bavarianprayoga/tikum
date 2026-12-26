@@ -114,6 +114,15 @@ jobs:
           [ "$limits" = "67108864 5000 100000" ]
           command -v bc >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q bc; }
 
+      # The migrated database the db job saved on main today (ci.yml, the same
+      # key and path). Without it, stack.sh applies the migrations.
+      - id: day
+        run: echo "utc=$(date -u +%F)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/supabase-db.tar.zst
+          key: supabase-db-${{ runner.arch }}-${{ steps.day.outputs.utc }}-${{ hashFiles('supabase/config.jsonc', 'supabase/seed.sql', 'supabase/migrations/**', 'pnpm-lock.yaml') }}
+
       - name: Tools (pinned k6 and toxiproxy)
         run: api/perf/tools.sh
       - parallel:
