@@ -138,6 +138,7 @@ Hosted `pg_stat_statements`, comparing 21 Dec 04:16 UTC with 21 Dec 22:36 UTC:
 | `/sessions/:id/participants` reads the session with the joined list, and the host's two lists together. | #161, f1534a5 | 21/31/35 | 26/37/40 → 18/25/26.5 |
 | Categories are read once per API process; a failed read isn't kept. | #161, ed19999 | 9/10/11 | 13/14/15 → 7.8/8.4/9.2 |
 | The `/users/:id/friends` sort and `mutualFriendsCount` use `friendIdsOf`. | #161, 58cc885 | user_friends 22/35/45 | user_friends 30/88/113 → 24/26/28. The other endpoints with a mutual-friends count stayed level or got 1–7 ms faster. |
+| Warm pool `min` 4 → 6, and a PostGIS statement on each connection at startup. | `api/src/database/database.module.ts`, 26 Dec 2026 | No connection opens at app launch, and Home doesn't wait for PostGIS to load | Local database behind a 4 ms delay, 9 runs each, median: `/home` in the first launch 134 → 61 ms, and 74 → 38 ms after the extra connections idled out. Startup 1.85 → 1.94 s. 8 connections were no better than 6. Not measured on hosted, whose stalls this doesn't fix. |
 
 The #161 measurements are means over runs that alternated the fix with its base. Every #161 change was checked for identical output beyond the contract lock:
 - Home's changes on all 6,735 user and location cases;
@@ -186,7 +187,6 @@ Ordered by expected effect on production p99.
 | Change | What it takes | Expected gain | Evidence |
 | --- | --- | --- | --- |
 | Larger or dedicated-CPU database compute | Plan change (cost) | Removes the 0.2–0.9 s stalls, if they are CPU | Stalls on trivial statements; the small compute is inferred from the settings. Check CPU and steal in the dashboard first. |
-| Warm pool `min` 4 → 8 | Config only; it's pool sizing | Removes the connection opens at app launch: 25–40 ms each, over 1 s in the tail | The two launches on 21 Dec were the slow requests left; 5 connections were opened outside deploys. Not measured. |
 | API in Singapore, next to the database | Hosting move | Round trip about 4 → 1 ms: about −12 ms on Home's critical path, −35 ms on sending a chat message (10–13 sequential round trips) | Round trip measured from this VM to the pooler |
 | Dedicated pooler, or a direct connection (needs the IPv4 add-on) | Plan add-on (cost) | Removes Supavisor's extra hop and `pgbouncer.get_auth` (max 646 ms) from new connections | Since #156, new connections are rare, so this matters mainly at launch. |
 | Precomputed counters (`sessions.joined_count` and the profile counts) kept by triggers | Migration, backfill and triggers | −10–40 ms of database time on session lists at today's size, more as tables grow; lets the `popular_nearby` sort use an index | Not measured; #161 already removed the `/users/:id/friends` cost without one. |

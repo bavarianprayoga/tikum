@@ -11,7 +11,14 @@ import { Pool } from 'pg';
 import type { AppConfigService } from '../config/env.js';
 import type { Database } from './executor.js';
 
-const MIN_CONNECTIONS = 4;
+// As many as an app launch uses at once (docs/backend/database.md § Connections).
+const MIN_CONNECTIONS = 6;
+
+const WARM_UP = `SELECT extensions.st_dwithin(
+  'SRID=4326;POINT(106.8 -6.2)'::extensions.geography,
+  'SRID=4326;POINT(106.9 -6.2)'::extensions.geography,
+  1000
+)`;
 
 /** Also pg-boss's pool's (jobs.module.ts). */
 export const POOL_IDLE_SETTINGS = {
@@ -36,7 +43,7 @@ export const POOL_IDLE_SETTINGS = {
           // session pooler (TCP, TLS, SCRAM, the `SET` below) costs 25-40 ms
           // and sometimes over 1 s. `min` keeps that many from idling out
           // (pg-pool: Pool) and the rest close after 5 min idle. No
-          // `maxLifetimeSeconds`: the 4 open together, so they would expire
+          // `maxLifetimeSeconds`: these open together, so they would expire
           // together, and pg-pool reopens nothing until a request needs it.
           // TCP keepalive after 30 s idle keeps an unused connection open
           // across NAT and firewall idle timeouts and detects a dead one.
@@ -79,10 +86,16 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
 
   // `min` opens no connections, so they are opened here, before the app
   // listens and its health check passes. Not in the factory: creating the app
-  // without initialising it (src/openapi.ts) connects to nothing.
+  // without initialising it (src/openapi.ts) connects to nothing. Each runs a
+  // PostGIS statement, because the first one on a connection loads PostGIS and
+  // its catalogue data, which Home would otherwise wait for.
   async onModuleInit(): Promise<void> {
     const clients = await Promise.all(
-      Array.from({ length: MIN_CONNECTIONS }, () => this.pool.connect()),
+      Array.from({ length: MIN_CONNECTIONS }, async () => {
+        const client = await this.pool.connect();
+        await client.query(WARM_UP);
+        return client;
+      }),
     );
     for (const client of clients) client.release();
   }
