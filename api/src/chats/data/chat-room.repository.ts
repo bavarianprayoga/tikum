@@ -386,20 +386,24 @@ export class ChatRoomRepository {
       .executeTakeFirst();
     if (!member) return null;
     // A statement of its own after the lock: its snapshot has what a send
-    // that held the lock committed.
+    // that held the lock committed. `unread` reads `last_read_at` on that
+    // snapshot, so from before the update.
     const { read_new } = await db
-      .selectFrom('chat_members as m')
-      .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
-      .select(hasUnread(userId).as('read_new'))
-      .where('m.chat_room_id', '=', roomId)
-      .where('m.user_id', '=', userId)
-      .executeTakeFirstOrThrow();
-    await db
+      .with('unread', (qb) =>
+        qb
+          .selectFrom('chat_members as m')
+          .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+          .select(hasUnread(userId).as('read_new'))
+          .where('m.chat_room_id', '=', roomId)
+          .where('m.user_id', '=', userId),
+      )
       .updateTable('chat_members')
+      .from('unread')
       .set({ last_read_at: sql`now()` })
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
-      .execute();
+      .returning('unread.read_new')
+      .executeTakeFirstOrThrow();
     return {
       readNew: read_new,
       requestStatus: member.request_status as RequestStatus | null,
