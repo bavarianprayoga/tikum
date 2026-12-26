@@ -66,6 +66,15 @@ jobs:
         with:
           # api.sh builds each side from `git archive <sha>`.
           fetch-depth: 0
+      # As in ci.yml's db job, which saves the list.
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/supabase-images
+          key: supabase-images-${{ env.SUPABASE_INTERNAL_IMAGE_REGISTRY }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Pull Supabase's images
+        background: true
+        continue-on-error: true
+        run: if [ -f ~/supabase-images ]; then xargs -P 0 -n 1 docker pull -q <~/supabase-images; fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:

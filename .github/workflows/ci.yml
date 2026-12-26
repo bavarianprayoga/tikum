@@ -168,6 +168,18 @@ jobs:
       # "address already in use". First, before anything downloads.
       - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v7
+      # Half of `supabase start` is pulling its images, so that begins here,
+      # beside the installs, with the list an earlier run left. The lockfile pins
+      # the CLI, which pins the tags. Without a list, or when a pull fails,
+      # `supabase start` pulls them itself.
+      - uses: actions/cache@v6
+        with:
+          path: ~/supabase-images
+          key: supabase-images-${{ env.SUPABASE_INTERNAL_IMAGE_REGISTRY }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Pull Supabase's images
+        background: true
+        continue-on-error: true
+        run: if [ -f ~/supabase-images ]; then xargs -P 0 -n 1 docker pull -q <~/supabase-images; fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -184,6 +196,8 @@ jobs:
       # the API gateway (SUPABASE_URL, JWKS) are needed by the tests.
       - name: Start Supabase
         run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: List the images for the next run
+        run: docker image ls --format '{{.Repository}}:{{.Tag}}' | grep /supabase/ >~/supabase-images
       - name: Write api/.env from the local stack
         run: |
           eval "$(pnpm exec supabase status -o env)"
