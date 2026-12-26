@@ -78,6 +78,9 @@ if API_TAG=$sha docker compose up --detach --no-build --wait --wait-timeout 180 
   docker images "$image" --format '{{.Tag}}' |
     grep --invert-match --line-regexp --fixed-strings -e "$sha" -e previous -e '<none>' |
     xargs --no-run-if-empty -I{} docker rmi "$image:{}" >/dev/null || true
+  # The one before that lost its last tag when `previous` moved.
+  docker image prune --force \
+    --filter "label=org.opencontainers.image.source=https://github.com/$repo" >/dev/null || true
   exit 0
 fi
 
