@@ -25,6 +25,17 @@ import { JobsService } from './jobs.service.js';
           connectionString: config.get('DATABASE_URL', { infer: true }),
           schema: 'pgboss',
           useListenNotify: true,
+          // Fewer housekeeping reads while idle, against the hosted project's
+          // egress limit (jobs.md § Setup).
+          // The flow resolver only unblocks jobs created with `dependsOn`,
+          // which nothing here uses. Lower this if something does: such a job
+          // could wait an hour or more after its parent completes.
+          flowIntervalSeconds: 3600,
+          // The maximum. The one schedule may start up to 40 s later.
+          cronWorkerIntervalSeconds: 45,
+          // Queue options change only at startup, through `updateQueue`,
+          // which refreshes the queue's cache entry itself.
+          queueCacheIntervalSeconds: 3600,
           ...POOL_IDLE_SETTINGS,
         }),
     },

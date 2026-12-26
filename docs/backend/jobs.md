@@ -37,7 +37,17 @@ Every worker takes one job per fetch, so each job retries on its own. A worker p
 
 The delivery queues, `auth-user-delete` and `storage-orphans` are `notify` queues. Their jobs are runnable when created, so the insert also runs `pg_notify` in the same transaction. The notification is delivered at commit and wakes that queue's workers at once. pg-boss's listener (`useListenNotify`) holds one dedicated connection outside the pool for this. It needs a session-pinned connection, which the session pooler on port 5432 provides; the transaction pooler doesn't. While the listener is up, these workers poll only every 30 s as a backstop (pg-boss's `notifyPollingIntervalSeconds` default). While it's down, the delivery workers fall back to every 0.5 s, pg-boss's minimum. `createQueue` leaves a queue that already exists unchanged, so `JobsService` also calls `updateQueue` with every queue's options. That is how a changed policy reaches queues that already exist, but only for the jobs created after it ([§ Retry policy](#retry-policy)). `updateQueue` changes only the options it's given, so an option taken out of a policy keeps its old value. The session queues can't use NOTIFY: their jobs are created with a future `startAfter`, and pg-boss sends no NOTIFY for those. Their workers poll every 30 s instead of pg-boss's default 2 s. A transition or reminder can therefore run up to 30 s after its instant, and the handlers allow for that: each one compares against `expected_at`, not the time it runs ([§ Idempotency](#idempotency)).
 
-Polling is the API's main database traffic, so it decides the hosted project's egress. With NOTIFY it's about 0.5 fetches/s: 10 delivery workers, `auth-user-delete`, `storage-orphans` and 4 session workers, each fetching every 30 s. Without it the delivery queues would need the 0.5 s poll, about 22 fetches/s in all and 500 MB/day of shared-pooler egress. Draining a queue adds one empty fetch per wake-up and nothing at rest.
+pg-boss is the API's main database traffic when nobody uses the app, so it decides the hosted project's idle egress. With NOTIFY the workers make about 0.5 fetches/s: 10 delivery workers, `auth-user-delete`, `storage-orphans` and 4 session workers, each fetching every 30 s. Without it the delivery queues would need the 0.5 s poll, about 22 fetches/s in all and 500 MB/day of shared-pooler egress. Draining a queue adds one empty fetch per wake-up and nothing at rest.
+
+`JobsModule` also runs three of pg-boss's housekeeping loops less often than their defaults ([pg-boss: constructor](https://pgboss.io/api/constructor)):
+
+| Setting | Default | Tikum | Why |
+| --- | --- | --- | --- |
+| `flowIntervalSeconds` | 5 | 3600 | The flow resolver reads every queue's settings on each pass, only to unblock jobs created with `dependsOn`. Tikum creates none. Lower it before using flows: a dependent job could wait an hour or more after its parent completes. |
+| `cronWorkerIntervalSeconds` | 5 | 45 (the maximum) | The only schedule is `storage-orphans`, which may start up to 40 s later. |
+| `queueCacheIntervalSeconds` | 60 | 3600 | Queue options change only at startup, and `updateQueue` refreshes the queue's cache entry itself. |
+
+Measured idle for 5 minutes against a local Postgres 17 (26 Dec 2026), the API receives about 745 MB a month in 84,000 statements a day, down from 2,830 MB and 152,000 with the defaults. TLS and the pooler add to that on hosted. Just over half of what remains is the workers' fetches. The rest is supervision, the cron check every 30 s and the heartbeats.
 
 A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
 
