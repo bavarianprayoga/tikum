@@ -17,10 +17,9 @@ concurrency:
 
 jobs:
   # Whether a pull request can affect the app or the API. The app's tests read
-  # nothing outside app/. The API's jobs read neither app/ nor any Markdown,
-  # except docs/backend/api (src/openapi.spec.ts). A push to main always runs
-  # everything, because deploy.sh takes a green run as proof that all of it
-  # passed, and pulls the image of that commit.
+  # nothing outside app/. api-changed.sh says what the API's jobs read. A push to
+  # main always runs everything, because deploy.sh takes a green run as proof
+  # that all of it passed, and pulls the image of that commit.
   changes:
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -42,17 +41,11 @@ jobs:
           else
             echo "app=true" >>"$GITHUB_OUTPUT"
           fi
-          if [ "$EVENT" = pull_request ] &&
-            git diff --quiet HEAD^1 HEAD -- . ':!app' ':!docs' ':!*.md' &&
-            git diff --quiet HEAD^1 HEAD -- docs/backend/api; then
-            echo "api=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "api=true" >>"$GITHUB_OUTPUT"
-          fi
+          .github/api-changed.sh >>"$GITHUB_OUTPUT"
 
-  # `api`, `docker` and `db` are required checks, and GitHub counts a skipped
-  # job as passed. So they are skipped only when `changes` says so, and run when
-  # it failed.
+  # `api` and `docker` are required checks, and GitHub counts a skipped job as
+  # passed. So they are skipped only when `changes` says so, and run when it
+  # failed.
   api:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
@@ -152,9 +145,9 @@ jobs:
           done
           exit 1
 
+  # The longest of the API's jobs, so it doesn't wait for `changes`: with nothing
+  # to test it stops after the checkout.
   db:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -163,22 +156,33 @@ jobs:
       # "address already in use". First, before anything downloads.
       - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+        with:
+          # The merge commit and its parents.
+          fetch-depth: 2
+      - id: paths
+        run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: corepack enable pnpm
-      - run: pnpm install --frozen-lockfile
+      - if: steps.paths.outputs.api != 'false'
+        run: corepack enable pnpm
+      - if: steps.paths.outputs.api != 'false'
+        run: pnpm install --frozen-lockfile
       # config.jsonc points auth.signing_keys_path at this file. With the path
       # set, the CLI writes the key into it and needs the file to exist.
-      - name: Generate a throwaway ES256 signing key
+      - if: steps.paths.outputs.api != 'false'
+        name: Generate a throwaway ES256 signing key
         run: |
           echo '[]' > supabase/signing_keys.json
           pnpm exec supabase gen signing-key --algorithm ES256 --append
       # Applies the migrations and seed.sql. Only Postgres, Auth, Storage and
       # the API gateway (SUPABASE_URL, JWKS) are needed by the tests.
-      - name: Start Supabase
+      - if: steps.paths.outputs.api != 'false'
+        name: Start Supabase
         run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-      - name: Write api/.env from the local stack
+      - if: steps.paths.outputs.api != 'false'
+        name: Write api/.env from the local stack
         run: |
           eval "$(pnpm exec supabase status -o env)"
           {
@@ -188,12 +192,15 @@ jobs:
             echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
             echo "FIREBASE_SERVICE_ACCOUNT=unused-in-ci"
           } > api/.env
-      - name: Database types match the migrations
+      - if: steps.paths.outputs.api != 'false'
+        name: Database types match the migrations
         run: |
           pnpm --filter api db:types
           git diff --exit-code -- api/src/database/database.types.ts
-      - run: pnpm --filter api test:integration
-      - run: pnpm --filter api test:e2e
+      - if: steps.paths.outputs.api != 'false'
+        run: pnpm --filter api test:integration
+      - if: steps.paths.outputs.api != 'false'
+        run: pnpm --filter api test:e2e
 
   app-analyze:
     needs: changes

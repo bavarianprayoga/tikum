@@ -391,7 +391,7 @@ CI (`.github/workflows/ci.yml`):
 | `db` | Reserves the local stack's ports, so that no outgoing connection takes one before Supabase starts, generates a throwaway ES256 signing key, `supabase start` without the services the tests don't use (Realtime, imgproxy, PostgREST, Studio, …; Storage runs for the upload tests), writes `api/.env` from `supabase status -o env`, regenerates the database types and fails on a diff, runs integration and end-to-end tests. The CLI comes from the workspace's `supabase` dev dependency, so [supabase/setup-cli](https://github.com/supabase/setup-cli) isn't needed ([Supabase: managing environments](https://supabase.com/docs/guides/deployment/managing-environments)). |
 | `app` | Passes when `app-analyze` (`flutter analyze`, `dart format` check) and `app-test` (`flutter test`, the test files split over three runners) pass, on the pinned Flutter version (3.50.1). Both are skipped on a pull request that changes nothing in `app/` or `ci.yml` |
 
-A pull request that changes only `app/`, Markdown and `docs/` skips `api`, `docker` and `db`, unless the change is in `docs/backend/api`, which the unit tests read. A push to `main` runs every job.
+A pull request that changes only `app/`, Markdown and `docs/` skips `api` and `docker`, and its `db` stops after the checkout (`.github/api-changed.sh`), unless the change is in `docs/backend/api`, which the unit tests read. A push to `main` runs every job.
 
 ## OpenAPI
 
