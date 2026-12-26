@@ -14,7 +14,11 @@ import {
   type SessionState,
   type SessionStatus,
 } from '../domain/session.js';
-import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
+import {
+  blockedEitherWay,
+  isFriend,
+  visibleTo,
+} from '../../read-models/visibility.js';
 
 /** The radius of `session_recommended` around the recipient's home district centre. */
 const RECOMMENDATION_METRES = 10_000;
@@ -88,19 +92,29 @@ export class SessionRepository {
    * Locks the session row (lock order session → participations → chat room,
    * conventions.md § Concurrency). The lock is a statement of its own, and
    * the count runs in the next: a statement that waited for the lock would
-   * miss the join it waited for (participation.md § Capacity).
+   * miss the join it waited for (participation.md § Capacity). The same goes
+   * for what hides the session from `viewerId`.
    */
-  async findForUpdate(db: Executor, id: string): Promise<Session | null> {
+  async findForUpdate(
+    db: Executor,
+    id: string,
+    viewerId?: string,
+  ): Promise<Session | null> {
     await db
       .selectFrom('sessions')
       .select('id')
       .where('id', '=', id)
       .forUpdate()
       .execute();
-    return this.find(db, id);
+    return this.find(db, id, viewerId);
   }
 
-  async find(db: Executor, id: string): Promise<Session | null> {
+  /** With `viewerId`, `null` also when the session is hidden from them (sessions.md § Visibility). */
+  async find(
+    db: Executor,
+    id: string,
+    viewerId?: string,
+  ): Promise<Session | null> {
     const row = await db
       .selectFrom('sessions as s')
       .selectAll('s')
@@ -116,6 +130,7 @@ export class SessionRepository {
         ),
       ])
       .where('s.id', '=', id)
+      .$if(viewerId !== undefined, (q) => q.where(visibleTo(viewerId!)))
       .executeTakeFirst();
     if (!row) return null;
     return Session.fromPersistence({

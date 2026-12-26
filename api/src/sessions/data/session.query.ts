@@ -14,9 +14,9 @@ import {
 } from '../../read-models/session-summary.js';
 import {
   blockedEitherWay,
-  hiddenByBlock,
   hiddenByPrivacy,
   isFriend,
+  visibleTo,
 } from '../../read-models/visibility.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 import { FIELD_NAMES } from '../domain/session.js';
@@ -255,7 +255,7 @@ export class SessionQuery {
   select(db: Executor, viewer: Viewer, acrossBlock = false) {
     const { userId } = viewer;
     const origin = viewerOrigin(viewer);
-    const query = db
+    return db
       .selectFrom('sessions as s')
       .select((eb) => {
         const profile = () =>
@@ -412,12 +412,7 @@ export class SessionQuery {
         )`.as('replacement_changes'),
         ];
       })
-      .where((eb) =>
-        eb.or([eb('s.status', '<>', 'draft'), eb('s.host_id', '=', userId)]),
-      );
-    return acrossBlock
-      ? query
-      : query.where((eb) => eb.not(hiddenByBlock(userId)));
+      .where(visibleTo(userId, acrossBlock));
   }
 }
 
