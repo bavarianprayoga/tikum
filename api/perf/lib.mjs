@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const PERF_HOME = process.env.TIKUM_PERF_HOME ?? join(homedir(), '.cache/tikum-perf');
-export const API_URL = process.env.TIKUM_PERF_API_URL ?? `http://127.0.0.1:${process.env.TIKUM_PERF_API_PORT ?? 18080}`;
+const PERF_HOME = join(homedir(), '.cache/tikum-perf');
+export const API_URL = `http://127.0.0.1:${process.env.TIKUM_PERF_API_PORT ?? 18080}`;
 const DB_CONTAINER = 'supabase_db_tikum-perf';
 
 for (const forbidden of [':8080', ':3000', ':5432']) {
@@ -53,9 +53,8 @@ export function weighted(r, pairs) {
 }
 
 /** GET with a bearer token (or none); the parsed body when it's JSON. */
-export async function get(path, token, extraHeaders = {}) {
-  const headers = { ...extraHeaders };
-  if (token) headers.authorization = `Bearer ${token}`;
+export async function get(path, token) {
+  const headers = token ? { authorization: `Bearer ${token}` } : {};
   const res = await fetch(API_URL + path, { headers });
   const text = await res.text();
   let body;

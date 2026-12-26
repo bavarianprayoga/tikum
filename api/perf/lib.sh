@@ -9,9 +9,9 @@ REPO_DIR="$(cd "$PERF_DIR/../.." && pwd)"
 
 # Scratch state outside the repo: the generated supabase/ copy, the signing
 # key, tool downloads and run directories.
-PERF_HOME="${TIKUM_PERF_HOME:-$HOME/.cache/tikum-perf}"
-PERF_RUNS="${TIKUM_PERF_RUNS:-$PERF_HOME/runs}"
-PERF_LOCK="${TIKUM_PERF_LOCK:-$HOME/.cache/tikum-perf.lock}"
+PERF_HOME="$HOME/.cache/tikum-perf"
+PERF_RUNS="$PERF_HOME/runs"
+PERF_LOCK="$HOME/.cache/tikum-perf.lock"
 
 PROJECT_ID=tikum-perf
 NETWORK="supabase_network_${PROJECT_ID}"
@@ -34,10 +34,10 @@ TOXI_DB_PORT=15432   # inside the network: the API's DATABASE_URL
 TOXI_HTTP_PORT=15433 # inside the network: the API's SUPABASE_URL
 # One-way delay per direction; the session pooler in Singapore is ~4 ms a
 # round trip from the server.
-TOXI_LATENCY_MS="${TIKUM_PERF_LATENCY_MS:-2}"
+TOXI_LATENCY_MS=2
 
-# Overridable only to run a second API container from the same image (the CPU
-# profile, README § Safety); its name must still start with tikum-perf.
+# Overridable only to run a second API container beside the measured one (a CPU
+# profile, api.sh); its name must still start with tikum-perf.
 API_CONTAINER="${TIKUM_PERF_API_CONTAINER:-tikum-perf-api}"
 API_PORT="${TIKUM_PERF_API_PORT:-18080}"
 API_URL="http://127.0.0.1:${API_PORT}"
@@ -62,7 +62,7 @@ case "$(uname -m)" in
   *) echo "no pinned tools for $(uname -m)" >&2; exit 1 ;;
 esac
 TOXI_BIN="$PERF_HOME/bin/toxiproxy-server-${TOXI_VERSION}"
-K6_BIN="${TIKUM_PERF_K6:-$HOME/.local/bin/k6}"
+K6_BIN="$HOME/.local/bin/k6"
 
 # Refuse the ports and hosts of production and the shared stack, whatever the
 # environment overrides say.
@@ -86,7 +86,7 @@ PERF_CAPS=(
 )
 # k6 and the contract check run in transient systemd scopes (run_capped).
 K6_CPU_QUOTA=15%
-K6_MEMORY_MAX="${TIKUM_PERF_K6_MEMORY_MAX:-768M}"
+K6_MEMORY_MAX=768M
 CONTRACT_CPU_QUOTA=5%
 CONTRACT_MEMORY_MAX=256M
 

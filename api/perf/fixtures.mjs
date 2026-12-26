@@ -4,15 +4,14 @@
 // from cursors harvested by following next_cursor through the API itself.
 // The PRNG is seeded per endpoint, so the same data gives the same pool.
 //
-//   node fixtures.mjs <out.json>            build
-//   node fixtures.mjs --verify <file.json>  request every entry once; exits 1 unless all are 200
-import { readFileSync, writeFileSync } from 'node:fs';
+//   node fixtures.mjs <out.json>
+import { writeFileSync } from 'node:fs';
 import { get, jakartaDate, loadTokens, pick, pool, rng, seedT0, sql, weighted } from './lib.mjs';
 
 const PER_ENDPOINT = 3000;
 
 /** Production volumes, 16–20 Dec 2026 (non-OPTIONS); 3 for the endpoints the logs don't list. */
-export const WEIGHTS = {
+const WEIGHTS = {
   chats_list: 135, me: 109, chat_get: 78, chat_messages: 76, me_sessions: 74, session_get: 56,
   home: 47, friends_list: 42, sessions_search: 19, notifications: 16, categories: 11, user_get: 10,
   participants: 8, blocks: 7, districts: 7, notification_settings: 6, users_search: 3,
@@ -39,8 +38,9 @@ async function build(outFile) {
       friends.get(x).push(y);
     }
   }
-  const blockSet = new Set(sql(`select blocker_id as a, blocked_id as b from blocks`).map((b) => pairKey(b.a, b.b)));
-  const blockedBy = new Set(sql(`select blocker_id as a, blocked_id as b from blocks`).map((b) => `${b.a}>${b.b}`));
+  const blocks = sql(`select blocker_id as a, blocked_id as b from blocks`);
+  const blockSet = new Set(blocks.map((b) => pairKey(b.a, b.b)));
+  const blockedBy = new Set(blocks.map((b) => `${b.a}>${b.b}`));
 
   const members = sql(`select m.user_id as u, m.chat_room_id as r from chat_members m order by m.chat_room_id, m.user_id`);
   const roomsOf = new Map();
@@ -239,30 +239,22 @@ async function build(outFile) {
   });
 
   // Deep pages: follow next_cursor from first pages of the heaviest users.
-  const heavy = (rows) => rows.map((x) => x.u).filter(live);
-  const topBy = (query) => heavy(sql(query));
-  const harvestPlans = [
-    ['chats_list', topBy(`select user_id as u from chat_members group by user_id order by count(*) desc, user_id limit 150`), ['/v1/chats', '/v1/chats?filter=archived']],
-    ['friends_list', topBy(`select u from (select requester_id as u from friendships where status = 'accepted' union all select addressee_id from friendships where status = 'accepted') x group by u order by count(*) desc, u limit 150`), ['/v1/friends']],
-    ['notifications', topBy(`select user_id as u from notifications group by user_id order by count(*) desc, user_id limit 150`), ['/v1/notifications', '/v1/notifications?tab=friends', '/v1/notifications?tab=system', '/v1/notifications?needs_action=false']],
-    ['me_sessions', topBy(`select user_id as u from (select user_id from participations union all select user_id from join_requests) p group by user_id order by count(*) desc, user_id limit 150`), ['/v1/me/sessions?scope=past', '/v1/me/sessions']],
-    ['user_sessions', topBy(`select host_id as u from sessions where status = 'finished' group by host_id order by count(*) desc, host_id limit 100`).map((t) => ['self', t]), null],
-    ['user_friends', topBy(`select u from (select requester_id as u from friendships where status = 'accepted' union all select addressee_id from friendships where status = 'accepted') x group by u order by count(*) desc, u limit 100`).map((t) => ['self', t]), null],
-    ['chat_media', [...deepRooms].map((room) => members.find((m) => m.r === room && live(m.u))).filter(Boolean).map((m) => ['room', m]), null],
+  const firstPages = (name, query, paths) =>
+    sql(query).map((x) => x.u).filter(live).flatMap((u) => paths(u).map((path) => [name, u, path]));
+  const starts = [
+    ...firstPages('chats_list', `select user_id as u from chat_members group by user_id order by count(*) desc, user_id limit 150`,
+      () => ['/v1/chats', '/v1/chats?filter=archived']),
+    ...firstPages('friends_list', `select u from (select requester_id as u from friendships where status = 'accepted' union all select addressee_id from friendships where status = 'accepted') x group by u order by count(*) desc, u limit 150`, () => ['/v1/friends']),
+    ...firstPages('notifications', `select user_id as u from notifications group by user_id order by count(*) desc, user_id limit 150`,
+      () => ['/v1/notifications', '/v1/notifications?tab=friends', '/v1/notifications?tab=system', '/v1/notifications?needs_action=false']),
+    ...firstPages('me_sessions', `select user_id as u from (select user_id from participations union all select user_id from join_requests) p group by user_id order by count(*) desc, user_id limit 150`,
+      () => ['/v1/me/sessions?scope=past', '/v1/me/sessions']),
+    ...firstPages('user_sessions', `select host_id as u from sessions where status = 'finished' group by host_id order by count(*) desc, host_id limit 100`,
+      (u) => [`/v1/users/${u}/sessions?role=hosted`]),
+    ...firstPages('user_friends', `select u from (select requester_id as u from friendships where status = 'accepted' union all select addressee_id from friendships where status = 'accepted') x group by u order by count(*) desc, u limit 100`, (u) => [`/v1/users/${u}/friends`]),
+    ...[...deepRooms].map((room) => members.find((m) => m.r === room && live(m.u))).filter(Boolean)
+      .map((m) => ['chat_media', m.u, `/v1/chats/${m.r}/media`]),
   ];
-  const starts = [];
-  for (const [name, list, paths] of harvestPlans) {
-    for (const item of list) {
-      if (Array.isArray(item) && item[0] === 'self') {
-        const t = item[1];
-        starts.push([name, t, name === 'user_sessions' ? `/v1/users/${t}/sessions?role=hosted` : `/v1/users/${t}/friends`]);
-      } else if (Array.isArray(item) && item[0] === 'room') {
-        starts.push([name, item[1].u, `/v1/chats/${item[1].r}/media`]);
-      } else {
-        for (const path of paths) starts.push([name, item, path]);
-      }
-    }
-  }
   const harvested = await pool(starts, 8, async ([name, u, path]) => {
     const pages = [];
     let next = path;
@@ -286,7 +278,6 @@ async function build(outFile) {
   }
 
   const out = {
-    t0: t0.toISOString(),
     users: users.map((u) => u.id),
     weights: WEIGHTS,
     endpoints: entries,
@@ -296,23 +287,4 @@ async function build(outFile) {
   console.error(`fixtures: ${users.length} users, ${deepCount} harvested deep pages, entries ${JSON.stringify(counts)}`);
 }
 
-async function verify(file) {
-  const f = JSON.parse(readFileSync(file, 'utf8'));
-  const tokens = loadTokens();
-  const all = Object.entries(f.endpoints).flatMap(([name, list]) => list.map((e) => [name, e]));
-  const bad = {};
-  let done = 0;
-  await pool(all, 12, async ([name, e]) => {
-    const res = await get(e.p, tokens[f.users[e.u]]);
-    if (res.status !== 200) {
-      (bad[name] ??= []).push(`${res.status} ${e.p} ${JSON.stringify(res.body).slice(0, 160)}`);
-    }
-    if (++done % 10000 === 0) console.error(`verified ${done}/${all.length}`);
-  });
-  for (const [name, list] of Object.entries(bad)) console.error(`${name}: ${list.length} not 200, e.g.\n  ${list.slice(0, 3).join('\n  ')}`);
-  console.error(`verified ${all.length} entries, ${Object.values(bad).flat().length} not 200`);
-  process.exit(Object.keys(bad).length ? 1 : 0);
-}
-
-if (process.argv[2] === '--verify') await verify(process.argv[3]);
-else await build(process.argv[2]);
+await build(process.argv[2]);

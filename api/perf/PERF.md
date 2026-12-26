@@ -7,13 +7,7 @@ All latencies are in milliseconds, written p50/p95/p99.
 ## Method
 
 - **Hot endpoints:** taken from the production request log (journald, `CONTAINER_NAME=tikum-api-1`, 16–20 Dec 2026): 780 requests other than `OPTIONS`, from 4 users.
-- **Load test:** the production image (`api/Dockerfile`) runs against the isolated `tikum-perf` Supabase stack.
-  - Toxiproxy adds 2 ms each way in front of Postgres and Kong, standing in for the round trip from the API to the hosted database.
-  - Everything perf-related is capped at 2.5 CPU and 4 GiB ([README.md § Safety](README.md#safety)).
-  - The seed is deterministic ([README.md § Seed](README.md#seed)): 5,000 users, 3,083 sessions and about 138,000 accepted friendships.
-  - Isolated runs send 2,000 requests per endpoint, each endpoint at a rate below where its own database time queues.
-  - Mixed runs send every endpoint at production weights, 12 req/s for 300 s.
-- **Contract lock:** 200 cases recorded once, on 32226e3, and never re-recorded. They cover every path, the same path as a second user, without auth, and with bad input.
+- **Load test:** the production image on the isolated stack of [README.md](README.md), with 2,000 requests per endpoint in the isolated runs and 12 req/s for 300 s in the mixed runs.
 - **Noise floor:** two baseline runs of 32226e3. The floor of each endpoint is the p99 difference between them.
 - **Keep rule:** a fix is kept only when all of these hold:
   - p99 improves by more than 5% and by more than the floor;
@@ -113,7 +107,7 @@ The contract lock passed 200/200, and no row regressed.
 
 ### Production
 
-#156 and #157 have been live since 21 Dec 04:06 UTC. #161 is not merged yet.
+#156 and #157 have been live since 21 Dec 04:06 UTC. #161 was merged on 22 Dec, after these numbers.
 
 | Requests | n | p50 | p95 | p99 | max |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -215,15 +209,6 @@ Each of these would change a response or the client, so it is outside the audit'
 - **Keyset cursors for `/sessions`,** in place of `OFFSET` plus a total count.
 - **Cheap 304s from a version counter:** the weak ETag saves the transfer, but the server still builds the whole body to compute it.
 - **`/chats` refreshed by Realtime events** instead of refetching on each screen visit.
-
-## CI
-
-The `perf` check is in [.github/workflows/perf.yml](../../.github/workflows/perf.yml), and [README.md § CI](README.md#ci) describes it.
-
-- **Every pull request touching `api/` or `supabase/`** runs the contract lock on the head, in about 2 min.
-- **With the `perf` label,** it also compares base and head under load, on two runners in opposite order, in about 16 min.
-- **Pass or fail:** it fails when a recorded response differs, or when an endpoint's best-of-two p99 regresses by more than its CI floor in [ci-noise.json](ci-noise.json) and by more than 5%.
-- **Weak spots:** the floors are wide for `home` (42 ms), `sessions_search` (56 ms) and `chat_messages` (19 ms). Regressions smaller than that there still need the VM's 2,000-request comparison.
 
 ## Open items
 

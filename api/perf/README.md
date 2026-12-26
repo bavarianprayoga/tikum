@@ -112,9 +112,9 @@ The load runs under `session_replication_role = replica`, with no FK or trigger 
 
 ## Load test
 
-`load.js` (k6) uses `constant-arrival-rate` scenarios. Requests are tagged by endpoint, and the statistics come from submetrics of the measured scenarios only (`scenario:m_*`). Warm-up scenarios run first and are left out. `summaryTrendStats` is `p(50), p(95), p(99), max` (plus avg, min and med), and response bodies are discarded.
+`load.js` (k6) uses `constant-arrival-rate` scenarios. Requests are tagged by endpoint, and the statistics come from submetrics of the measured scenarios only (`scenario:m_*`). Warm-up scenarios run first and are left out. The report uses p50, p95, p99 and max, and response bodies are discarded.
 
-Every iteration draws a (user, path) entry from the endpoint's pool in the fixtures file. The draw is a hash of a fixed seed, the scenario and the iteration's index in it (`exec.scenario.iterationInTest`), not `Math.random()`, so two runs over the same fixtures send the same requests in the same order and differ only in the API under test. The mixed suite draws its endpoints the same way. This draw replaced a random one after the 32226e3 baseline: the numbers in [Rates](#rates-32226e3-21-dec-2026) and [Noise floor](#noise-floor) belong to the random draw. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision. `node fixtures.mjs --verify <file>` requests every entry and fails unless every response is 200.
+Every iteration draws a (user, path) entry from the endpoint's pool in the fixtures file. The draw is a hash of a fixed seed, the scenario and the iteration's index in it (`exec.scenario.iterationInTest`), not `Math.random()`, so two runs over the same fixtures send the same requests in the same order and differ only in the API under test. The mixed suite draws its endpoints the same way. This draw replaced a random one after the 32226e3 baseline: the numbers in [Rates](#rates-32226e3-21-dec-2026) and [Noise floor](#noise-floor) belong to the random draw. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision.
 
 - **isolated**: one endpoint at a time at `--rate` req/s (or its own rate from `--rates`), with a warm-up and then a measured window of `--duration` s, or long enough for `--requests` requests, 3 s apart.
 - **mixed**: every endpoint at once, drawn by production volume, at `--rate` req/s in all, with a 45 s warm-up and 180 s measured (`--duration`).
@@ -159,9 +159,11 @@ All of the GET handlers above were read and none writes. The exception is the gu
 
 ## Contract lock
 
-`contract/paths.json` holds 200 requests across the 22 endpoints, between 3 and 20 each. They cover first, middle and deep pages, owners and users who see differently (friends, strangers, blocked either way, invitees, hosts, suspended and deleted accounts), no token (401), and bad input (400/403/404). `contract/snapshots.json` holds their responses, recorded once on main at 32226e3 and never re-recorded. `record` refuses to overwrite the file.
+`contract/paths.json` holds 200 requests across the 22 endpoints, between 3 and 20 each. They cover first, middle and deep pages, owners and users who see differently (friends, strangers, blocked either way, invitees, hosts, suspended and deleted accounts), no token (401), and bad input (400/403/404). `contract/snapshots.json` holds their responses, first recorded on main at 32226e3.
 
-An intended response change is the one exception, case by case: on the commit that makes it, `api.sh up <ref>`, then `contract.sh record --replace '<case name>' …`. It re-seeds, records only the named cases again, prints each one's differences from its old snapshot, and leaves every other snapshot byte for byte. A name that is no longer in `paths.json` is dropped. `snapshots.json` notes under `replaced` which revision replaced which case. Commit the result on its own, so the review sees exactly which responses changed.
+The file is never recorded again as a whole. An intended response change is recorded case by case: on the commit that makes it, `api.sh up <ref>`, then `contract.sh record --replace '<case name>' …`. It re-seeds, records only the named cases again, prints each one's differences from its old snapshot, and leaves every other snapshot byte for byte. A name that is no longer in `paths.json` is dropped. `snapshots.json` notes under `replaced` which revision replaced which case. Commit the result on its own, so the review sees exactly which responses changed.
+
+A new case is an entry added to `paths.json` by hand and recorded with the same command. For a later page, `cursor` is the `$cursor` value in the snapshot of the page before it.
 
 Each response is stored as its status, the headers `content-type` and `cache-control`, the ETag (absent, weak or strong), whether `x-request-id` is present, and the parsed JSON body. Only these are normalised:
 
@@ -172,11 +174,10 @@ Each response is stored as its status, the headers `content-type` and `cache-con
 
 Bodies are compared as parsed JSON: key order is ignored, array order is significant. `contract.sh check` re-seeds, requests all 200 cases, prints each difference as `path: recorded -> now`, and exits 1 on any difference. `run.sh mixed --contract` runs the same check, without re-seeding, 15 s into the measured window of a mixed run.
 
-The harness itself was checked three ways:
+The harness itself was checked two ways:
 
 1. A recording passes against itself after a re-seed.
 2. Renaming one session and editing one message fails exactly the two cases that show that session, with a readable diff.
-3. `contract.mjs dry` showed every case answering with the status its name gives.
 
 ## Noise floor
 
@@ -233,7 +234,7 @@ p95 is shown, not judged. The table goes to the job's summary, and the run direc
 
 ### CI noise floor
 
-Measured on 21 Dec 2026 with A/A jobs of pull request #159, whose base and head carry the same API code: 15 jobs, each on its own runner, in three batches of five at once. Every way of splitting a job's four runs into two pairs is a null comparison, three per job. Its statistic is the gate's: the difference between the two pairs' best p99s. The floor is 1.25 times the largest null difference, rounded up to a whole ms. `ci-noise.json` records the jobs and the largest differences.
+Measured on 21 Dec 2026 with A/A jobs of pull request #159, whose base and head carry the same API code: 15 jobs, each on its own runner, in three batches of five at once. Every way of splitting a job's four runs into two pairs is a null comparison, three per job. Its statistic is the gate's: the difference between the two pairs' best p99s. The floor is 1.25 times the largest null difference, rounded up to a whole ms; `ci-noise.json` holds the floors.
 
 | Row | Lowest p99 seen, ms | Largest null difference, ms | Floor, ms | Floor / lowest p99 |
 | --- | ---: | ---: | ---: | ---: |
