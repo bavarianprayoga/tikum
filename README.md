@@ -245,10 +245,10 @@ The Supabase free plan has no backups ([Supabase: database backups](https://supa
 
 | Path | Contents | Deleted |
 | --- | --- | --- |
-| `db/<time>-<commit>.dump` | A `pg_dump` archive of the accounts, the app's data and the scheduled jobs. `<commit>` is the deployed commit, whose migrations the tables follow. Without the districts and areas, which the migrations bring, and without sign-ins. | After two weeks |
-| `files/<bucket>/<path>` | The photos and videos in Storage. A file is downloaded once, since its path is never used for another file. | Two weeks after it's gone from Storage |
+| `db/<time>-<commit>.dump` | A `pg_dump` archive of the accounts, the app's data and the scheduled jobs. `<commit>` is the deployed commit, whose migrations the tables follow. Without the districts and areas, which the migrations bring, and without sign-ins. | After two nights |
+| `files/<bucket>/<path>` | The photos and videos in Storage. A file is downloaded once, since its path is never used for another file. | Two nights after it's gone from Storage |
 
-A run that fails deletes nothing, so the last good backups stay. Each good run checks in with the Sentry cron monitor `tikum-backup`, which opens an issue when no check-in has come by 04:30 ([Sentry: Crons](https://docs.sentry.io/product/crons/getting-started/http/)). What someone deletes in the app stays in the backups for up to two weeks. The Auth settings that live only in the dashboard aren't in them ([architecture.md § Hosting](docs/backend/architecture.md#hosting)).
+A run that fails deletes nothing, so the last good backups stay. Each good run checks in with the Sentry cron monitor `tikum-backup`, which opens an issue when no check-in has come by 04:30 ([Sentry: Crons](https://docs.sentry.io/product/crons/getting-started/http/)). What someone deletes in the app stays in the backups for up to two days. The Auth settings that live only in the dashboard aren't in them ([architecture.md § Hosting](docs/backend/architecture.md#hosting)).
 
 Setup on the server, once, after the [deployment](#api-image-deployment)'s:
 
