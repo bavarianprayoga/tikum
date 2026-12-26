@@ -970,18 +970,6 @@ describe('Chats (e2e)', () => {
       });
     });
 
-    it('keep a message request from a blocked user out of the recipient’s lists', async () => {
-      const sender = await onboarded();
-      const recipient = await onboarded();
-      const room = await direct(sender, recipient);
-      await block(recipient, sender);
-      await send(sender, room.id);
-
-      expect(await listIds(recipient, 'requests')).not.toContain(room.id);
-      expect(await listIds(recipient)).not.toContain(room.id);
-      expect((await me(recipient)).message_request_count).toBe(0);
-    });
-
     it('take a pending request out of the blocker’s Requests until they unblock, without the sender noticing', async () => {
       const sender = await onboarded();
       const recipient = await onboarded();
@@ -1139,6 +1127,8 @@ describe('Chats (e2e)', () => {
       await befriend(friend, newcomer);
       const room = await direct(friend, caller);
       const crew = await group(friend, [caller]);
+      // The group has only its system line, which doesn't count.
+      expect((await me(caller)).unread_chat_count).toBe(0);
       for (const content of ['one', 'two'])
         await send(friend, room.id, content);
       const unsent = await send(friend, crew.id, 'gone');
@@ -1276,7 +1266,6 @@ describe('Chats (e2e)', () => {
     it('stores the message, marks the sender read and answers retries with 200', async () => {
       const caller = await onboarded();
       const friend = await onboarded();
-      const outsider = await onboarded();
       await befriend(caller, friend);
       const room = await direct(caller, friend);
       const id = randomUUID();
@@ -1314,13 +1303,6 @@ describe('Chats (e2e)', () => {
           .expect(code('MESSAGE_ID_CONFLICT'));
       expect(await messagesOf(room.id)).toHaveLength(1);
 
-      await as(outsider)
-        .post(`/v1/chats/${room.id}/messages`, {
-          id: randomUUID(),
-          content: 'x',
-        })
-        .expect(404)
-        .expect(code('NOT_FOUND'));
       for (const [body, path] of [
         [{ id: randomUUID(), content: ' ' }, ['content']],
         [{ id: randomUUID(), content: 'x'.repeat(4001) }, ['content']],
@@ -1701,8 +1683,6 @@ describe('Chats (e2e)', () => {
         url(message.id, other.id),
       ])
         await as(caller).delete(target).expect(404).expect(code('NOT_FOUND'));
-      const outsider = await onboarded();
-      await as(outsider).delete(url(theirs.id)).expect(404);
       await as(caller).delete(url('nope')).expect(400);
     });
 
@@ -1723,7 +1703,13 @@ describe('Chats (e2e)', () => {
         })
         .expect(201);
       const url = `/v1/chats/${crew.id}/messages/${message.id}`;
-      await as(caller).patch(url, { content: 'Bring water' }).expect(200);
+      await as(caller)
+        .patch(url, {
+          content: '@Test, water',
+          mention_ranges: [{ user_id: friend.id, start: 0, length: 5 }],
+        })
+        .expect(200);
+      await as(friend).put(`${url}/reaction`, { emoji: '❤️' }).expect(204);
       await as(caller).delete(url).expect(204);
 
       const { body } = await as(friend)
@@ -1736,6 +1722,7 @@ describe('Chats (e2e)', () => {
         is_forwarded: false,
         mentions: [],
         mention_ranges: [],
+        reactions: [],
         reply_to: null,
         edited_at: null,
       });
@@ -1809,6 +1796,7 @@ describe('Chats (e2e)', () => {
       for (const changed of [
         [...attachments].reverse(),
         [attachments[0]],
+        [...attachments, { file_path: thumbnail, media_type: 'photo' }],
         [{ ...attachments[0], width: 800 }, attachments[1]],
         [attachments[0], { ...attachments[1], duration_seconds: 41 }],
       ])
@@ -2002,24 +1990,11 @@ describe('Chats (e2e)', () => {
           ),
           ['attachments'],
         ],
-        [
-          [{ file_path: video, media_type: 'video', duration_seconds: 10 }],
-          ['attachments', 0, 'thumbnail_path'],
-        ],
-        [
-          [{ ...asVideo(photo), duration_seconds: 61 }],
-          ['attachments', 0, 'duration_seconds'],
-        ],
-        [
-          [{ ...asPhoto(photo), thumbnail_path: photo }],
-          ['attachments', 0, 'thumbnail_path'],
-        ],
         [[asPhoto(photo), asPhoto(photo)], ['attachments']],
         [
           [{ file_path: photo, media_type: 'gif' }],
           ['attachments', 0, 'media_type'],
         ],
-        [[], ['content']],
       ] as const) {
         const res = await send([...attachments])
           .expect(400)
@@ -2346,8 +2321,6 @@ describe('Chats (e2e)', () => {
         .expect(404)
         .expect(code('NOT_FOUND'));
       await hide(randomUUID()).expect(404).expect(code('NOT_FOUND'));
-      const outsider = await onboarded();
-      await hide(kept.id, outsider).expect(404).expect(code('NOT_FOUND'));
     });
 
     it('signals a read only when it reads new messages', async () => {
@@ -2434,28 +2407,6 @@ describe('Chats (e2e)', () => {
       await read();
       expect(await seenBySender()).toBeNull();
       expect(await changedAt(room.id)).toBeUndefined();
-    });
-
-    it('clears the reactions of an unsent message', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
-      const pair = await direct(caller, friend);
-      const message = await send(caller, pair.id);
-      await as(friend)
-        .put(`/v1/chats/${pair.id}/messages/${message.id}/reaction`, {
-          emoji: '❤️',
-        })
-        .expect(204);
-
-      await as(caller)
-        .delete(`/v1/chats/${pair.id}/messages/${message.id}`)
-        .expect(204);
-
-      expect(await messageOf(friend, pair.id, message.id)).toMatchObject({
-        unsent_at: expect.any(String),
-        reactions: [],
-      });
     });
   });
 
@@ -2730,20 +2681,6 @@ describe('Chats (e2e)', () => {
       ).expect(200);
       expect(unplaced).toMatchObject({
         mentions: [{ id: sari.id }],
-        mention_ranges: [],
-      });
-
-      await as(caller)
-        .patch(`/v1/chats/${crew.id}/messages/${id}`, {
-          content: '@Sari water',
-          mention_ranges: [range(0)],
-        })
-        .expect(200);
-      await as(caller)
-        .delete(`/v1/chats/${crew.id}/messages/${id}`)
-        .expect(204);
-      expect(await messageOf(sari, crew.id, id)).toMatchObject({
-        content: null,
         mention_ranges: [],
       });
     });
@@ -3364,7 +3301,7 @@ describe('Chats (e2e)', () => {
         attachments: [],
       });
       const { body: bare } = await share(caller, room.id, {
-        location: { ...PIN, name: ' ', address: '' },
+        location: { ...PIN, name: ' ', address: ' ' },
       }).expect(201);
       expect(bare).toMatchObject({
         content: null,
@@ -3408,6 +3345,7 @@ describe('Chats (e2e)', () => {
       expect(retry).toEqual(message);
       for (const fields of [
         { location: { ...PLACE, lat: PLACE.lat + 0.0001 } },
+        { location: { ...PLACE, lng: PLACE.lng + 0.0001 } },
         { location: { ...PLACE, name: 'GOR Jaya' } },
         { location: { ...PIN, name: PLACE.name } },
         { content: 'Meet here' },

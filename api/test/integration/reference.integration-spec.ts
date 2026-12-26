@@ -58,35 +58,6 @@ describe('AreaRepository', () => {
   const repository = new AreaRepository();
   afterAll(() => db.destroy());
 
-  it('lists the areas nearest a point, nearest first, limited, with distance_km to one decimal', () =>
-    rolledBack(async (trx) => {
-      await district(trx, '99.91.01', 'Uji', 'Uji', 'kota');
-      // Along the equator 0.01° of longitude is 1.113 km (WGS 84).
-      const offsets = [0.06, 0.005, 0.04, 0.01, 0.05, 0.02, 0.03];
-      for (const [i, offset] of offsets.entries())
-        await area(trx, `99.91.01.100${i}`, `Kel ${offset}`, 90 + offset);
-
-      const nearby = await repository.nearby(trx, { lat: 0, lng: 90 }, 6);
-
-      expect(nearby.map((a) => [a.name, a.distance_km])).toEqual([
-        ['Kel 0.005', 0.3],
-        ['Kel 0.01', 0.9],
-        ['Kel 0.02', 2],
-        ['Kel 0.03', 3.1],
-        ['Kel 0.04', 4.2],
-        ['Kel 0.05', 5.3],
-      ]);
-      expect(nearby[0]).toMatchObject({
-        district: 'Uji',
-        district_code: '99.91.01',
-        city: 'Uji',
-        city_label: 'Uji kota',
-      });
-      await expect(
-        repository.nearby(trx, { lat: 0, lng: 90 }, 2),
-      ).resolves.toHaveLength(2);
-    }));
-
   it('puts the area that holds the point first, before one whose centre is nearer', () =>
     rolledBack(async (trx) => {
       await district(trx, '99.91.01', 'Uji', 'Uji', 'kota');

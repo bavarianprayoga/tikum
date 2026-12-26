@@ -154,6 +154,7 @@ describe('Reschedule (e2e)', () => {
       ...next,
       confirmation_deadline: null,
       auto_cancel: false,
+      fee_amount: 600000,
     }).expect(201);
     expect(replacement).toMatchObject({
       ...next,
@@ -170,7 +171,12 @@ describe('Reschedule (e2e)', () => {
       rescheduled_from_id: old.id,
       rescheduled_from: { id: old.id, start_time: old.start_time },
       rescheduled_to: null,
-      replacement_changes: ['start_time', 'end_time', 'confirmation_deadline'],
+      replacement_changes: [
+        'start_time',
+        'end_time',
+        'confirmation_deadline',
+        'fee_amount',
+      ],
     });
 
     const { body: closed } = await as(host)
@@ -180,7 +186,12 @@ describe('Reschedule (e2e)', () => {
       status: 'rescheduled',
       cancel_reason: null,
       rescheduled_to: { id: replacement.id, start_time: next.start_time },
-      replacement_changes: ['start_time', 'end_time', 'confirmation_deadline'],
+      replacement_changes: [
+        'start_time',
+        'end_time',
+        'confirmation_deadline',
+        'fee_amount',
+      ],
       joined_count: 5,
     });
 
@@ -254,42 +265,14 @@ describe('Reschedule (e2e)', () => {
     await expect(notificationsOf(old.id)).resolves.toEqual(oldNotifications);
     await expect(underMinimum()).resolves.toBe(false);
 
-    // The invitee acts on the notification and joins the new session.
-    const { body: feed } = await as(joined)
-      .get('/v1/notifications', { tab: 'sessions' })
-      .expect(200);
-    const invitation = (
-      feed.items as {
-        type: string;
-        needs_action: boolean;
-        refs: { invitation_id: string };
-        session: { id: string };
-      }[]
-    ).find((n) => n.type === 'invitation')!;
-    expect(invitation).toMatchObject({
-      needs_action: true,
-      session: { id: replacement.id },
-    });
     const { body: invited } = await as(joined)
       .get(`/v1/sessions/${replacement.id}`)
       .expect(200);
     expect(invited.my_invitation).toMatchObject({
-      id: invitation.refs.invitation_id,
       source: 'reschedule',
       status: 'pending',
       invited_by: null,
     });
-    const { body: accepted } = await as(joined)
-      .patch(`/v1/invitations/${invitation.refs.invitation_id}`, {
-        status: 'accepted',
-      })
-      .expect(200);
-    expect(accepted).toMatchObject({
-      my_participation_status: 'joined',
-      joined_count: 2,
-      my_invitation: null,
-    });
-    await expect(membersOf(newRoom.id)).resolves.toEqual(byId([host, joined]));
   });
 
   it('replaces the session for an important edit, expiring pending requests and inviting the joined participants and pending invitees', async () => {

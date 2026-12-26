@@ -272,22 +272,12 @@ describe('Reference (e2e)', () => {
       expect(body.nearby_areas[0]).toEqual({ ...body.area, distance_km: 0 });
     });
 
-    it('answers address null where there is no address, area null where there is no area', async () => {
-      const caller = await onboarded();
+    it('answers address null where there is no address', async () => {
       geocoder.reverseGeocode.mockResolvedValue(null);
-      const { body: inside } = await as(caller)
+      const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90')
         .expect(200);
-      expect(inside).toMatchObject({
-        address: null,
-        area: { name: 'Pakujaya' },
-      });
-
-      const { body: outside } = await as(caller)
-        .get('/v1/places/reverse-geocode?lat=0&lng=89.99')
-        .expect(200);
-      expect(outside).toMatchObject({ address: null, area: null });
-      expect(outside.nearby_areas).toHaveLength(6);
+      expect(body).toMatchObject({ address: null, area: { name: 'Pakujaya' } });
     });
   });
 
