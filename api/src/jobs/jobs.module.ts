@@ -7,13 +7,20 @@ import { PgBossJobScheduler } from './infra/pg-boss-job-scheduler.js';
 import { JobScheduler } from './job-scheduler.js';
 import { JobsService } from './jobs.service.js';
 
+const POOL_SETTINGS = {
+  ...POOL_IDLE_SETTINGS,
+  // pg-pool's default maximum, so no connection idles out and is reopened
+  // (docs/backend/database.md § Connections).
+  min: 10,
+};
+
 /**
  * pg-boss with its own pool on `DATABASE_URL`: its schema migration runs
  * multi-statement queries, which Kysely returns no rows for
  * (docs/backend/jobs.md § Scheduling inside a transaction). `useListenNotify`
  * holds one more connection to LISTEN on, which the session pooler allows
  * (jobs.md § Setup). pg-boss spreads its whole configuration into `pg.Pool`
- * (its `DbDefault`), so it takes the idle settings of Kysely's pool too.
+ * (its `DbDefault`), so it takes pool settings its types don't list.
  */
 @Module({
   providers: [
@@ -36,7 +43,7 @@ import { JobsService } from './jobs.service.js';
           // Queue options change only at startup, through `updateQueue`,
           // which refreshes the queue's cache entry itself.
           queueCacheIntervalSeconds: 3600,
-          ...POOL_IDLE_SETTINGS,
+          ...POOL_SETTINGS,
         }),
     },
     JobsService,
