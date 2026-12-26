@@ -162,19 +162,6 @@ caps_json() {
   })'
 }
 
-# Each perf container's cgroup CPU throttling and memory peak, one line each:
-# name nr_periods nr_throttled throttled_usec usage_usec memory.peak
-container_cgroup_stats() {
-  local entry name id cg
-  for entry in "${PERF_CAPS[@]}"; do
-    read -r name _ <<<"$entry"
-    id="$(docker inspect -f '{{.Id}}' "$name" 2>/dev/null)" || continue
-    cg="/sys/fs/cgroup/system.slice/docker-$id.scope"
-    [ -d "$cg" ] || continue
-    echo "$name $(awk '/^(nr_periods|nr_throttled|throttled_usec|usage_usec) / { printf "%s=%s ", $1, $2 }' "$cg/cpu.stat")memory.peak=$(cat "$cg/memory.peak" 2>/dev/null || echo -)"
-  done
-}
-
 # Waits for the perf lock and holds it until the script ends, on fd 9.
 take_perf_lock() {
   mkdir -p "$(dirname "$PERF_LOCK")" "$PERF_RUNS"
@@ -194,17 +181,6 @@ run_capped() {
   systemd-run --user --scope --quiet --collect --unit="$unit" \
     -p MemoryMax="$mem" -p MemorySwapMax=0 -p CPUQuota="$cpu" -p TasksMax=256 \
     nice -n 10 "$@"
-}
-
-# The cgroup limits of a running scope, as the kernel applies them.
-scope_limits() {
-  local cg
-  cg="$(systemctl --user show -P ControlGroup "$1")"
-  [ -n "$cg" ] || return 1
-  echo "cgroup $cg"
-  for f in memory.max memory.swap.max cpu.max pids.max; do
-    echo "$f $(cat "/sys/fs/cgroup$cg/$f")"
-  done
 }
 
 # One look at the host. Prints the reason and returns 1 when a limit is crossed.
@@ -273,17 +249,4 @@ supabase_cli() {
 perf_psql() {
   docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$DB_CONTAINER" \
     psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"
-}
-
-# The machine's state before a run: a noisy neighbour shows up in the results.
-record_host_state() {
-  local out="$1"
-  {
-    echo "# $(date -u +%FT%TZ)"
-    echo "## uptime"; uptime
-    echo "## /proc/loadavg"; cat /proc/loadavg
-    echo "## free -m"; free -m
-    echo "## docker stats --no-stream"
-    docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}\t{{.BlockIO}}'
-  } >"$out" 2>&1
 }

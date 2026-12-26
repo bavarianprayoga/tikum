@@ -27,13 +27,10 @@ Nothing here talks to production. The scripts refuse API ports 8080 and 3000 and
 - `summary.json`: k6's summary.
 - `report.md`: per-endpoint tables.
 - `meta.json`: API revision, seed T0, rates, k6 version, harness commit and whether `api/perf` was dirty.
-- `host-before.txt`, `host-after.txt`: load average, memory and `docker stats --no-stream`.
-- `vmstat.log`, `docker-stats.log`: samples taken during the run.
+- `vmstat.log`: the host's CPU, memory and run queue every 5 s.
 - `tables-before.tsv`, `tables-after.tsv`: `pg_stat_user_tables` write and autovacuum counters.
 - `api-5xx.log`: API 5xx lines.
 - `contract-under-load.txt`: with `--contract` only.
-- `k6-scope.txt`, `k6-cgroup.log`: the k6 scope's limits as the kernel holds them, and its memory and CPU throttling every 2 s.
-- `cgroups-before.txt`, `cgroups-after.txt`: each perf container's CPU usage, throttling and memory peak.
 - `pg-activity.tsv`: the API's Postgres connections every second (app pool connections, active, idle in transaction, waiting on a lock; pg-boss's).
 - `pgss/<scenario>.tsv`: `pg_stat_statements` over each measured window (reset 1 s after it starts, read 1 s before it ends).
 - `prod-log-check.txt`: production's log lines over the run that name a problem (empty when clean).
@@ -59,7 +56,7 @@ On 21 Dec 2026 at 10:26 WIB, a knee search at 40–240 req/s drove k6 to 12 GB R
   | k6 (systemd scope, `nice 10`) | 0.15 | 768 MiB |
   | contract check under load (systemd scope, `nice 10`) | 0.05 | 256 MiB |
 
-  The containers get them from `docker update` (`stack.sh caps`, and every `run.sh`), and from `docker run` flags in `api.sh` and `stack.sh`, so a re-created container keeps them. Only `tikum-perf*` and `*_tikum-perf` containers are ever touched. k6 runs as `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0 -p CPUQuota=… nice -n 10 k6 …`; `k6-scope.txt` records the scope's `memory.max`, `memory.swap.max` and `cpu.max` as read from its cgroup, and `meta.json` the caps of every container as Docker holds them. Over its memory cap, k6 is OOM-killed inside its scope and the run is INVALID.
+  The containers get them from `docker update` (`stack.sh caps`, and every `run.sh`), and from `docker run` flags in `api.sh` and `stack.sh`, so a re-created container keeps them. Only `tikum-perf*` and `*_tikum-perf` containers are ever touched. k6 runs as `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0 -p CPUQuota=… nice -n 10 k6 …`. `stack.sh caps` prints the caps of every container as Docker holds them. Over its memory cap, k6 is OOM-killed inside its scope and the run is INVALID.
 - **Watchdog.** Every second during a run it reads `MemAvailable`, the 1-minute load average, `some avg10` of `/proc/pressure/memory`, and the production container's health (`docker inspect`, read only). When MemAvailable drops below 8 GiB, the load average passes 6, memory pressure passes 10, or `tikum-api-1` isn't `healthy`, it kills the k6 and contract scopes with SIGKILL and writes the reason to `INVALID` (`run.sh` exits 3).
 - **Before a run.** `run.sh` refuses to start between 02:45 and 03:30 WIB (production's storage-orphans job), when any watchdog limit is already crossed, or when the load average is over 3 (another heavy job is running).
 - **After a run.** `run.sh` searches production's journal since the run started (`journalctl CONTAINER_NAME=tikum-api-1`) for `ENOTFOUND`, `Health check failed` and `ERROR`. Any line is written to `prod-log-check.txt` and `run.sh` exits 4: stop the campaign and find out why before the next run.
@@ -265,6 +262,6 @@ Runners differ. Job 13 was about 25% faster across the board (`mixed (all)` at 7
 
 ## Caveats
 
-- Postgres, Kong and the API share the VM (4 arm64 cores) with the production API and unrelated containers. `host-before.txt` and `docker-stats.log` show when a neighbour was busy. Avoid 03:00 WIB (20:00 UTC), when the production storage-orphans job runs.
+- Postgres, Kong and the API share the VM (4 arm64 cores) with the production API and unrelated containers. `vmstat.log` and the load average in `meta.json` show when a neighbour was busy. Avoid 03:00 WIB (20:00 UTC), when the production storage-orphans job runs.
 - In production the database is remote, behind the Supavisor session pooler. Here Postgres is local behind a 2 ms each-way proxy, with no pooler.
 - The Supabase CLI binds the perf Kong and Postgres ports (55321, 55322) on all interfaces, as it does for the shared stack.
