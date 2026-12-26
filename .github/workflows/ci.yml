@@ -167,6 +167,8 @@ jobs:
       - id: paths
         run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
       - if: steps.paths.outputs.api != 'false'
+        run: .github/docker-in-memory.sh
+      - if: steps.paths.outputs.api != 'false'
         uses: actions/setup-node@v7
         with:
           node-version: 24
