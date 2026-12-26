@@ -772,6 +772,33 @@ void main() {
       },
     );
 
+    test("of a session takes the action's answer", () async {
+      final store = LocalStore(root, me['id'] as String);
+      final live = _RecordingTransport(backend);
+      final app = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          apiProvider.overrideWithValue(TikumApi(backend: backend, live: live)),
+          localStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(app.dispose);
+      final before = await app.read(sessionProvider('s2').future);
+      expect(before.isJoined, isFalse);
+
+      await app.read(sessionActionsProvider).join('s2');
+      final copy = asJson(await store.read('session/s2'));
+      expect(copy['my_participation_status'], 'joined');
+      expect(copy['distance_km'], before.distanceKm);
+      expect(app.read(sessionProvider('s2')).requireValue.isJoined, isTrue);
+      expect(live.paths.where((p) => p == '/sessions/s2'), hasLength(1));
+
+      // A session no page has loaded isn't loaded for the answer.
+      await app.read(sessionActionsProvider).join('s26');
+      expect(app.read(sessionProvider('s26').exists), isFalse);
+      expect(live.paths, isNot(contains('/sessions/s26')));
+    });
+
     test("is only the signed-in user's", () async {
       await LocalStore(root, 'u-before').write('me', me);
 

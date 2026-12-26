@@ -576,10 +576,12 @@ bool _isTicket(Session s) => s.isUpcoming || s.isOngoing;
 
 // ---------------------------------------------------------------- actions
 
-/// Join / leave / invitation answers. Each call goes through [TikumApi] and
-/// then refreshes the providers that show session state, also when the API
-/// refuses it, so the screen shows what changed meanwhile. Errors are thrown
-/// as [TikumApiException] (e.g. 409 when full or after the deadline).
+/// Join / leave / invitation answers. Each call goes through [TikumApi]. The
+/// API's answer is the updated session, so [sessionProvider] takes it; the
+/// lists that show session state load again. When the API refuses, the
+/// session loads again too, so the screen shows what changed meanwhile.
+/// Errors are thrown as [TikumApiException] (e.g. 409 when full or after the
+/// deadline).
 class SessionActions {
   SessionActions(this._ref);
 
@@ -587,27 +589,18 @@ class SessionActions {
 
   TikumApi get _api => _ref.read(apiProvider);
 
-  Future<Session> join(String id) async {
-    try {
-      return Session.fromJson(asJson(await _api.post('/sessions/$id/join')));
-    } finally {
-      _refresh(id);
-    }
-  }
+  Future<Session> join(String id) =>
+      _answered(id, _api.post('/sessions/$id/join'));
 
   /// Joined -> left, with a [reason] for the host (required by the API);
   /// pending request -> cancelled, without one.
-  Future<Session> leave(String id, {String? reason}) async {
-    try {
-      final json = await _api.post(
-        '/sessions/$id/leave',
-        body: reason == null ? null : {'reason': reason},
-      );
-      return Session.fromJson(asJson(json));
-    } finally {
-      _refresh(id);
-    }
-  }
+  Future<Session> leave(String id, {String? reason}) => _answered(
+    id,
+    _api.post(
+      '/sessions/$id/leave',
+      body: reason == null ? null : {'reason': reason},
+    ),
+  );
 
   /// [status]: `accepted` (also joins), `declined`, or `pending` (undo a
   /// decline).
@@ -615,20 +608,39 @@ class SessionActions {
     String invitationId,
     String status,
     String sessionId,
-  ) async {
+  ) => _answered(
+    sessionId,
+    _api.patch('/invitations/$invitationId', body: {'status': status}),
+  );
+
+  /// Puts the answer to [request] into the session's provider, if one has
+  /// it loaded. The request sent no location, so the answer's distance is
+  /// from the Home area: the session keeps the one it shows.
+  Future<Session> _answered(String id, Future<Object?> request) async {
+    final provider = sessionProvider(id);
+    final store = _ref.read(localStoreProvider);
     try {
-      final json = await _api.patch(
-        '/invitations/$invitationId',
-        body: {'status': status},
-      );
-      return Session.fromJson(asJson(json));
+      final json = asJson(await request);
+      final shown = _ref.read(provider.exists)
+          ? _ref.read(provider).value
+          : null;
+      if (shown == null) {
+        _ref.invalidate(provider);
+        return Session.fromJson(json);
+      }
+      final kept = {...json, 'distance_km': ?shown.distanceKm};
+      final session = Session.fromJson(kept);
+      _ref.read(provider.notifier).answer(session, store, 'session/$id', kept);
+      return session;
+    } on Object {
+      _ref.invalidate(provider);
+      rethrow;
     } finally {
-      _refresh(sessionId);
+      _refreshLists();
     }
   }
 
-  void _refresh(String sessionId) {
-    _ref.invalidate(sessionProvider(sessionId));
+  void _refreshLists() {
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(mySessionsProvider);
     _ref.invalidate(yourTicketsProvider);
