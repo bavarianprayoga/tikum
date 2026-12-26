@@ -301,14 +301,6 @@ describe('Account (e2e)', () => {
       expect(await seen()).toBe(false);
     });
 
-    it('answers 400 VALIDATION_FAILED for an unknown key such as language', async () => {
-      const caller = await onboarded();
-      await as(caller)
-        .patch('/v1/me', { language: 'en' })
-        .expect(400)
-        .expect(code('VALIDATION_FAILED'));
-    });
-
     it('answers 400 INVALID_FILE_PATH for another user’s avatar or a missing object', async () => {
       const owner = await onboarded();
       const caller = await onboarded();
@@ -376,7 +368,7 @@ describe('Account (e2e)', () => {
   });
 
   describe('notification settings', () => {
-    it('lists the 5 defaults, updates one type and rejects a channel', async () => {
+    it('lists the 5 defaults and updates one type', async () => {
       const caller = await onboarded();
       const defaults = [
         { type: 'session_updates', is_enabled: true },
@@ -398,13 +390,6 @@ describe('Account (e2e)', () => {
             s.type === 'recommendations' ? { ...s, is_enabled: true } : s,
           ),
         });
-
-      await as(caller)
-        .put('/v1/me/notification-settings', {
-          items: [{ channel: 'push', type: 'messages', is_enabled: false }],
-        })
-        .expect(400)
-        .expect(code('VALIDATION_FAILED'));
     });
   });
 

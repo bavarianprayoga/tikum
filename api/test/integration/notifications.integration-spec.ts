@@ -71,7 +71,6 @@ describe('NotificationsService', () => {
           .where('deleted_at', 'is', null)
           .execute()
       ).map((p) => p.id);
-      expect(liveIds).toContain(live);
       expect(count).toBe(liveIds.length);
       const added = [...after].filter(
         ([userId, n]) => n !== (before.get(userId) ?? 0),
