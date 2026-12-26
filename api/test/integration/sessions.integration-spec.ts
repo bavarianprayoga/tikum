@@ -558,7 +558,7 @@ describe('ParticipantQuery', () => {
       await invite(declined, 'declined', '2026-11-10T00:00:00Z');
 
       const invited = await participants.invited(trx, id, host);
-      expect(invited.map((i) => [i.user_id, i.relationship])).toEqual([
+      expect(invited.map((i) => [i.user.id, i.user.relationship])).toEqual([
         [first, 'none'],
         [second, 'friends'],
       ]);
@@ -566,7 +566,7 @@ describe('ParticipantQuery', () => {
         session_id: id,
         source: 'friend',
         status: 'pending',
-        username: 'first',
+        user: { username: 'first' },
       });
     }));
 });

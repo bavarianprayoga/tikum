@@ -11,6 +11,7 @@ import {
   type RequestStatus,
 } from '../domain/chat-room.js';
 import {
+  hasUnread,
   inMessages,
   isArchived,
   isDirectRoomOf,
@@ -379,32 +380,20 @@ export class ChatRoomRepository {
       .innerJoin('chat_members as m', (join) =>
         join.onRef('m.chat_room_id', '=', 'r.id').on('m.user_id', '=', userId),
       )
-      .select(['m.last_read_at', 'r.request_status', 'r.created_by'])
+      .select(['r.request_status', 'r.created_by'])
       .where('r.id', '=', roomId)
       .forKeyShare('r')
       .executeTakeFirst();
     if (!member) return null;
-    const since = member.last_read_at;
-    const unread = await db
-      .selectFrom('messages')
-      .select('id')
-      .where('chat_room_id', '=', roomId)
-      .where('kind', '=', 'text')
-      .where('sender_id', '<>', userId)
-      .$if(since !== null, (q) => q.where('sent_at', '>', since!))
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom('message_hides as h')
-              .select('h.message_id')
-              .whereRef('h.message_id', '=', 'messages.id')
-              .where('h.user_id', '=', userId),
-          ),
-        ),
-      )
-      .limit(1)
-      .executeTakeFirst();
+    // A statement of its own after the lock: its snapshot has what a send
+    // that held the lock committed.
+    const { read_new } = await db
+      .selectFrom('chat_members as m')
+      .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+      .select(hasUnread(userId).as('read_new'))
+      .where('m.chat_room_id', '=', roomId)
+      .where('m.user_id', '=', userId)
+      .executeTakeFirstOrThrow();
     await db
       .updateTable('chat_members')
       .set({ last_read_at: sql`now()` })
@@ -412,7 +401,7 @@ export class ChatRoomRepository {
       .where('user_id', '=', userId)
       .execute();
     return {
-      readNew: unread !== undefined,
+      readNew: read_new,
       requestStatus: member.request_status as RequestStatus | null,
       createdBy: member.created_by,
     };
