@@ -101,6 +101,12 @@ final localStoreProvider = Provider<LocalStore?>((ref) => null);
 /// that one is.
 final unsentStoreProvider = Provider<LocalStore?>((ref) => null);
 
+/// The signed-in user's store of the session covers and profile photos the
+/// app downloaded (`TikumNetworkImage.store`). In a folder of its own: a store
+/// looks at every file it has before its first read, and the photos would hold
+/// up the answers of [localStoreProvider]. Overridden and null as that one is.
+final photoStoreProvider = Provider<LocalStore?>((ref) => null);
+
 /// An [AsyncNotifier] whose API answer is kept on the device
 /// ([localStoreProvider]): the app opens on the last answer while it loads
 /// the current one (architecture.md § Data freshness).
