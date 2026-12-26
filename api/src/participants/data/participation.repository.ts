@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
 import { insertSystemMessage } from '../../database/system-message.js';
 import {
@@ -122,16 +123,33 @@ export class ParticipationRepository {
       .execute();
   }
 
-  /** Writes a leave or an attendance mark. */
+  /** Writes a leave. */
   async update(db: Executor, participation: Participation): Promise<void> {
-    const { sessionId, userId, status, leftAt, attended } =
-      participation.toState();
+    const { sessionId, userId, status, leftAt } = participation.toState();
     await db
       .updateTable('participations')
-      .set({ status, left_at: leftAt, attended })
+      .set({ status, left_at: leftAt })
       .where('session_id', '=', sessionId)
       .where('user_id', '=', userId)
       .execute();
+  }
+
+  /**
+   * Writes the attendance marks of participations of one session in one
+   * statement: the app saves the whole list at once.
+   */
+  async saveAttendance(
+    db: Executor,
+    sessionId: string,
+    participations: readonly Participation[],
+  ): Promise<void> {
+    const marks = participations.map((p) => p.toState());
+    await sql`
+      update participations p
+      set attended = m.attended
+      from unnest(${marks.map((m) => m.userId)}::uuid[], ${marks.map((m) => m.attended)}::boolean[]) as m (user_id, attended)
+      where p.session_id = ${sessionId} and p.user_id = m.user_id
+    `.execute(db);
   }
 
   /** Joining: membership of the session chat and a `joined_session` message sent by the new participant. */
