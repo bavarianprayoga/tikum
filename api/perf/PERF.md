@@ -153,7 +153,7 @@ The #161 measurements are means over runs that alternated the fix with its base.
 | Trigram index for `/users` search (`pg_trgm` plus GIN on `profiles.name` and `profiles.username`) | Measured on the perf database only, then dropped | p99 115 → 109 (−5%), inside that endpoint's 30% noise floor; database time 25.4 → 20.9 ms per request |
 | `maxLifetimeSeconds` of 30 min on the warm pool | Removed before #156 merged | The 4 warm connections open together, so they would expire together, and nothing reopens them. |
 | A UNION rewrite of `/me/sessions` | Not attempted | It's 1.9 ms of database time on the load test (see above). |
-| Kysely compile cache, prepared statements, a bigger pool, compression, Nest's `NodeAdapter` | Not attempted | No measurable cost on the load test: Node spends about 4 ms of CPU per request, about 1 ms of it compiling queries. The pool never had more than 4 connections in use, and responses are small. `NodeAdapter` would also change responses: no ETag or 304, and no `req.host`. |
+| Kysely compile cache, prepared statements, a bigger pool, Nest's `NodeAdapter` | Not attempted | No measurable cost on the load test: Node spends about 4 ms of CPU per request, about 1 ms of it compiling queries. The pool never had more than 4 connections in use. `NodeAdapter` would also change responses: no ETag or 304, and no `req.host`. |
 
 On 21 Dec at 10:26 WIB, the first knee search drove k6 to 12 GB RSS and the VM thrashed. Production failed to resolve the pooler's hostname (DNS `ENOTFOUND`) for about a minute: 9 job errors and one failed health check, with no user requests affected and no restart. Since then the harness has run under hard caps and a watchdog, which stops a run when the host runs short of memory, its load rises, or production turns unhealthy ([README.md § Safety](README.md#safety)).
 
@@ -193,7 +193,7 @@ Ordered by expected effect on production p99.
 | Trigram index for `/users` search | Migration that re-adds `pg_trgm`, dropped in #101 | −5% p99 on the load test | Measured, inside the noise. Not recommended now. |
 | Home's six reads at once; chat messages' three reads at once | Code; commits 3f097b5 and a9c30f6 | `/home` p50 −15 ms; chat messages p50 and p95 −8 ms; p99 flat on the load test | Measured, reverted under the p99 rule. They may do better on the hosted database, whose CPU isn't capped at 0.7. |
 | Hedged reads | A retry | Cuts single stalls | Not recommended: it adds a retry and doubles load during stalls. |
-| CORS `maxAge`, response compression | New response headers | `maxAge` saves the web build's preflight; compression helps only with large payloads | The app is Android-only and sends no preflight; payloads are small. |
+| CORS `maxAge` | A new response header | Saves the web build's preflight | The app is Android-only and sends no preflight. |
 
 #161 also asks for one decision: categories are now cached for the life of the API process. Changes through migrations are safe, because a deploy applies them before it starts the API. A manual edit to `categories` on the hosted database would show only after the next restart.
 
