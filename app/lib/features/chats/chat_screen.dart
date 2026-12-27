@@ -259,6 +259,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Messages that came over Realtime while the chat was open.
   final Set<String> _live = {};
 
+  /// What the next reload is for: the time of each change signal, null for
+  /// anything else.
+  List<DateTime?> _changes = [];
+
   /// A reload is on its way; [_reloadAgain] once more after it, for what
   /// changed since it started. However many events a busy group sends, the
   /// chat has one reload running and at most one waiting.
@@ -283,8 +287,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   /// Anything else changed, or may have while the channel was down.
-  Future<void> _reload() async {
+  Future<void> _reload([DateTime? changedAt]) async {
     if (!mounted) return;
+    _changes.add(changedAt);
     if (_reloading) {
       _reloadAgain = true;
       return;
@@ -293,6 +298,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // Offline until now: the room and the messages wait for my id from Me.
     retryFailed(ref, [meProvider]);
     do {
+      final changes = _changes;
+      _changes = [];
+      if (!changes.contains(null)) {
+        _reloadAgain = false;
+        ref
+          ..invalidate(chatsProvider)
+          ..invalidate(chatRequestsProvider);
+        await _actions.reloadChanged(widget.chatId, changes.nonNulls);
+        continue;
+      }
       _reloadAgain = false;
       await _actions.reload(widget.chatId);
     } while (_reloadAgain && mounted);

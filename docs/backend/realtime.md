@@ -84,7 +84,9 @@ final channel = supabase
         column: 'chat_room_id',
         value: roomId,
       ),
-      callback: (_) => onRoomChange(),
+      callback: (change) => onRoomChange(
+        DateTime.tryParse('${change.newRecord['changed_at']}'),
+      ),
     )
     .onBroadcast(event: 'typing', callback: onTyping)
     .subscribe((status, _) {
@@ -112,11 +114,13 @@ The payload is only a signal: the messages themselves come from the API, as [Mes
 | Event | The chat screen |
 | --- | --- |
 | `INSERT` of a text message | `GET /v1/chats/{room}/messages?after={newest loaded id}`, unless that message is loaded already. If it brings messages from others while the chat is in view, `POST /v1/chats/{room}/read`; otherwise once the chat is in view again. |
-| `UPDATE` of a message (an edit or unsend), `INSERT` of a system message, `chat_room_changes` | A reload: `GET /v1/chats/{room}`, for the members, the pin and the read receipts, and as many of the latest messages as were loaded, up to 100 per page. |
+| `UPDATE` of a message (an edit or unsend), `INSERT` of a system message | A reload: `GET /v1/chats/{room}`, for the members, the pin and the read receipts, and as many of the latest messages as were loaded, up to 100 per page. |
+| `chat_room_changes` | `GET /v1/chats/{room}`. If the change was a read, that's all; otherwise the messages too, as in a reload. |
 
 - **`after` misses nothing.** Messages are inserted under the room's row lock, so one stored later always sorts later ([chats.md § GET /chats/{id}/messages](api/chats.md#get-chatsidmessages)). Attachments are inserted in the same transaction as the message, so they're present when the event arrives.
 - **My own message** comes back as an event, often before its `POST` is answered. The event and the outbox share one request for it.
 - **Bursts.** A chat has at most one reload running and one waiting, however many events come in.
+- **Which change was a read.** A read stores its time in one transaction as the reader's `last_read_at` and as the row's `changed_at`, so the app looks for the event's `changed_at` among the room's `members`, to the millisecond, which is all the API answers. A read changes only the ticks, and those come from the room. Whenever the app can't be sure, the messages load too: no member has that time (a reaction, a pin, or a read that a newer one replaced), the event has none, or the room couldn't load. So they do when they were loaded over 50 minutes ago, as their signed URLs last an hour ([storage.md § Reading files](storage.md#reading-files)).
 - **Reads.** A `chat_room_changes` event never marks the room read: a reaction, a pin or someone else's read brings no new message. Marking it read there would let one new message in a room with k open chats cause k reads, each touching the row and waking the k chats again: k² more reads and reloads.
 - **Lists.** The Social tab's lists are refreshed too.
 

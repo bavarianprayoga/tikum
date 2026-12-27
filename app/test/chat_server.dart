@@ -48,6 +48,9 @@ class ChatServer implements ApiTransport {
   /// The chat's own requests fail with a 500.
   bool broken = false;
 
+  /// GET /chats/{id} fails, and nothing else.
+  bool brokenRoom = false;
+
   /// The chat's GETs and sends wait for this.
   Completer<void>? hold;
 
@@ -134,6 +137,14 @@ class ChatServer implements ApiTransport {
   /// [user] has read the chat, up to message [id] or to the newest one.
   void readBy(String user, [String? id]) => _reads[user] =
       (id == null ? _messages.last : _find(id))['sent_at'] as String;
+
+  /// [user] reads the chat at [time], to the microsecond as the database has
+  /// it. The API answers it to the millisecond.
+  void readAt(String user, DateTime time) =>
+      _reads[user] = DateTime.fromMillisecondsSinceEpoch(
+        time.millisecondsSinceEpoch,
+        isUtc: true,
+      ).toIso8601String();
 
   Map<String, Object?> _quote(String id) {
     final m = _find(id);
@@ -225,6 +236,7 @@ class ChatServer implements ApiTransport {
       return page;
     }
     if (method == 'GET' && path == '/chats/$room') {
+      if (brokenRoom) throw const TikumApiException(400, genericErrorMessage);
       final answer = Map<String, Object?>.of(
         await backend.handle(method, path) as Map<String, Object?>,
       );
@@ -301,7 +313,7 @@ class MemoryStore extends Fake implements LocalStore {
 /// Supabase Realtime for the open chat: the test calls what the screen gave.
 class ChatEvents implements ChatLive, ChatChannel {
   late void Function(String messageId) onMessage;
-  late void Function() onRoomChange;
+  late void Function([DateTime? changedAt]) onRoomChange;
   late void Function(String userId, bool typing) onTyping;
 
   @override
@@ -309,7 +321,7 @@ class ChatEvents implements ChatLive, ChatChannel {
     String chatRoomId, {
     required String meId,
     required void Function(String messageId) onMessage,
-    required void Function() onRoomChange,
+    required void Function([DateTime? changedAt]) onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   }) {
     this
