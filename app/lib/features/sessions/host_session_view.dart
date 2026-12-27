@@ -328,7 +328,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   }
 
   Widget _actionBar(BuildContext context, WidgetRef ref, Session s) {
-    void chat() => openSessionChat(context, ref, s.id);
+    void chat() => openSessionChat(context, ref, s);
 
     if (s.isInactive) {
       return TikumActionBar(primaryLabel: 'View chat', onPrimary: chat);

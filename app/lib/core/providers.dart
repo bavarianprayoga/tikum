@@ -1482,15 +1482,34 @@ class ChatActions {
     _refresh(chatId);
   }
 
-  /// POST /chats {type: direct, user_id}: the existing direct chat or a new
-  /// one (a message request when we are not friends). Returns its id.
+  /// The id of the direct chat with [userId]: a friend's from the loaded
+  /// chats, else from POST /chats {type: direct, user_id}, which finds it or
+  /// makes a new one (a message request when we are not friends).
   Future<String> openDirect(String userId) async {
+    final known = _friendChat(userId);
+    if (known != null) return known;
     final json = await _api.post(
       '/chats',
       body: {'type': 'direct', 'user_id': userId},
     );
     _refreshLists();
     return asJson(json)['id'] as String;
+  }
+
+  /// The direct chat with [userId] in the loaded chats, never loading them
+  /// for it. Only a friend's: the API refuses a chat once either of us
+  /// blocked the other, which ends the friendship. The device copy may be
+  /// from before that.
+  String? _friendChat(String userId) {
+    if (!_ref.read(chatsProvider.exists)) return null;
+    final chats = _ref.read(chatsProvider).value;
+    if (chats == null || _ref.read(chatsProvider.notifier).showsCopy) {
+      return null;
+    }
+    for (final ChatRoom(:id, :otherUser) in chats) {
+      if (otherUser?.id == userId && otherUser!.isFriend) return id;
+    }
+    return null;
   }
 
   /// POST /chats {type: group, name, member_ids} (friends only). Returns
