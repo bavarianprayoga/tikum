@@ -1,13 +1,14 @@
 import 'dart:async' show Completer, unawaited;
 import 'dart:io' show Directory;
 
+import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/widgets/labels.dart' show TikumSectionTitle;
 import 'package:go_router/go_router.dart';
 import 'package:tikum/core/widgets/pull_to_refresh.dart';
-import 'package:material_ui/material_ui.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold, SnackBar;
 import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
@@ -30,6 +31,10 @@ class _RecordingTransport implements ApiTransport {
   final SampleBackend _backend;
   final paths = <String>[];
 
+  /// The path of each POST, which [answerPosts] holds back when set.
+  final posts = <String>[];
+  Completer<void>? answerPosts;
+
   /// The `status` of each GET /friends: null (friends), `incoming` or
   /// `outgoing`.
   final friendStatuses = <String?>[];
@@ -43,11 +48,15 @@ class _RecordingTransport implements ApiTransport {
     String path, {
     Map<String, String>? query,
     Object? body,
-  }) {
+  }) async {
     if (method == 'GET') {
       paths.add(path);
       if (path == '/friends') friendStatuses.add(query?['status']);
       if (path == '/chats') chatFilters.add(query?['filter']);
+    }
+    if (method == 'POST') {
+      posts.add(path);
+      await answerPosts?.future;
     }
     return _backend.handle(method, path, query: query, body: body);
   }
@@ -425,6 +434,134 @@ void main() {
     unawaited(router.push('/session/s19'));
     await tester.pumpAndSettle();
     expect(loads(), before + 1);
+  });
+
+  // An invitation changes only who is invited, which Invite friends shows by
+  // itself until it closes.
+  group('Invite friends', () {
+    const participants = '/sessions/s19/participants';
+    final invite = find.text('Invite');
+    final invited = find.text('Invited');
+
+    Future<_RecordingTransport> open(WidgetTester tester) async {
+      final transport = await _pumpHome(tester);
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+      unawaited(router.push('/session/s19'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Manage who's going"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invite friends'));
+      await tester.pumpAndSettle();
+      expect(invite, findsNWidgets(5));
+      transport.paths.clear();
+      return transport;
+    }
+
+    Future<void> inviteAll(WidgetTester tester) async {
+      while (invite.evaluate().isNotEmpty) {
+        await tester.ensureVisible(invite.first);
+        await tester.tap(invite.first);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    Future<void> swipeBack(WidgetTester tester) async {
+      for (final (method, progress) in [
+        ('startBackGesture', 0.0),
+        ('updateBackGestureProgress', 0.5),
+        ('commitBackGesture', 0.5),
+      ]) {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(method, {
+              'touchOffset': <double>[400, 300],
+              'progress': progress,
+              'swipeEdge': 1,
+            }),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+    }
+
+    for (final (how, leave) in <(String, Future<void> Function(WidgetTester))>[
+      ('its back button', (t) => t.tap(find.bySemanticsLabel('Back').last)),
+      ('the system back', (t) => t.binding.handlePopRoute()),
+      ('a back swipe', swipeBack),
+    ]) {
+      testWidgets('loads the participants once, when $how closes it', (
+        tester,
+      ) async {
+        final transport = await open(tester);
+
+        await inviteAll(tester);
+        expect(transport.posts, List.filled(5, '/sessions/s19/invitations'));
+        expect(transport.paths, isEmpty);
+        expect(invited, findsNWidgets(5));
+
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(invited, findsNothing);
+        expect(transport.paths, [participants]);
+
+        await tester.tap(find.text('Invite friends'));
+        await tester.pumpAndSettle();
+        expect(invited, findsNWidgets(5));
+        expect(invite, findsNothing);
+      });
+    }
+
+    testWidgets('loads nothing when it closes without an invitation', (
+      tester,
+    ) async {
+      final transport = await open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(invite, findsNothing);
+      expect(transport.paths, isEmpty);
+    });
+
+    testWidgets('closed before the answer, still shows Invited next time', (
+      tester,
+    ) async {
+      final transport = await open(tester);
+      final answer = transport.answerPosts = Completer<void>();
+      await tester.tap(invite.first);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      answer.complete();
+      await tester.pumpAndSettle();
+      expect(transport.paths, [participants]);
+
+      await tester.tap(find.text('Invite friends'));
+      await tester.pumpAndSettle();
+      expect(invited, findsOneWidget);
+      expect(invite, findsNWidgets(4));
+    });
+
+    testWidgets('loads the session again when an invitation is refused', (
+      tester,
+    ) async {
+      final transport = await open(tester);
+      // Cancelled on another phone.
+      await transport._backend.handle(
+        'POST',
+        '/sessions/s19/cancel',
+        body: {'reason': 'Not enough people'},
+      );
+      await tester.tap(invite.first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(invited, findsNothing);
+      expect(
+        transport.paths,
+        containsAll(<String>['/sessions/s19', participants]),
+      );
+    });
   });
 
   // architecture.md § Data freshness: the user's own actions reload the
