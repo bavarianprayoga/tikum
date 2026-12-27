@@ -1170,7 +1170,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
     required bool primaryDone,
   }) {
     final actions = ref.read(sessionActionsProvider);
-    void chat() => openSessionChat(context, ref, s.id);
+    void chat() => openSessionChat(context, ref, s);
     void contactHost() => openDirectChat(context, ref, s.host.id);
 
     switch (view) {
