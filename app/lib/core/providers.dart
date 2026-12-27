@@ -686,15 +686,31 @@ final draftsProvider = FutureProvider<List<Session>>((ref) async {
 /// [sessionId] only those not in the session (joined, host included, or
 /// requested), each with `invited` for a pending friend invitation, both
 /// from GET /sessions/{id}/participants. An empty [sessionId] lists all
-/// friends (New message). Dropped with its screen, so it doesn't keep
+/// friends (New message). The friends kept on the device show while the
+/// current ones load; the participants are always the API's answer, since
+/// they say who is invited. Dropped with its screen, so it doesn't keep
 /// [participantsProvider] alive.
 final friendsProvider = FutureProvider.autoDispose
     .family<List<FriendEntry>, String>((ref, sessionId) async {
-      final friends = await ref.watch(friendsListProvider.future);
-      if (sessionId.isEmpty) {
+      // Watched before any wait, so both load at the same time.
+      final answer = sessionId.isEmpty
+          ? null
+          : ref.watch(participantsProvider(sessionId).future);
+      // What the list shows without a current answer: null once it has one,
+      // so a first load without a copy doesn't build this twice.
+      final kept = ref.watch(
+        friendsListProvider.select(
+          (list) => list.isLoading || list.hasError ? list.value : null,
+        ),
+      );
+      // An empty copy may be out of date, so "No friends yet" waits.
+      final friends = kept == null || kept.isEmpty
+          ? await ref.watch(friendsListProvider.future)
+          : kept;
+      if (answer == null) {
         return [for (final f in friends) FriendEntry.fromFriendship(f)];
       }
-      final people = await ref.watch(participantsProvider(sessionId).future);
+      final people = await answer;
       final inSession = {
         for (final p in people.joined) p.id,
         for (final p in people.requests) p.id,

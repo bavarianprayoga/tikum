@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/auth/auth_state.dart';
+import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/location.dart';
 import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
@@ -72,14 +73,16 @@ Future<void> enterPickerTime(
 /// device store behind [displayPrefsProvider] (e.g. with `theme` = `light`
 /// to start in light mode); without it the defaults apply (Dark, Default
 /// size). [location] is the device's position, read when Home opens; null
-/// by default (location off). [api] replaces [fileBackedApi]. [settle]
-/// false stops at the first frame, for a page that keeps loading.
+/// by default (location off). [api] replaces [fileBackedApi]. [store] holds
+/// the device copies; without it none are kept. [settle] false stops at the
+/// first frame, for a page that keeps loading.
 Future<void> pumpTikumApp(
   WidgetTester tester, {
   bool signedIn = true,
   SharedPreferencesWithCache? prefs,
   GeoPoint? location,
   TikumApi? api,
+  LocalStore? store,
   bool settle = true,
 }) async {
   tester.view.physicalSize = const Size(1236, 2751);
@@ -96,6 +99,7 @@ Future<void> pumpTikumApp(
             () => AuthNotifier(const Ready(sampleUserId)),
           ),
         if (prefs != null) displayPrefsProvider.overrideWithValue(prefs),
+        if (store != null) localStoreProvider.overrideWithValue(store),
         fixedLocation(location),
       ],
       child: const TikumApp(),
