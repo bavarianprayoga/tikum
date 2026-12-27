@@ -9,9 +9,9 @@ REPO_DIR="$(cd "$PERF_DIR/../.." && pwd)"
 
 # Scratch state outside the repo: the generated supabase/ copy, the signing
 # key, tool downloads and run directories.
-PERF_HOME="${TIKUM_PERF_HOME:-$HOME/.cache/tikum-perf}"
-PERF_RUNS="${TIKUM_PERF_RUNS:-$PERF_HOME/runs}"
-PERF_LOCK="${TIKUM_PERF_LOCK:-$HOME/.cache/tikum-perf.lock}"
+PERF_HOME="$HOME/.cache/tikum-perf"
+PERF_RUNS="$PERF_HOME/runs"
+PERF_LOCK="$HOME/.cache/tikum-perf.lock"
 
 PROJECT_ID=tikum-perf
 NETWORK="supabase_network_${PROJECT_ID}"
@@ -34,10 +34,10 @@ TOXI_DB_PORT=15432   # inside the network: the API's DATABASE_URL
 TOXI_HTTP_PORT=15433 # inside the network: the API's SUPABASE_URL
 # One-way delay per direction; the session pooler in Singapore is ~4 ms a
 # round trip from the server.
-TOXI_LATENCY_MS="${TIKUM_PERF_LATENCY_MS:-2}"
+TOXI_LATENCY_MS=2
 
-# Overridable only to run a second API container from the same image (the CPU
-# profile, README § Safety); its name must still start with tikum-perf.
+# Overridable only to run a second API container beside the measured one (a CPU
+# profile, api.sh); its name must still start with tikum-perf.
 API_CONTAINER="${TIKUM_PERF_API_CONTAINER:-tikum-perf-api}"
 API_PORT="${TIKUM_PERF_API_PORT:-18080}"
 API_URL="http://127.0.0.1:${API_PORT}"
@@ -62,7 +62,7 @@ case "$(uname -m)" in
   *) echo "no pinned tools for $(uname -m)" >&2; exit 1 ;;
 esac
 TOXI_BIN="$PERF_HOME/bin/toxiproxy-server-${TOXI_VERSION}"
-K6_BIN="${TIKUM_PERF_K6:-$HOME/.local/bin/k6}"
+K6_BIN="$HOME/.local/bin/k6"
 
 # Refuse the ports and hosts of production and the shared stack, whatever the
 # environment overrides say.
@@ -86,7 +86,7 @@ PERF_CAPS=(
 )
 # k6 and the contract check run in transient systemd scopes (run_capped).
 K6_CPU_QUOTA=15%
-K6_MEMORY_MAX="${TIKUM_PERF_K6_MEMORY_MAX:-768M}"
+K6_MEMORY_MAX=768M
 CONTRACT_CPU_QUOTA=5%
 CONTRACT_MEMORY_MAX=256M
 
@@ -162,17 +162,14 @@ caps_json() {
   })'
 }
 
-# Each perf container's cgroup CPU throttling and memory peak, one line each:
-# name nr_periods nr_throttled throttled_usec usage_usec memory.peak
-container_cgroup_stats() {
-  local entry name id cg
-  for entry in "${PERF_CAPS[@]}"; do
-    read -r name _ <<<"$entry"
-    id="$(docker inspect -f '{{.Id}}' "$name" 2>/dev/null)" || continue
-    cg="/sys/fs/cgroup/system.slice/docker-$id.scope"
-    [ -d "$cg" ] || continue
-    echo "$name $(awk '/^(nr_periods|nr_throttled|throttled_usec|usage_usec) / { printf "%s=%s ", $1, $2 }' "$cg/cpu.stat")memory.peak=$(cat "$cg/memory.peak" 2>/dev/null || echo -)"
-  done
+# Waits for the perf lock and holds it until the script ends, on fd 9.
+take_perf_lock() {
+  mkdir -p "$(dirname "$PERF_LOCK")" "$PERF_RUNS"
+  exec 9>"$PERF_LOCK"
+  if ! flock -n 9; then
+    echo "waiting for the perf lock ($PERF_LOCK)" >&2
+    flock 9
+  fi
 }
 
 # Runs a command in its own transient systemd scope under the user manager,
@@ -184,17 +181,6 @@ run_capped() {
   systemd-run --user --scope --quiet --collect --unit="$unit" \
     -p MemoryMax="$mem" -p MemorySwapMax=0 -p CPUQuota="$cpu" -p TasksMax=256 \
     nice -n 10 "$@"
-}
-
-# The cgroup limits of a running scope, as the kernel applies them.
-scope_limits() {
-  local cg
-  cg="$(systemctl --user show -P ControlGroup "$1")"
-  [ -n "$cg" ] || return 1
-  echo "cgroup $cg"
-  for f in memory.max memory.swap.max cpu.max pids.max; do
-    echo "$f $(cat "/sys/fs/cgroup$cg/$f")"
-  done
 }
 
 # One look at the host. Prints the reason and returns 1 when a limit is crossed.
@@ -263,17 +249,4 @@ supabase_cli() {
 perf_psql() {
   docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$DB_CONTAINER" \
     psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"
-}
-
-# The machine's state before a run: a noisy neighbour shows up in the results.
-record_host_state() {
-  local out="$1"
-  {
-    echo "# $(date -u +%FT%TZ)"
-    echo "## uptime"; uptime
-    echo "## /proc/loadavg"; cat /proc/loadavg
-    echo "## free -m"; free -m
-    echo "## docker stats --no-stream"
-    docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}\t{{.BlockIO}}'
-  } >"$out" 2>&1
 }

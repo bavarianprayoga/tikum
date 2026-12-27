@@ -4,11 +4,7 @@ import { StorageClient, StorageUnknownError } from '@supabase/storage-js';
 import { UpstreamUnavailable } from '../../common/domain-error.js';
 import { timeoutFetch } from '../../common/timeout-fetch.js';
 import type { AppConfigService } from '../../config/env.js';
-import {
-  ObjectStorage,
-  type Bucket,
-  type SignedUpload,
-} from '../domain/object-storage.js';
+import { ObjectStorage, type Bucket } from '../domain/object-storage.js';
 
 /** docs/backend/architecture.md § Side effects: each Storage call gets 10 s. */
 const TIMEOUT_MS = 10_000;
@@ -32,15 +28,12 @@ export class SupabaseObjectStorage extends ObjectStorage {
     );
   }
 
-  async createSignedUploadUrl(
-    bucket: Bucket,
-    path: string,
-  ): Promise<SignedUpload> {
+  async createUploadToken(bucket: Bucket, path: string): Promise<string> {
     const { data, error } = await this.client
       .from(bucket)
       .createSignedUploadUrl(path);
     if (error) throw this.failure(error);
-    return { signedUrl: data.signedUrl, token: data.token };
+    return data.token;
   }
 
   async exists(bucket: Bucket, path: string): Promise<boolean> {

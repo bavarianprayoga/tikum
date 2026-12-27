@@ -11,18 +11,12 @@ import { SessionsService } from './sessions.service.js';
 export type ReminderJobData = SessionJobData & { kind: ReminderKind };
 
 /**
- * Handlers of the session queues (docs/backend/jobs.md § Session jobs). They
- * live here, with the sessions they change, and register their workers with
- * `JobsModule`, which sessions also schedule through: the module graph stays
- * sessions → jobs.
- *
- * Each handler locks the session, does nothing when the job is stale
- * (`expected_at` isn't the session's current instant) or the session isn't in
- * the status the transition starts from, and otherwise writes the transition
- * and its notifications in one transaction (jobs.md § Idempotency). Only
- * database errors throw, and pg-boss retries them. The session always
- * exists: only drafts are deleted, and drafts have no jobs; a published
- * session's participations and chat room reference it `on delete restrict`.
+ * Handlers of the session queues (docs/backend/jobs.md § Session jobs), here
+ * so the module graph stays sessions → jobs. Each locks the session, does
+ * nothing when the job is stale or the transition doesn't apply (§
+ * Idempotency), and otherwise writes the transition and its notifications in
+ * one transaction. The session always exists: only drafts are deleted, and
+ * drafts have no jobs.
  */
 @Injectable()
 export class SessionJobsService implements OnApplicationBootstrap {
@@ -166,11 +160,6 @@ export class SessionJobsService implements OnApplicationBootstrap {
     });
   }
 
-  /**
-   * The start's transition: a session still `open` either missed its
-   * deadline job and has its minimum, and is confirmed as the deadline would
-   * have, or is under the minimum and is cancelled.
-   */
   private async resolveStart(
     trx: Executor,
     session: Session,

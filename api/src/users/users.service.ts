@@ -140,12 +140,9 @@ export class UsersService implements OnApplicationBootstrap {
   }
 
   /**
-   * `DELETE /me`: the profile row is locked first, then the user's upcoming
-   * sessions in id order (session → participations → chat room). The same
-   * transaction queues `auth-user-delete`, whose handler soft-deletes the
-   * Auth user and is retried for about 12 hours while Auth fails (jobs.md §
-   * auth-user-delete). The avatar is removed after the commit; a failure is
-   * logged and left to `storage-orphans`.
+   * `DELETE /me` (me.md). The same transaction queues `auth-user-delete`
+   * (jobs.md). The avatar is removed after the commit; a failure is logged
+   * and left to `storage-orphans`.
    */
   async deleteAccount(userId: string): Promise<void> {
     const photo = await this.db.transaction().execute(async (trx) => {
@@ -164,13 +161,9 @@ export class UsersService implements OnApplicationBootstrap {
 
   /**
    * `DELETE /me`'s transaction (me.md), also a ban's (social.md § Reviewing
-   * reports), whose hosted sessions are removed (`hosted`): the profile
-   * locked, the user withdrawn from their upcoming sessions, their name taken
-   * out of other people's notifications, the social rows deleted and the
-   * profile anonymised. Returns the avatar to delete after
-   * the commit, or `null`. `401` for a profile already deleted, as by a
-   * concurrent `DELETE /me`; a ban locks the offender first and skips a
-   * deleted one.
+   * reports), whose hosted sessions are removed (`hosted`). Returns the
+   * avatar to delete after the commit, or `null`. `401` for a profile already
+   * deleted, as by a concurrent `DELETE /me`.
    */
   async deleteProfile(
     trx: Executor,
@@ -247,8 +240,8 @@ export class UsersService implements OnApplicationBootstrap {
    * `POST /me/password-changed`: a `password_changed` notice. Supabase Auth
    * changes the password, so the app reports it; a repeat call adds another.
    * Push stops on every device but the one holding `deviceToken` (`null`: it
-   * has none); `undefined`, from an app version that doesn't send it, leaves
-   * the tokens. The notice comes first: its foreign key locks the profile,
+   * has none); `undefined` leaves the tokens, because the app doesn't send it
+   * yet. The notice comes first: its foreign key locks the profile,
    * which `DELETE /me` locks before the tokens.
    */
   async passwordChanged(

@@ -32,7 +32,7 @@ describe('SupabaseObjectStorage', () => {
       ),
     );
     await expect(
-      storage.createSignedUploadUrl('avatars', 'u/a.jpg'),
+      storage.createUploadToken('avatars', 'u/a.jpg'),
     ).rejects.toBeInstanceOf(UpstreamUnavailable);
     await expect(storage.exists('avatars', 'u/a.jpg')).rejects.toMatchObject({
       status: 502,
@@ -54,7 +54,7 @@ describe('SupabaseObjectStorage', () => {
       ),
     );
     await expect(
-      storage.createSignedUploadUrl('avatars', 'u/a.jpg'),
+      storage.createUploadToken('avatars', 'u/a.jpg'),
     ).rejects.toBeInstanceOf(StorageApiError);
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
     await expect(storage.exists('avatars', 'u/a.jpg')).resolves.toBe(false);

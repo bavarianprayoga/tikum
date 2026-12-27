@@ -14,6 +14,7 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { FriendsService } from '../friends.service.js';
 import {
@@ -24,7 +25,6 @@ import {
 } from './friendship.presenter.js';
 import {
   acceptFriendRequestSchema,
-  friendshipIdParamSchema,
   listFriendsQuerySchema,
   listFriendsResponseSchema,
   removeFriendQuerySchema,
@@ -85,7 +85,7 @@ export class FriendsController {
   @ApiOkResponse({ standardSchema: friendshipSchema })
   async accept(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: friendshipIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: acceptFriendRequestSchema }) _body: unknown,
   ) {
     const friendship = await this.friends.accept(user.id, id);
@@ -96,7 +96,7 @@ export class FriendsController {
   @HttpCode(204)
   async remove(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: friendshipIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Query({ schema: removeFriendQuerySchema }) query: RemoveFriendQuery,
   ): Promise<void> {
     await this.friends.remove(user.id, id, query.status);

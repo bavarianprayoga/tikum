@@ -28,7 +28,7 @@ export function relationshipTo(userRef: string, viewerId: string) {
   const user = sql.ref(userRef);
   return sql<Relationship>`coalesce(
     (
-      select ${relationshipOf('f', viewerId)} from friendships f
+      select ${relationshipOf(viewerId)} from friendships f
       where ${isPairOf(userRef, viewerId)}
     ),
     (select 'blocked' from blocks b where b.blocker_id = ${viewerId}::uuid and b.blocked_id = ${user}),
@@ -36,11 +36,11 @@ export function relationshipTo(userRef: string, viewerId: string) {
   )`;
 }
 
-/** `relationship` of the other person of the viewer's friendship row `friendshipRef` names. */
-export function relationshipOf(friendshipRef: string, viewerId: string) {
+/** `relationship` of the other person of the viewer's row in `friendships as f`. */
+export function relationshipOf(viewerId: string) {
   return sql<Relationship>`case
-    when ${sql.ref(`${friendshipRef}.status`)} = 'accepted' then 'friends'
-    when ${sql.ref(`${friendshipRef}.requester_id`)} = ${viewerId}::uuid then 'request_sent'
+    when f.status = 'accepted' then 'friends'
+    when f.requester_id = ${viewerId}::uuid then 'request_sent'
     else 'request_received'
   end`;
 }
@@ -86,6 +86,18 @@ export function hiddenByBlock(viewerId: string) {
     where vp.session_id = s.id and vp.user_id = ${viewerId}::uuid
       and vp.status = 'joined'
   ))`;
+}
+
+/**
+ * `true` when the viewer may see the session `s` (sessions.md §
+ * Visibility): it isn't someone else's draft, and no block hides it.
+ * `acrossBlock` leaves the blocks out.
+ */
+export function visibleTo(viewerId: string, acrossBlock = false) {
+  const published = sql<boolean>`(s.status <> 'draft' or s.host_id = ${viewerId}::uuid)`;
+  return acrossBlock
+    ? published
+    : sql<boolean>`(${published} and not ${hiddenByBlock(viewerId)})`;
 }
 
 /**

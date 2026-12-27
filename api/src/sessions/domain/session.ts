@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   DomainError,
   invalid,
@@ -287,7 +288,7 @@ export class SessionNotReschedulable extends DomainError {
   }
 }
 
-export class SessionNotJoinable extends DomainError {
+class SessionNotJoinable extends DomainError {
   constructor() {
     super(
       409,
@@ -297,25 +298,25 @@ export class SessionNotJoinable extends DomainError {
   }
 }
 
-export class NotFriendOfHost extends DomainError {
+class NotFriendOfHost extends DomainError {
   constructor() {
     super(403, 'NOT_FRIEND_OF_HOST', "Only the host's friends may join");
   }
 }
 
-export class RequestRejected extends DomainError {
+class RequestRejected extends DomainError {
   constructor() {
     super(409, 'REQUEST_REJECTED', 'The host rejected your request');
   }
 }
 
-export class SessionFull extends DomainError {
+class SessionFull extends DomainError {
   constructor() {
     super(409, 'SESSION_FULL', 'This session has no free spots.');
   }
 }
 
-export class HostCannotLeave extends DomainError {
+class HostCannotLeave extends DomainError {
   constructor() {
     super(
       409,
@@ -354,7 +355,7 @@ export class LocationRequired extends DomainError {
   }
 }
 
-export class AreaNotNearPin extends DomainError {
+class AreaNotNearPin extends DomainError {
   constructor() {
     super(
       400,
@@ -459,17 +460,6 @@ export function feePerPerson(s: {
   }
 }
 
-/** Equal values; times by instant, the pin by its coordinates. */
-function same(a: SessionFields[Field], b: SessionFields[Field]): boolean {
-  if (a instanceof Date || b instanceof Date)
-    return (
-      a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
-    );
-  if (typeof a === 'object' && typeof b === 'object' && a && b)
-    return a.lat === b.lat && a.lng === b.lng;
-  return a === b;
-}
-
 /** Sesi in the class diagram (docs/backend/architecture.md § Domain model). */
 export class Session {
   private constructor(private state: SessionState) {}
@@ -519,7 +509,7 @@ export class Session {
     const sent = merge({ ...EMPTY }, fields);
     const matches = (f: Field) =>
       (f === 'coverPhotoPath' && fields.coverPhotoPath === undefined) ||
-      same(sent[f], stored[f]) ||
+      isDeepStrictEqual(sent[f], stored[f]) ||
       (f === 'confirmationDeadline' &&
         sent.confirmationDeadline === null &&
         status === 'open' &&
@@ -550,10 +540,6 @@ export class Session {
 
   get areaId(): number | null {
     return this.state.areaId;
-  }
-
-  get placeId(): string | null {
-    return this.state.placeId;
   }
 
   get coverPhotoPath(): string | null {
@@ -618,9 +604,7 @@ export class Session {
   }
 
   /**
-   * A joined participant leaves: allowed on an `open` or `confirmed`
-   * session before its start (a cancelled or rescheduled one keeps its
-   * participants and its archived chat), after the deadline too
+   * A joined participant leaves before the start, after the deadline too
    * (participation.md § POST /sessions/{id}/leave). Returns whether
    * `fee_per_person.current` rose, which only happens on `split_total`.
    */
@@ -648,9 +632,9 @@ export class Session {
   }
 
   /**
-   * A joined participant's spot freed without the leave rules: their
-   * account was deleted (me.md § DELETE /me), and the caller picked the
-   * upcoming sessions. Returns whether `fee_per_person.current` rose.
+   * A joined participant's spot freed without the leave rules: their account
+   * was deleted, suspended or banned (me.md § DELETE /me), and the caller
+   * picked the upcoming sessions. Returns whether `fee_per_person.current` rose.
    */
   releaseSpot(): boolean {
     const before = this.feePerPerson!.current;
@@ -704,7 +688,6 @@ export class Session {
     }
   }
 
-  /** The state to persist. */
   toState(): Readonly<SessionState> {
     return this.state;
   }
@@ -746,15 +729,11 @@ export class Session {
   }
 
   /**
-   * `POST /sessions/{id}/reschedule` (UC-07): the replacement, `open` with
-   * the host joined, and this session `rescheduled`. The replacement copies
-   * this session's fields, `reserved_slots` included (sessions.md § POST /sessions/{id}/reschedule),
-   * with `fields` applied as on a draft (`null` clears). Two fields aren't
-   * copied: `confirmation_deadline` is the body's, else the default for the
-   * new `start_time` (`defaultDeadline`), and `cover_photo_path` is
-   * `cover`, the copy of this session's cover (or `null`), never the same
-   * object. The replacement passes the full `open` validation. Nothing
-   * changes when a rule fails.
+   * `POST /sessions/{id}/reschedule` (UC-07): the replacement, `open`, and
+   * this session `rescheduled`. The replacement copies this session's fields
+   * with `fields` applied as on a draft (`null` clears), except the deadline
+   * (the body's or the default) and the cover: `cover` is a copy, never the
+   * same object.
    */
   reschedule(
     id: string,
@@ -955,7 +934,8 @@ export class Session {
       };
 
     const changed = FIELDS.filter(
-      (f) => fields[f] !== undefined && !same(fields[f]!, this.state[f]),
+      (f) =>
+        fields[f] !== undefined && !isDeepStrictEqual(fields[f], this.state[f]),
     );
     const feeType =
       fields.feeType !== undefined ? fields.feeType : this.state.feeType;

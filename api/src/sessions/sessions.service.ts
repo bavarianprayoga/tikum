@@ -8,8 +8,10 @@ import { JobScheduler } from '../jobs/job-scheduler.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { InvitationRepository } from './data/invitation.repository.js';
 import { AreaRepository } from '../reference/data/area.repository.js';
-import { CategoryRepository } from '../reference/data/category.repository.js';
-import { NEARBY_AREA_COUNT } from '../reference/reference.service.js';
+import {
+  NEARBY_AREA_COUNT,
+  ReferenceService,
+} from '../reference/reference.service.js';
 import type { ImageContentType } from '../uploads/domain/upload.js';
 import { UploadsService, type Upload } from '../uploads/uploads.service.js';
 import {
@@ -55,7 +57,7 @@ export class SessionsService {
     private readonly query: SessionQuery,
     private readonly searchQuery: SessionSearchQuery,
     private readonly areas: AreaRepository,
-    private readonly categories: CategoryRepository,
+    private readonly reference: ReferenceService,
     private readonly uploads: UploadsService,
     private readonly scheduler: JobScheduler,
     private readonly notifications: NotificationsService,
@@ -67,12 +69,9 @@ export class SessionsService {
   }
 
   /**
-   * `POST /sessions`: a draft, or a published session with its host
-   * participation and chat. An `id` already stored as the caller's identical
-   * session is a retry (`200`); any other use of it is `409
-   * SESSION_ID_CONFLICT`. It's looked up before the rules, whose answer to a
-   * retry can differ (the clock). Concurrent requests with one `id`
-   * meet at the insert, and the later one finds the stored row.
+   * `POST /sessions`. An `id` already stored is looked up before the rules,
+   * whose answer to a retry can differ (the clock). Concurrent requests with
+   * one `id` meet at the insert, and the later one finds the stored row.
    */
   async create(
     hostId: string,
@@ -97,7 +96,7 @@ export class SessionsService {
       await this.uploads.checkCover(id, fields.coverPhotoPath);
     const rules = {
       now: new Date(),
-      categories: await this.categories.list(this.db),
+      categories: await this.reference.listCategories(),
     };
     const session = Session.create(
       id ?? randomUUID(),
@@ -128,7 +127,7 @@ export class SessionsService {
     // Storage is asked before the transaction, which never waits on HTTP.
     if (typeof patch.coverPhotoPath === 'string')
       await this.uploads.checkCover(id, patch.coverPhotoPath);
-    const categories = await this.categories.list(this.db);
+    const categories = await this.reference.listCategories();
 
     const { view, removedCover } = await this.db
       .transaction()
@@ -220,7 +219,7 @@ export class SessionsService {
     const { requesters, invitees } = await this.sessions.close(
       trx,
       session,
-      by === 'host' ? { event: 'cancelled', senderId: hostId } : null,
+      by === 'host' ? 'cancelled' : null,
     );
     const joined = await this.sessions.participantIds(trx, session.id);
     await this.notifications.notify(
@@ -262,7 +261,7 @@ export class SessionsService {
       reschedulable && old.coverPhotoPath !== null
         ? await this.uploads.copyCover(old.coverPhotoPath, replacementId)
         : null;
-    const categories = await this.categories.list(this.db);
+    const categories = await this.reference.listCategories();
 
     return this.db.transaction().execute(async (trx) => {
       const session = await this.lockAsHost(trx, userId, id);
@@ -279,10 +278,7 @@ export class SessionsService {
       await this.sessions.update(trx, session);
       const invitees = await this.sessions.rescheduleInvitees(trx, session);
       // The requesters whose request expires aren't notified (UC-07).
-      await this.sessions.close(trx, session, {
-        event: 'rescheduled',
-        senderId: userId,
-      });
+      await this.sessions.close(trx, session, 'rescheduled');
       if (invitees.length > 0)
         await this.invitations.insertInvitations(
           trx,
@@ -375,16 +371,15 @@ export class SessionsService {
   ): Promise<void> {
     await this.sessions.insertHostParticipationAndChat(trx, session);
     const { id, confirmationDeadline, startTime, endTime } = session.toState();
-    await this.scheduler.schedule(
-      trx,
-      'session-confirmation-deadline',
-      id,
-      confirmationDeadline!,
-    );
-    await this.scheduler.schedule(trx, 'session-start', id, startTime!);
-    await this.scheduler.schedule(trx, 'session-end', id, endTime!);
-    for (const kind of REMINDER_KINDS)
-      await this.scheduleReminder(trx, session, kind, now);
+    await this.scheduler.schedulePublished(trx, id, {
+      deadline: confirmationDeadline!,
+      start: startTime!,
+      end: endTime!,
+      reminders: REMINDER_KINDS.map((kind) => ({
+        kind,
+        at: session.reminderAt(kind),
+      })).filter(({ at }) => at > now),
+    });
     await this.notifications.notify(
       trx,
       {
@@ -409,12 +404,9 @@ export class SessionsService {
   }
 
   /**
-   * Effects of a regular edit (sessions.md § Published sessions): a moved
-   * deadline moves the deadline job and its reminder. A stale reminder runs
-   * as a no-op, because its `expected_at` no longer matches. Joined
-   * participants and pending requesters get `session_updated`, unless the
-   * edit changed nothing. An edit that confirms the session tells the joined
-   * participants it's confirmed instead.
+   * Effects of a regular edit (sessions.md § Published sessions). A reminder
+   * the edit made stale runs as a no-op. An edit that confirms the session
+   * tells the joined participants that instead of `session_updated`.
    */
   private async recordEdit(
     trx: Executor,
@@ -512,10 +504,8 @@ export class SessionsService {
     userId: string,
     id: string,
   ): Promise<Session> {
-    const session = await this.sessions.findForUpdate(trx, id);
+    const session = await this.sessions.findForUpdate(trx, id, userId);
     if (!session) throw new SessionNotFound();
-    if (session.hostId !== userId)
-      await this.find(trx, { userId, origin: null }, id);
     return session;
   }
 

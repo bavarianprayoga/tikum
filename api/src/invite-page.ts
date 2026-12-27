@@ -11,7 +11,7 @@ import { JAKARTA_DATE, JAKARTA_TIME } from './common/time.js';
 /** The app's Android package (app/android/app/build.gradle.kts). */
 const ANDROID_PACKAGE = 'com.tikum.tikum';
 
-/** The category photos in `assets/categories`, a session's cover when it has none. */
+/** The category photos in `assets/categories`, `<slug>.jpg`: a session's cover when it has none. */
 export const CATEGORY_IMAGES = [
   'automotive.jpg',
   'creative_learning.jpg',
@@ -34,11 +34,6 @@ export interface InvitePreview {
 /** "Sat 12 Dec, 12:00 · hachi grill" in Asia/Jakarta. */
 export function inviteDetail(start: Date, place: string): string {
   return `${JAKARTA_DATE.format(start)}, ${JAKARTA_TIME.format(start)} · ${place}`;
-}
-
-/** The category photo of `slug`, one of `CATEGORY_IMAGES`. */
-export function categoryImage(slug: string): string {
-  return `${slug}.jpg`;
 }
 
 const ESCAPES: Record<string, string> = {

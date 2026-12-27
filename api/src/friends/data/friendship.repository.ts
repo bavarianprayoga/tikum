@@ -36,7 +36,6 @@ function toFriendship(row: {
  */
 @Injectable()
 export class FriendshipRepository {
-  /** Whether `a` and `b` have an accepted friendship. */
   async areFriends(db: Executor, a: string, b: string): Promise<boolean> {
     const friends = await this.friendsAmong(db, a, [b]);
     return friends.length === 1;

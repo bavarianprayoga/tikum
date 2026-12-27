@@ -3,11 +3,6 @@ export const BUCKETS = ['avatars', 'session-covers', 'chat-media'] as const;
 
 export type Bucket = (typeof BUCKETS)[number];
 
-export interface SignedUpload {
-  signedUrl: string;
-  token: string;
-}
-
 /**
  * Port to the object store (docs/backend/architecture.md § Layers). An
  * abstract class so it doubles as the injection token. Every operation
@@ -15,11 +10,8 @@ export interface SignedUpload {
  * error it answers is not that.
  */
 export abstract class ObjectStorage {
-  /** A URL that authorises one upload to `path`; `upsert` is off. Valid 2 hours. */
-  abstract createSignedUploadUrl(
-    bucket: Bucket,
-    path: string,
-  ): Promise<SignedUpload>;
+  /** The token of a signed upload URL: it authorises one upload to `path`; `upsert` is off. Valid 2 hours. */
+  abstract createUploadToken(bucket: Bucket, path: string): Promise<string>;
 
   abstract exists(bucket: Bucket, path: string): Promise<boolean>;
 

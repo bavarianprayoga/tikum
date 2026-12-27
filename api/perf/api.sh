@@ -4,8 +4,6 @@
 #   api.sh build [ref]  build tikum-api:perf-<sha> (default HEAD); needs no stack
 #   api.sh up [ref]   build it unless it exists, run it on
 #                     127.0.0.1:$API_PORT, wait until healthy
-#   api.sh down       stop and remove the API container
-#   api.sh logs       the container's logs
 #
 # The container runs with its caps from lib.sh (README § Safety). With
 # TIKUM_PERF_PROF_DIR set, Node writes a CPU profile there when the container
@@ -67,7 +65,5 @@ up() {
 case "${1:-}" in
   build) build "${2:-HEAD}" ;;
   up) up "${2:-HEAD}" ;;
-  down) docker rm -f "$API_CONTAINER" >/dev/null 2>&1 || true ;;
-  logs) docker logs "$API_CONTAINER" ;;
-  *) echo "usage: $0 build [ref] | up [ref] | down | logs" >&2; exit 2 ;;
+  *) echo "usage: $0 build [ref] | up [ref]" >&2; exit 2 ;;
 esac

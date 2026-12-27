@@ -221,7 +221,7 @@ export class ChatsService implements OnApplicationBootstrap {
   ): Promise<Upload> {
     const membership = await this.rooms.find(this.db, roomId, userId);
     if (!membership) throw new ChatNotFound();
-    await this.checkSend(this.db, membership.room, userId);
+    membership.room.checkSend(membership.blocking);
     return this.uploads.createChatMediaUpload(roomId, messageId, contentType);
   }
 
@@ -241,24 +241,12 @@ export class ChatsService implements OnApplicationBootstrap {
     nextCursor: string | null;
     media: SignedUrls;
   }> {
-    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
-      throw new ChatNotFound();
-    const [param, cursor] =
-      page.before !== undefined
-        ? ['before', page.before]
-        : page.after !== undefined
-          ? ['after', page.after]
-          : ['around', page.around];
-    if (
-      cursor !== undefined &&
-      !(await this.messages.findInRoom(this.db, roomId, cursor))
-    )
-      throw invalid(param, 'The cursor is not a message of this chat');
     if (page.around !== undefined) {
       const items = await this.query.around(this.db, viewerId, roomId, {
         around: page.around,
         half: Math.floor(page.limit / 2),
       });
+      if (!items.length) await this.checkEmptyPage(viewerId, roomId, page);
       return {
         items,
         nextCursor: null,
@@ -266,6 +254,7 @@ export class ChatsService implements OnApplicationBootstrap {
       };
     }
     const rows = await this.query.messages(this.db, viewerId, roomId, page);
+    if (!rows.length) await this.checkEmptyPage(viewerId, roomId, page);
     const items = rows.slice(0, page.limit);
     return {
       items,
@@ -287,9 +276,9 @@ export class ChatsService implements OnApplicationBootstrap {
     nextCursor: string | null;
     media: SignedUrls;
   }> {
-    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
-      throw new ChatNotFound();
     const rows = await this.query.media(this.db, viewerId, roomId, page);
+    if (!rows.length && !(await this.rooms.isMember(this.db, roomId, viewerId)))
+      throw new ChatNotFound();
     const { items, nextCursor } = paginate(
       rows,
       page.limit,
@@ -301,10 +290,11 @@ export class ChatsService implements OnApplicationBootstrap {
   /**
    * `POST /chats/{id}/messages` (UC-08 steps 4–6), with the checks in the
    * order of chats.md: membership, the room's state under its row lock, the
-   * `id`, then the reply and the mentions of a new message. An `id` already stored as the caller's identical message in
-   * this room is a retry (`200`); any other use of it is `409
-   * MESSAGE_ID_CONFLICT`. Concurrent sends to the room wait on its lock, so
-   * an identical one finds the stored row. A new message queues its
+   * `id`, then the reply and the mentions of a new message. An `id` already
+   * stored as the caller's identical message in this room is a retry
+   * (`200`); any other use of it is `409 MESSAGE_ID_CONFLICT`. Concurrent
+   * sends to the room wait on its lock, so an identical one finds the stored
+   * row. A new message queues its
    * `chat-message-push` in the transaction. In a direct room whose other
    * member blocked the caller, the message is stored hidden from them for
    * good, and the push skips them (chats.md § Blocks). The attachments'
@@ -326,33 +316,25 @@ export class ChatsService implements OnApplicationBootstrap {
     },
   ): Promise<{ message: MessageView; created: boolean; media: SignedUrls }> {
     const message = Message.text({
-      id: fields.id,
+      ...fields,
       chatRoomId: roomId,
       senderId: callerId,
-      content: fields.content,
-      replyToId: fields.replyToId,
-      isForwarded: fields.isForwarded,
-      mentionIds: fields.mentionIds,
-      mentionRanges: fields.mentionRanges,
-      location: fields.location,
-      attachments: fields.attachments,
     });
-    await this.uploads.checkChatMedia(
-      roomId,
-      message.id,
-      fields.attachments.map((a) => ({
-        path: a.filePath,
-        mediaType: a.mediaType,
-      })),
-      fields.attachments.flatMap((a) =>
-        a.thumbnailPath === null ? [] : [a.thumbnailPath],
-      ),
-    );
+    await this.uploads.checkChatMedia(roomId, message.id, fields.attachments);
     const sent = await this.db.transaction().execute(async (trx) => {
-      const { room, member } = await this.lock(trx, roomId, callerId);
-      const block = await this.checkSend(trx, room, callerId);
-      const stored = await this.messages.find(trx, message.id);
-      if (stored) return this.retried(trx, callerId, stored, message);
+      const { room, member, blocking, blockedBy } = await this.lock(
+        trx,
+        roomId,
+        callerId,
+      );
+      room.checkSend(blocking);
+      // The insert reports a taken id. Only the reply and mention checks need
+      // it earlier: a retry may come after the quoted message was unsent or a
+      // mentioned member left.
+      if (message.replyToId !== null || message.mentionIds.length) {
+        const stored = await this.messages.find(trx, message.id);
+        if (stored) return this.retried(trx, callerId, stored, message);
+      }
       if (message.replyToId !== null)
         Message.checkQuotable(
           await this.messages.findInRoom(trx, roomId, message.replyToId),
@@ -370,8 +352,7 @@ export class ChatsService implements OnApplicationBootstrap {
           (await this.messages.find(trx, message.id))!,
           message,
         );
-      if (block.blockedBy)
-        await this.messages.hide(trx, message.id, block.blockedBy);
+      if (blockedBy) await this.messages.hide(trx, message.id, blockedBy);
       member.markReadAt(sentAt);
       await this.rooms.updateMember(trx, member);
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
@@ -400,11 +381,11 @@ export class ChatsService implements OnApplicationBootstrap {
     mentionRanges: MentionRange[],
   ): Promise<{ message: MessageView; media: SignedUrls }> {
     const edited = await this.db.transaction().execute(async (trx) => {
-      const { room } = await this.lock(trx, roomId, callerId);
+      const { room, blocking } = await this.lock(trx, roomId, callerId);
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkEditable(callerId);
-      await this.checkSend(trx, room, callerId);
+      room.checkSend(blocking);
       if (message.edit(content, mentionRanges, new Date()))
         await this.messages.edit(trx, message);
       return this.query.message(trx, callerId, messageId);
@@ -482,15 +463,19 @@ export class ChatsService implements OnApplicationBootstrap {
     emoji: ReactionEmoji,
   ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
-      const { room } = await this.lock(trx, roomId, callerId);
+      const { room, blocking, blockedBy } = await this.lock(
+        trx,
+        roomId,
+        callerId,
+      );
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkLive();
-      const block = await this.checkSend(trx, room, callerId);
+      room.checkSend(blocking);
       if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
       if (
         (await this.messages.react(trx, messageId, callerId, emoji)) &&
-        !block.blockedBy
+        !blockedBy
       )
         await this.rooms.touch(trx, roomId);
     });
@@ -520,12 +505,12 @@ export class ChatsService implements OnApplicationBootstrap {
    */
   pin(callerId: string, roomId: string, messageId: string): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
-      const { room } = await this.lock(trx, roomId, callerId);
+      const { room, blocking } = await this.lock(trx, roomId, callerId);
       room.checkPinner(callerId);
       const message = await this.messages.findInRoom(trx, roomId, messageId);
       if (!message) throw new MessageNotFound();
       message.checkLive();
-      await this.checkSend(trx, room, callerId);
+      room.checkSend(blocking);
       if (!room.pin(messageId)) return;
       room.acceptOnReply(callerId);
       await this.rooms.update(trx, room);
@@ -644,6 +629,28 @@ export class ChatsService implements OnApplicationBootstrap {
     });
   }
 
+  /**
+   * Why a page of messages is empty: `404` for a non-member, `400` for a
+   * cursor that isn't a message of the room, else it has nothing to show.
+   */
+  private async checkEmptyPage(
+    viewerId: string,
+    roomId: string,
+    page: MessagesPage,
+  ): Promise<void> {
+    if (!(await this.rooms.isMember(this.db, roomId, viewerId)))
+      throw new ChatNotFound();
+    // The query has one of them at most.
+    for (const param of ['before', 'after', 'around'] as const) {
+      const cursor = page[param];
+      if (
+        cursor !== undefined &&
+        !(await this.messages.findInRoom(this.db, roomId, cursor))
+      )
+        throw invalid(param, 'The cursor is not a message of this chat');
+    }
+  }
+
   /** A group chat of the caller and their friends (chats.md § POST /chats). */
   private createGroup(
     callerId: string,
@@ -687,13 +694,6 @@ export class ChatsService implements OnApplicationBootstrap {
     const membership = await this.rooms.findForUpdate(trx, roomId, userId);
     if (!membership) throw new ChatNotFound();
     return membership;
-  }
-
-  /** `ChatRoom.checkSend` for the caller; returns the blocks it read. */
-  private async checkSend(db: Executor, room: ChatRoom, userId: string) {
-    const block = await this.rooms.directBlock(db, room, userId);
-    room.checkSend({ blocked: block.blocking });
-    return block;
   }
 
   /** The stored message for a retried send, or `409 MESSAGE_ID_CONFLICT`. */

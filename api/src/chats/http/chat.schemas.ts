@@ -26,9 +26,6 @@ import {
 // docs/backend/api/chats.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const chatIdParamSchema = uuidSchema;
-export const messageIdParamSchema = uuidSchema;
-
 const distinct = (ids: string[]) => new Set(ids).size === ids.length;
 
 /** 1–49 distinct users: a group has at most 50 members with its creator. */

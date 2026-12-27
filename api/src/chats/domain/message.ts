@@ -8,31 +8,22 @@ import { type MediaType } from '../../uploads/domain/upload.js';
 import type { ChatRoomType } from './chat-room.js';
 
 export type MessageKind = 'text' | 'system';
-export type SystemEvent =
-  | 'group_created'
-  | 'member_added'
-  | 'left_group'
-  | 'joined_session'
-  | 'left_session'
-  | 'rescheduled'
-  | 'cancelled'
-  | 'message_pinned';
 
 /** `messages.content` (database.md § messages). */
-export const MAX_CONTENT_LENGTH = 4000;
+const MAX_CONTENT_LENGTH = 4000;
 
 /** Attachments per message (UC-08 S-1). */
-export const MAX_ATTACHMENTS = 10;
+const MAX_ATTACHMENTS = 10;
 
 /** Video length in seconds (chats.md § POST /chats/{id}/messages). */
-export const MAX_VIDEO_SECONDS = 60;
+const MAX_VIDEO_SECONDS = 60;
 
 /** How long the sender can edit a message after sending it (chats.md § Edit a message). */
-export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
 /** A shared location's `name` and `address` (chats.md § Share a location). */
-export const MAX_LOCATION_NAME_LENGTH = 100;
-export const MAX_LOCATION_ADDRESS_LENGTH = 200;
+const MAX_LOCATION_NAME_LENGTH = 100;
+const MAX_LOCATION_ADDRESS_LENGTH = 200;
 
 /** Members one message can mention (chats.md § Mentions). */
 export const MAX_MENTIONS = 20;

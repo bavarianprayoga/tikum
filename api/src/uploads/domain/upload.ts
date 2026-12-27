@@ -12,7 +12,7 @@ export class InvalidFilePath extends DomainError {
 }
 
 /** Image types every purpose accepts, with the extension of the object name (docs/backend/api/uploads.md). */
-export const IMAGE_EXTENSIONS = {
+const IMAGE_EXTENSIONS = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',

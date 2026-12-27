@@ -193,7 +193,7 @@ describe('Message.checkRetry', () => {
   });
 });
 
-describe('replies, reactions and Delete for me', () => {
+describe('Delete for me', () => {
   it('hides any text message, unsent ones too, but not system lines', () => {
     expect(() => stored().checkHideable()).not.toThrow();
     expect(() =>

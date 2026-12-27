@@ -6,20 +6,52 @@ import {
   type AuthUserDeleteData,
   type ChatMessagePushData,
   type NotificationDeliveryData,
+  type PublishedSessionJobs,
   type SessionQueue,
 } from '../job-scheduler.js';
 
 /**
  * `JobScheduler` on pg-boss. `upsert()` with a `singletonKey` moves the
  * queued job with that key or creates it; `send()` wouldn't deduplicate on a
- * `standard` queue (pg-boss: jobs). Delivery and account jobs need no key:
- * each change that creates one commits once. `fromKysely` runs the job's statements on
- * the caller's transaction (pg-boss: adapters).
+ * `standard` queue (pg-boss: jobs). A session being published has no jobs to
+ * move, so `insert()` creates them without looking first. Delivery and
+ * account jobs need no key: each change that creates one commits once.
+ * `fromKysely` runs the job's statements on the caller's transaction
+ * (pg-boss: adapters).
  */
 @Injectable()
 export class PgBossJobScheduler extends JobScheduler {
   constructor(private readonly boss: PgBoss) {
     super();
+  }
+
+  async schedulePublished(
+    db: Executor,
+    sessionId: string,
+    { deadline, start, end, reminders }: PublishedSessionJobs,
+  ): Promise<void> {
+    const options = { db: fromKysely(db) };
+    const job = (at: Date) => ({
+      data: { session_id: sessionId, expected_at: at.toISOString() },
+      singletonKey: sessionId,
+      startAfter: at,
+    });
+    await this.boss.insert(
+      'session-confirmation-deadline',
+      [job(deadline)],
+      options,
+    );
+    await this.boss.insert('session-start', [job(start)], options);
+    await this.boss.insert('session-end', [job(end)], options);
+    await this.boss.insert(
+      'session-reminder',
+      reminders.map(({ kind, at }) => ({
+        data: { session_id: sessionId, expected_at: at.toISOString(), kind },
+        singletonKey: `${sessionId}:${kind}`,
+        startAfter: at,
+      })),
+      options,
+    );
   }
 
   async schedule(

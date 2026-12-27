@@ -16,9 +16,8 @@ function hasMessage(viewerId: string) {
 
 /**
  * `true` when room `r` is the chat of a cancelled or rescheduled session: an
- * archived, read-only room (chats.md § Room types and membership). Written
- * this way it costs the chat list nothing measurable; an `exists` added
- * 0.8 ms per page for a user with 80 rooms (24 December 2026).
+ * archived, read-only room (chats.md § Room types and membership). A scalar
+ * subquery, not an `exists`, which is slower on the chat list.
  */
 export const isArchived = sql<boolean>`(r.type = 'session' and (
   select rs.status in ('cancelled', 'rescheduled') from sessions rs

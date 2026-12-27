@@ -42,11 +42,11 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  A signed upload URL for a session cover: [`POST /uploads`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/uploads.md#post-uploads) with `purpose: session_cover`. `session_id` is a new id here, for a session about to be created, or the id of one of the caller's sessions. In the app: upload the bytes with `uploadToSignedUrl(path, token, file)`, then send `path` as `cover_photo_path` in **Sessions → Create session** with the same `id`, or in **Update session**.
+  An upload token for a session cover: [`POST /uploads`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/uploads.md#post-uploads) with `purpose: session_cover`. `session_id` is a new id here, for a session about to be created, or the id of one of the caller's sessions. In the app: upload the bytes with `uploadToSignedUrl(path, token, file)`, then send `path` as `cover_photo_path` in **Sessions → Create session** with the same `id`, or in **Update session**.
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 201 | | `{ bucket: "session-covers", path: "{session_id}/{uuid}.{ext}", token, signed_url, expires_at }`, valid 2 hours |
+  | 201 | | `{ bucket: "session-covers", path: "{session_id}/{uuid}.{ext}", token }`, valid 2 hours |
   | 400 | `VALIDATION_FAILED` | Unsupported `content_type`, `session_id` missing or not a UUID |
   | 401 | `UNAUTHENTICATED` | Token missing, expired or not signed by the project |
   | 403 | `NOT_HOST` | The caller doesn't host the session |

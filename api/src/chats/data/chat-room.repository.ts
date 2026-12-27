@@ -16,12 +16,20 @@ import {
   isArchived,
   isDirectRoomOf,
   listedIn,
+  otherUserId,
 } from '../../read-models/chat-list.js';
 
-/** A room and the caller's membership of it. */
+/**
+ * A room and the caller's membership of it, with the blocks between the
+ * caller and the other member of a direct room: `blocking` when the caller
+ * blocked them, and `blockedBy`, the other member's id when they blocked the
+ * caller, else `null`. None in a room of another type.
+ */
 export interface Membership {
   room: ChatRoom;
   member: ChatMember;
+  blocking: boolean;
+  blockedBy: string | null;
 }
 
 /**
@@ -77,35 +85,6 @@ export class ChatRoomRepository {
       .where('user_id', '=', userId)
       .executeTakeFirst();
     return row !== undefined;
-  }
-
-  /**
-   * The blocks between `userId` and the other member of a direct room:
-   * `blocking` when `userId` blocked them, and `blockedBy`, the other
-   * member's id when they blocked `userId`, else `null`. None in a room of
-   * another type.
-   */
-  async directBlock(
-    db: Executor,
-    room: ChatRoom,
-    userId: string,
-  ): Promise<{ blocking: boolean; blockedBy: string | null }> {
-    const otherId = room.otherThan(userId);
-    if (otherId === null) return { blocking: false, blockedBy: null };
-    const rows = await db
-      .selectFrom('blocks')
-      .select('blocker_id')
-      .where((eb) =>
-        eb.or([
-          eb.and({ blocker_id: userId, blocked_id: otherId }),
-          eb.and({ blocker_id: otherId, blocked_id: userId }),
-        ]),
-      )
-      .execute();
-    return {
-      blocking: rows.some((r) => r.blocker_id === userId),
-      blockedBy: rows.some((r) => r.blocker_id === otherId) ? otherId : null,
-    };
   }
 
   /**
@@ -386,20 +365,24 @@ export class ChatRoomRepository {
       .executeTakeFirst();
     if (!member) return null;
     // A statement of its own after the lock: its snapshot has what a send
-    // that held the lock committed.
+    // that held the lock committed. `unread` reads `last_read_at` on that
+    // snapshot, so from before the update.
     const { read_new } = await db
-      .selectFrom('chat_members as m')
-      .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
-      .select(hasUnread(userId).as('read_new'))
-      .where('m.chat_room_id', '=', roomId)
-      .where('m.user_id', '=', userId)
-      .executeTakeFirstOrThrow();
-    await db
+      .with('unread', (qb) =>
+        qb
+          .selectFrom('chat_members as m')
+          .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+          .select(hasUnread(userId).as('read_new'))
+          .where('m.chat_room_id', '=', roomId)
+          .where('m.user_id', '=', userId),
+      )
       .updateTable('chat_members')
+      .from('unread')
       .set({ last_read_at: sql`now()` })
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
-      .execute();
+      .returning('unread.read_new')
+      .executeTakeFirstOrThrow();
     return {
       readNew: read_new,
       requestStatus: member.request_status as RequestStatus | null,
@@ -443,6 +426,14 @@ export class ChatRoomRepository {
         'm.last_read_at',
         'm.pinned_at',
         'm.archived_at',
+        sql<boolean>`exists (
+          select 1 from blocks b
+          where b.blocker_id = ${userId}::uuid and b.blocked_id = ${otherUserId(userId)}
+        )`.as('blocking'),
+        sql<string | null>`(
+          select b.blocker_id from blocks b
+          where b.blocker_id = ${otherUserId(userId)} and b.blocked_id = ${userId}::uuid
+        )`.as('blocked_by'),
       ])
       .where('r.id', '=', roomId)
       .where('m.user_id', '=', userId)
@@ -467,6 +458,8 @@ export class ChatRoomRepository {
         pinnedAt: row.pinned_at,
         archivedAt: row.archived_at,
       }),
+      blocking: row.blocking,
+      blockedBy: row.blocked_by,
     };
   }
 }

@@ -30,27 +30,6 @@ import {
 /** About 120 m from `PIN`, with the same nearest areas. */
 const NEAR_PIN = { lat: -6.2731, lng: 106.719 };
 
-const formatOf = (locale: string) => ({
-  date: new Intl.DateTimeFormat(locale, {
-    timeZone: 'Asia/Jakarta',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }),
-  time: new Intl.DateTimeFormat(locale, {
-    timeZone: 'Asia/Jakarta',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }),
-});
-const EN = formatOf('en-GB');
-/** `{when}` of the notification templates: "Sun 15 Nov at 19:00". */
-const when = (iso: string) => {
-  const instant = new Date(iso);
-  return `${EN.date.format(instant)} at ${EN.time.format(instant)}`;
-};
-
 describe('Reschedule (e2e)', () => {
   let jobs: SessionJobsService;
   // Ciater in Serpong, not among the 6 areas nearest to `PIN`.
@@ -149,7 +128,10 @@ describe('Reschedule (e2e)', () => {
     await expect(underMinimum()).resolves.toBe(true);
     const oldNotifications = await notificationsOf(old.id);
 
-    const next = times(120, 3);
+    const next = {
+      start_time: '2038-01-09T05:00:00.000Z',
+      end_time: '2038-01-09T08:00:00.000Z',
+    };
     const { body: replacement } = await reschedule(host, old.id, {
       ...next,
       confirmation_deadline: null,
@@ -228,7 +210,7 @@ describe('Reschedule (e2e)', () => {
         user_id,
         actor_id: host.id,
         type: 'invitation',
-        content: `Lina rescheduled Badminton Doubles to ${when(next.start_time)}.`,
+        content: 'Lina rescheduled Badminton Doubles to Sat 9 Jan at 12:00.',
       })),
     );
     for (const hidden of [blocker, blockedByHost])

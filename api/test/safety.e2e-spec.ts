@@ -407,106 +407,97 @@ describe('Blocks and reports (e2e)', () => {
     });
   });
 
-  describe('POST /reports', () => {
-    const report = (id: string) =>
-      db
-        .selectFrom('reports')
-        .selectAll()
-        .where('id', '=', id)
-        .executeTakeFirstOrThrow();
+  /** The caller's reports, oldest first. */
+  const reportsOf = (caller: TestUser) =>
+    db
+      .selectFrom('reports')
+      .selectAll()
+      .where('reporter_id', '=', caller.id)
+      .orderBy('created_at')
+      .execute();
 
-    it('reports a visible session, and a repeat while pending returns it unchanged', async () => {
+  describe('POST /reports', () => {
+    it('reports a visible session, and a repeat while pending leaves it unchanged', async () => {
       const caller = await onboarded();
       const host = await onboarded();
       const session = await createSession(host);
 
-      const { body } = await as(caller)
+      await as(caller)
         .post('/v1/reports', {
           session_id: session.id,
           reason: 'misleading_or_fake',
           details: "The venue doesn't exist.",
           hide_session: true,
         })
-        .expect(201);
-      expect(body).toEqual({
-        id: expect.any(String),
-        status: 'pending',
-        created_at: expect.any(String),
-      });
-      expect(await report(body.id)).toMatchObject({
-        reporter_id: caller.id,
-        session_id: session.id,
-        message_id: null,
-        user_id: null,
-        reason: 'misleading_or_fake',
-        details: "The venue doesn't exist.",
-        hide_session: true,
-        status: 'pending',
-      });
+        .expect(204);
+      const reports = await reportsOf(caller);
+      expect(reports).toMatchObject([
+        {
+          session_id: session.id,
+          message_id: null,
+          user_id: null,
+          reason: 'misleading_or_fake',
+          details: "The venue doesn't exist.",
+          hide_session: true,
+          status: 'pending',
+        },
+      ]);
 
-      const { body: repeat } = await as(caller)
+      await as(caller)
         .post('/v1/reports', {
           session_id: session.id,
           reason: 'spam_or_advertising',
         })
-        .expect(200);
-      expect(repeat).toEqual(body);
-      expect(await report(body.id)).toMatchObject({
-        reason: 'misleading_or_fake',
-        hide_session: true,
-      });
+        .expect(204);
+      expect(await reportsOf(caller)).toEqual(reports);
 
       // Once reviewed, the same target can be reported again.
-      await closeReport(db, body.id);
-      const { body: next } = await as(caller)
+      await closeReport(db, reports[0].id);
+      await as(caller)
         .post('/v1/reports', {
           session_id: session.id,
           reason: 'wrong_category',
         })
-        .expect(201);
-      expect(next.id).not.toBe(body.id);
-      expect(await report(next.id)).toMatchObject({
-        details: null,
-        hide_session: false,
-      });
+        .expect(204);
+      expect(await reportsOf(caller)).toMatchObject([
+        { id: reports[0].id },
+        { reason: 'wrong_category', details: null, hide_session: false },
+      ]);
     });
 
     it('hides the session on a repeat report, and a later one without it keeps it hidden', async () => {
       const caller = await onboarded();
       const session = await createSession(await onboarded());
-      const file = async (extra: object, status: number) => {
-        const { body } = await as(caller)
+      const file = async (extra: object) => {
+        await as(caller)
           .post('/v1/reports', {
             session_id: session.id,
             reason: 'something_else',
             ...extra,
           })
-          .expect(status);
-        return report(body.id);
+          .expect(204);
+        return (await reportsOf(caller)).map((r) => r.hide_session);
       };
-      expect(await file({}, 201)).toMatchObject({ hide_session: false });
-      expect(await file({ hide_session: true }, 200)).toMatchObject({
-        hide_session: true,
-      });
-      expect(await file({}, 200)).toMatchObject({ hide_session: true });
+      expect(await file({})).toEqual([false]);
+      expect(await file({ hide_session: true })).toEqual([true]);
+      expect(await file({})).toEqual([true]);
     });
 
     it('settles simultaneous reports of one target on one report', async () => {
       const caller = await onboarded();
       const host = await onboarded();
       const session = await createSession(host);
-      const responses = await Promise.all(
+      await Promise.all(
         [0, 1, 2].map(() =>
-          as(caller).post('/v1/reports', {
-            session_id: session.id,
-            reason: 'something_else',
-          }),
+          as(caller)
+            .post('/v1/reports', {
+              session_id: session.id,
+              reason: 'something_else',
+            })
+            .expect(204),
         ),
       );
-      expect(responses.map((r) => r.status).sort((x, y) => x - y)).toEqual([
-        200, 200, 201,
-      ]);
-      expect(new Set(responses.map((r) => r.body.id)).size).toBe(1);
+      expect(await reportsOf(caller)).toHaveLength(1);
     });
 
     it('answers 404 for sessions the caller may not see', async () => {
@@ -563,7 +554,7 @@ describe('Blocks and reports (e2e)', () => {
             user_id: target.id,
             reason: 'asked_for_more_than_listed_fee',
           })
-          .expect(201);
+          .expect(204);
       for (const id of [blocker.id, deleted.id, randomUUID()])
         await as(caller)
           .post('/v1/reports', { user_id: id, reason: 'something_else' })
@@ -587,39 +578,41 @@ describe('Blocks and reports (e2e)', () => {
       const session = await createSession(caller);
       await askToJoin(session.id, user);
 
-      const { body } = await as(caller)
+      await as(caller)
         .post('/v1/reports', {
           user_id: user.id,
           reason: 'harassment_or_unsafe_behaviour',
         })
-        .expect(201);
+        .expect(204);
       expect(await blocks(caller)).toEqual([]);
 
-      const { body: repeat } = await as(caller)
+      await as(caller)
         .post('/v1/reports', {
           user_id: user.id,
           reason: 'something_else',
           block_user: true,
         })
-        .expect(200);
-      expect(repeat).toEqual(body);
-      expect(await report(body.id)).toMatchObject({
-        reason: 'harassment_or_unsafe_behaviour',
-      });
+        .expect(204);
+      expect(await reportsOf(caller)).toMatchObject([
+        { user_id: user.id, reason: 'harassment_or_unsafe_behaviour' },
+      ]);
       expect(await blocks(caller)).toEqual([user.id]);
       expect(await pair(caller, user)).toEqual([]);
       expect(await joinRequest(session.id, user)).toBe('rejected');
 
       // A new report with block_user on a user already blocked.
       const other = await onboarded();
-      const { body: fresh } = await as(caller)
+      await as(caller)
         .post('/v1/reports', {
           user_id: other.id,
           reason: 'misleading_session_details',
           block_user: true,
         })
-        .expect(201);
-      expect(await report(fresh.id)).toMatchObject({ user_id: other.id });
+        .expect(204);
+      expect(await reportsOf(caller)).toMatchObject([
+        { user_id: user.id },
+        { user_id: other.id },
+      ]);
       expect((await blocks(caller)).sort()).toEqual([user.id, other.id].sort());
       await as(caller)
         .post('/v1/reports', {
@@ -627,7 +620,7 @@ describe('Blocks and reports (e2e)', () => {
           reason: 'something_else',
           block_user: true,
         })
-        .expect(200);
+        .expect(204);
       expect(await blocks(caller)).toHaveLength(2);
     });
 
@@ -653,27 +646,29 @@ describe('Blocks and reports (e2e)', () => {
         .returning('id')
         .executeTakeFirstOrThrow();
 
-      const { body } = await as(host)
+      await as(host)
         .post('/v1/reports', {
           message_id: message.id,
           reason: 'asks_for_personal_or_payment_details',
         })
-        .expect(201);
-      expect(await report(body.id)).toMatchObject({
-        message_id: message.id,
-        message_content: 'Transfer me first',
-        session_id: null,
-        user_id: null,
-      });
+        .expect(204);
+      expect(await reportsOf(host)).toMatchObject([
+        {
+          message_id: message.id,
+          message_content: 'Transfer me first',
+          session_id: null,
+          user_id: null,
+        },
+      ]);
       // The report keeps the text it was made on (social.md § POST /reports).
       await as(sender)
         .patch(`/v1/chats/${room.id}/messages/${message.id}`, {
           content: 'See you there',
         })
         .expect(200);
-      expect(await report(body.id)).toMatchObject({
-        message_content: 'Transfer me first',
-      });
+      expect(await reportsOf(host)).toMatchObject([
+        { message_content: 'Transfer me first' },
+      ]);
       for (const [caller, id] of [
         [outsider, message.id],
         [host, randomUUID()],
@@ -789,14 +784,10 @@ describe('Blocks and reports (e2e)', () => {
           reason: 'something_else',
           details: ` ${'x'.repeat(500)}\n`,
         })
-        .expect(201);
-      expect(
-        await db
-          .selectFrom('reports')
-          .select('details')
-          .where('reporter_id', '=', caller.id)
-          .execute(),
-      ).toEqual([{ details: 'x'.repeat(500) }]);
+        .expect(204);
+      expect(await reportsOf(caller)).toMatchObject([
+        { details: 'x'.repeat(500) },
+      ]);
     });
   });
 
@@ -805,12 +796,12 @@ describe('Blocks and reports (e2e)', () => {
       caller: TestUser,
       target: object,
       reason = 'something_else',
-    ) =>
-      (
-        await as(caller)
-          .post('/v1/reports', { ...target, reason })
-          .expect(201)
-      ).body.id as string;
+    ) => {
+      await as(caller)
+        .post('/v1/reports', { ...target, reason })
+        .expect(204);
+      return (await reportsOf(caller)).at(-1)!.id;
+    };
 
     const noticesOf = (user: TestUser) =>
       db
@@ -1326,10 +1317,6 @@ describe('Blocks and reports (e2e)', () => {
         .post(`/v1/sessions/${sessionId}/leave`, { reason: 'Busy' })
         .expect(200);
       expect(await embedded()).toBeNull();
-      const { body } = await as(guest)
-        .patch(`/v1/notifications/${id}`, { is_read: true })
-        .expect(200);
-      expect(body.session).toBeNull();
     });
 
     it('hides a blocked actor’s notifications from items, counts and marking, until unblocked', async () => {
@@ -1395,7 +1382,7 @@ describe('Blocks and reports (e2e)', () => {
       expect(await meCount()).toBe(2);
       await as(caller)
         .patch(`/v1/notifications/${fromActor}`, { is_read: true })
-        .expect(200);
+        .expect(204);
     });
   });
 });

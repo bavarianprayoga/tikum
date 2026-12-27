@@ -12,7 +12,7 @@ const ms = (v) => (v === undefined ? '–' : v < 10 ? v.toFixed(1) : Math.round(
 const pct = (v) => (v === undefined ? '–' : `${(v * 100).toFixed(2)}%`);
 
 /** { scenario: { all: stats, endpoints: { name: stats } }, dropped: {scenario: n} } from a k6 summary. */
-export function load(dir) {
+function load(dir) {
   const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
   const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
   const scenarios = {};
@@ -24,7 +24,7 @@ export function load(dir) {
     const s = at(scenario);
     if (metric === 'dropped_iterations') { s.dropped = m.values.count; continue; }
     const target = endpoint ? (s.endpoints[endpoint] ??= {}) : s.all;
-    if (metric === 'http_req_duration') Object.assign(target, { p50: m.values['p(50)'], p95: m.values['p(95)'], p99: m.values['p(99)'], max: m.values.max, avg: m.values.avg });
+    if (metric === 'http_req_duration') Object.assign(target, { p50: m.values['p(50)'], p95: m.values['p(95)'], p99: m.values['p(99)'], max: m.values.max });
     if (metric === 'http_req_failed') target.err = m.values.rate;
     if (metric === 'http_reqs') target.n = m.values.count;
   }
@@ -32,7 +32,7 @@ export function load(dir) {
 }
 
 /** One row per endpoint (isolated: each from its own scenario), then all together (mixed). */
-export function rows(run) {
+function rows(run) {
   const out = {};
   const { meta, scenarios } = run;
   if (meta.mode === 'isolated') {
@@ -56,7 +56,7 @@ function runReport(dir) {
   const run = load(dir);
   const { meta } = run;
   const lines = [];
-  lines.push(`## ${meta.mode} run ${dir.split('/').pop()}`, '');
+  lines.push(`## ${meta.mode} run ${basename(dir)}`, '');
   lines.push(`API ${meta.api_revision.slice(0, 12)} · ${meta.mode === 'steps' ? `steps ${meta.steps} req/s` : `${meta.rate} req/s${meta.mode === 'isolated' ? ' per endpoint' : ''}`} · warm-up ${meta.warmup_s} s (excluded) · measured ${meta.duration_s} s${meta.mode === 'isolated' ? ' per endpoint' : ''} · proxy +${meta.latency_ms_each_way} ms each way · load before ${meta.loadavg_before} · seed T0 ${meta.seed_t0}`, '');
   if (meta.mode === 'steps') {
     lines.push('| Target req/s | Requests | p50 ms | p95 ms | p99 ms | max ms | Errors | Dropped iterations |', '| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
@@ -109,28 +109,25 @@ function runReport(dir) {
 }
 
 function compare(dirs) {
-  const runs = dirs.map((d) => ({ dir: d, r: rows(load(d)), meta: load(d).meta }));
+  const runs = dirs.map((dir) => ({ dir, r: rows(load(dir)) }));
   const names = order(new Set(runs.flatMap((x) => Object.keys(x.r))));
   const lines = [];
   const label = (i) => `run ${i + 1}`;
-  lines.push(`Runs: ${runs.map((x, i) => `${label(i)} = ${x.dir.split('/').pop()}`).join(', ')}`, '');
-  const head = ['Endpoint', ...runs.flatMap((_, i) => [`${label(i)} p95`, `${label(i)} p99`])];
-  if (runs.length >= 2) head.push('|Δp95| ms', '|Δp95| %', '|Δp99| ms', '|Δp99| %');
+  lines.push(`Runs: ${runs.map((x, i) => `${label(i)} = ${basename(x.dir)}`).join(', ')}`, '');
+  const head = ['Endpoint', ...runs.flatMap((_, i) => [`${label(i)} p95`, `${label(i)} p99`]), '|Δp95| ms', '|Δp95| %', '|Δp99| ms', '|Δp99| %'];
   lines.push(`| ${head.join(' | ')} |`, `| --- | ${head.slice(1).map(() => '---:').join(' | ')} |`);
   for (const ep of names) {
     const cells = [ep];
     for (const x of runs) cells.push(ms(x.r[ep]?.p95), ms(x.r[ep]?.p99));
-    if (runs.length >= 2) {
-      const [a, b] = [runs[runs.length - 2].r[ep], runs[runs.length - 1].r[ep]];
-      if (a && b) {
-        const d95 = Math.abs(a.p95 - b.p95);
-        const d99 = Math.abs(a.p99 - b.p99);
-        cells.push(ms(d95), `${((d95 / Math.min(a.p95, b.p95)) * 100).toFixed(1)}%`, ms(d99), `${((d99 / Math.min(a.p99, b.p99)) * 100).toFixed(1)}%`);
-      } else cells.push('–', '–', '–', '–');
-    }
+    const [a, b] = runs.slice(-2).map((x) => x.r[ep]);
+    if (a && b) {
+      const d95 = Math.abs(a.p95 - b.p95);
+      const d99 = Math.abs(a.p99 - b.p99);
+      cells.push(ms(d95), `${((d95 / Math.min(a.p95, b.p95)) * 100).toFixed(1)}%`, ms(d99), `${((d99 / Math.min(a.p99, b.p99)) * 100).toFixed(1)}%`);
+    } else cells.push('–', '–', '–', '–');
     lines.push(`| ${cells.join(' | ')} |`);
   }
-  if (runs.length >= 2) lines.push('', 'Δ compares the last two runs listed; % is relative to the smaller of the two.');
+  lines.push('', 'Δ compares the last two runs listed; % is relative to the smaller of the two.');
   return lines.join('\n');
 }
 

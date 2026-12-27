@@ -13,6 +13,7 @@ import {
 import { NotificationRepository } from './data/notification.repository.js';
 import { NotificationNotFound, type Tab } from './domain/notification.js';
 import {
+  AFTER_ACTOR,
   NotificationFactory,
   type Notice,
 } from './domain/notification-factory.js';
@@ -51,7 +52,7 @@ export class NotificationsService implements OnApplicationBootstrap {
 
   /**
    * One row per recipient. The actor is never notified; their name is read
-   * for the templates that name them.
+   * only for the types whose template starts with it.
    */
   async notify(
     db: Executor,
@@ -62,7 +63,9 @@ export class NotificationsService implements OnApplicationBootstrap {
     const recipients = userIds.filter((id) => id !== actorId);
     if (recipients.length === 0) return;
     const actorName =
-      actorId === null ? null : await this.notifications.nameOf(db, actorId);
+      actorId !== null && notice.type in AFTER_ACTOR
+        ? await this.notifications.nameOf(db, actorId)
+        : null;
     await this.notifications.insert(
       db,
       this.factory.build(notice, actorName),
@@ -173,14 +176,9 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   /** `PATCH /notifications/{id}`: recipient only. */
-  async markRead(
-    userId: string,
-    id: string,
-    isRead: boolean,
-  ): Promise<NotificationView> {
+  async markRead(userId: string, id: string, isRead: boolean): Promise<void> {
     if (!(await this.notifications.markRead(this.db, userId, id, isRead)))
       throw new NotificationNotFound();
-    return (await this.query.find(this.db, userId, id))!;
   }
 
   /** `POST /notifications/read`: the tab, or every tab without one. */

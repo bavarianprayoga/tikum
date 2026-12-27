@@ -25,8 +25,6 @@ export const listNotificationsQuerySchema = z.strictObject({
   limit: limitSchema,
 });
 
-export const notificationIdParamSchema = uuidSchema;
-
 /** `PATCH /notifications/{id}`. */
 export const updateNotificationSchema = z.strictObject({
   is_read: z.boolean(),

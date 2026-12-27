@@ -6,7 +6,6 @@ import {
   PlacesProvider,
   type PlaceDetails,
 } from '../src/reference/domain/places-provider.js';
-import { ReverseGeocoder } from '../src/reference/domain/reverse-geocoder.js';
 import {
   as,
   code,
@@ -22,9 +21,9 @@ import {
 const DISTRICT = {
   code: '99.95.01',
   name: 'Ujisari',
-  city: 'Ujimulya',
   city_label: 'Ujimulya City',
 };
+const CITY = 'Ujimulya';
 // Squares of 0.01° side by side: (0, 90) lies in Pakujaya.
 const AREAS = [
   { code: '99.95.01.1001', name: 'Pakujaya', lng: 90.001 },
@@ -39,7 +38,6 @@ function details(lng: number): PlaceDetails {
     name: 'GOR Uji',
     address: 'Jl. Uji 1, Kec. Ujisari, Kota Ujimulya',
     location: { lat: 0, lng },
-    googleMapsUri: 'https://maps.google.com/?cid=1',
   };
 }
 
@@ -47,17 +45,16 @@ describe('Reference (e2e)', () => {
   const places = {
     autocomplete: vi.fn<PlacesProvider['autocomplete']>(),
     details: vi.fn<PlacesProvider['details']>(),
-  };
-  const geocoder = {
-    reverseGeocode: vi.fn<ReverseGeocoder['reverseGeocode']>(),
+    reverseGeocode: vi.fn<PlacesProvider['reverseGeocode']>(),
   };
 
   beforeAll(async () => {
-    await startApp([PlacesProvider, places], [ReverseGeocoder, geocoder]);
+    await startApp([PlacesProvider, places]);
     await db
       .insertInto('districts')
       .values({
         ...DISTRICT,
+        city: CITY,
         city_type: 'kota',
         center: sql<string>`extensions.st_point(90, 0, 4326)::extensions.geography`,
       })
@@ -70,7 +67,7 @@ describe('Reference (e2e)', () => {
           district_code: DISTRICT.code,
           name: a.name,
           district: DISTRICT.name,
-          city: DISTRICT.city,
+          city: CITY,
           boundary: sql<string>`extensions.st_multi(extensions.st_expand(extensions.st_point(${a.lng}, 0, 4326), 0.005))`,
         })),
       )
@@ -80,7 +77,7 @@ describe('Reference (e2e)', () => {
   beforeEach(() => {
     places.autocomplete.mockReset();
     places.details.mockReset();
-    geocoder.reverseGeocode.mockReset();
+    places.reverseGeocode.mockReset();
   });
 
   afterAll(async () => {
@@ -96,14 +93,27 @@ describe('Reference (e2e)', () => {
   });
 
   describe('GET /areas/districts', () => {
-    it('serves the list without a profile and filters by prefix', async () => {
-      const caller = await signUp();
-      const { body } = await as(caller).get('/v1/areas/districts').expect(200);
+    it('serves the list without a profile', async () => {
+      const { body } = await as(await signUp())
+        .get('/v1/areas/districts')
+        .expect(200);
       expect(body.items).toContainEqual(DISTRICT);
+    });
+
+    it('sends the list gzipped, and 304 without a body for its ETag', async () => {
+      const caller = await signUp();
+      const { headers } = await as(caller)
+        .get('/v1/areas/districts')
+        .set('Accept-Encoding', 'gzip')
+        .expect(200)
+        .expect('Content-Encoding', 'gzip')
+        .expect('Vary', /Accept-Encoding/);
 
       await as(caller)
-        .get('/v1/areas/districts?q=ujis')
-        .expect(200, { items: [DISTRICT] });
+        .get('/v1/areas/districts')
+        .set('Accept-Encoding', 'gzip')
+        .set('If-None-Match', headers.etag)
+        .expect(304, '');
     });
   });
 
@@ -113,7 +123,6 @@ describe('Reference (e2e)', () => {
       ['an empty lat', 'lat=&lng=90', ['lat']],
       ['a non-numeric lng', 'lat=0&lng=east', ['lng']],
       ['lat out of range', 'lat=91&lng=90', ['lat']],
-      ['limit 7', 'lat=0&lng=90&limit=7', ['limit']],
     ])('answers 400 VALIDATION_FAILED for %s', async (_case, query, path) => {
       await as(await onboarded())
         .get(`/v1/areas/nearby?${query}`)
@@ -124,19 +133,20 @@ describe('Reference (e2e)', () => {
         });
     });
 
-    it('lists the nearest areas with distance_km', async () => {
+    it('lists the 6 nearest areas, nearest first', async () => {
       const { body } = await as(await onboarded())
-        .get('/v1/areas/nearby?lat=0&lng=90&limit=2')
+        .get('/v1/areas/nearby?lat=0&lng=90')
         .expect(200);
-      expect(body.items).toEqual([
-        expect.objectContaining({ name: 'Pakujaya', distance_km: 0 }),
-        expect.objectContaining({ name: 'Sukamaju', distance_km: 0.7 }),
+      expect(body.items).toHaveLength(6);
+      expect(body.items.slice(0, 2)).toMatchObject([
+        { name: 'Pakujaya' },
+        { name: 'Sukamaju' },
       ]);
     });
   });
 
   describe('GET /places/autocomplete', () => {
-    it('biases towards lat/lng, else the home district, and adds the attribution', async () => {
+    it('biases towards lat/lng, else the home district', async () => {
       const caller = await onboarded({ home_district_code: DISTRICT.code });
       places.autocomplete.mockResolvedValue([
         { placeId: 'ChIJ1', primaryText: 'GOR Uji', secondaryText: 'Ujisari' },
@@ -152,7 +162,6 @@ describe('Reference (e2e)', () => {
               secondary_text: 'Ujisari',
             },
           ],
-          attribution: 'powered_by_google',
         });
       expect(places.autocomplete).toHaveBeenLastCalledWith('GOR', SESSION, {
         lat: expect.closeTo(0, 6),
@@ -209,22 +218,17 @@ describe('Reference (e2e)', () => {
         name: 'GOR Uji',
         address: 'Jl. Uji 1, Kec. Ujisari, Kota Ujimulya',
         location: { lat: 0, lng: 90 },
-        google_maps_uri: 'https://maps.google.com/?cid=1',
         area: {
           id: pakujaya.id,
           name: 'Pakujaya',
           district: DISTRICT.name,
           district_code: DISTRICT.code,
-          city: DISTRICT.city,
           city_label: DISTRICT.city_label,
         },
         nearby_areas: expect.any(Array),
       });
       expect(body.nearby_areas).toHaveLength(6);
-      expect(body.nearby_areas[0]).toEqual({
-        ...body.area,
-        distance_km: 0,
-      });
+      expect(body.nearby_areas[0]).toEqual(body.area);
     });
 
     it('answers area null with the nearby areas for a place outside every area', async () => {
@@ -259,23 +263,23 @@ describe('Reference (e2e)', () => {
 
   describe('GET /places/reverse-geocode', () => {
     it('is not captured by /places/{place_id} and returns the address and the area the pin lies in', async () => {
-      geocoder.reverseGeocode.mockResolvedValueOnce('Jalan Uji 1, Ujimulya');
+      places.reverseGeocode.mockResolvedValueOnce('Jalan Uji 1, Ujimulya');
       const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90.01')
         .expect(200);
       expect(places.details).not.toHaveBeenCalled();
-      expect(geocoder.reverseGeocode).toHaveBeenCalledWith({
+      expect(places.reverseGeocode).toHaveBeenCalledWith({
         lat: 0,
         lng: 90.01,
       });
       expect(body.address).toBe('Jalan Uji 1, Ujimulya');
       expect(body.area).toMatchObject({ name: 'Sukamaju' });
       expect(body.nearby_areas).toHaveLength(6);
-      expect(body.nearby_areas[0]).toEqual({ ...body.area, distance_km: 0 });
+      expect(body.nearby_areas[0]).toEqual(body.area);
     });
 
     it('answers address null where there is no address', async () => {
-      geocoder.reverseGeocode.mockResolvedValue(null);
+      places.reverseGeocode.mockResolvedValue(null);
       const { body } = await as(await onboarded())
         .get('/v1/places/reverse-geocode?lat=0&lng=90')
         .expect(200);
@@ -288,7 +292,7 @@ describe('Reference (e2e)', () => {
       const caller = await onboarded();
       places.autocomplete.mockResolvedValue([]);
       places.details.mockResolvedValue(details(90));
-      geocoder.reverseGeocode.mockResolvedValue(null);
+      places.reverseGeocode.mockResolvedValue(null);
 
       await as(caller)
         .get(`/v1/places/autocomplete?q=GOR&session_token=${SESSION}`)

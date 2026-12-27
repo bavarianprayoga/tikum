@@ -27,13 +27,10 @@ Nothing here talks to production. The scripts refuse API ports 8080 and 3000 and
 - `summary.json`: k6's summary.
 - `report.md`: per-endpoint tables.
 - `meta.json`: API revision, seed T0, rates, k6 version, harness commit and whether `api/perf` was dirty.
-- `host-before.txt`, `host-after.txt`: load average, memory and `docker stats --no-stream`.
-- `vmstat.log`, `docker-stats.log`: samples taken during the run.
+- `vmstat.log`: the host's CPU, memory and run queue every 5 s.
 - `tables-before.tsv`, `tables-after.tsv`: `pg_stat_user_tables` write and autovacuum counters.
 - `api-5xx.log`: API 5xx lines.
 - `contract-under-load.txt`: with `--contract` only.
-- `k6-scope.txt`, `k6-cgroup.log`: the k6 scope's limits as the kernel holds them, and its memory and CPU throttling every 2 s.
-- `cgroups-before.txt`, `cgroups-after.txt`: each perf container's CPU usage, throttling and memory peak.
 - `pg-activity.tsv`: the API's Postgres connections every second (app pool connections, active, idle in transaction, waiting on a lock; pg-boss's).
 - `pgss/<scenario>.tsv`: `pg_stat_statements` over each measured window (reset 1 s after it starts, read 1 s before it ends).
 - `prod-log-check.txt`: production's log lines over the run that name a problem (empty when clean).
@@ -59,7 +56,7 @@ On 21 Dec 2026 at 10:26 WIB, a knee search at 40–240 req/s drove k6 to 12 GB R
   | k6 (systemd scope, `nice 10`) | 0.15 | 768 MiB |
   | contract check under load (systemd scope, `nice 10`) | 0.05 | 256 MiB |
 
-  The containers get them from `docker update` (`stack.sh caps`, and every `run.sh`), and from `docker run` flags in `api.sh` and `stack.sh`, so a re-created container keeps them. Only `tikum-perf*` and `*_tikum-perf` containers are ever touched. k6 runs as `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0 -p CPUQuota=… nice -n 10 k6 …`; `k6-scope.txt` records the scope's `memory.max`, `memory.swap.max` and `cpu.max` as read from its cgroup, and `meta.json` the caps of every container as Docker holds them. Over its memory cap, k6 is OOM-killed inside its scope and the run is INVALID.
+  The containers get them from `docker update` (`stack.sh caps`, and every `run.sh`), and from `docker run` flags in `api.sh` and `stack.sh`, so a re-created container keeps them. Only `tikum-perf*` and `*_tikum-perf` containers are ever touched. k6 runs as `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0 -p CPUQuota=… nice -n 10 k6 …`. `stack.sh caps` prints the caps of every container as Docker holds them. Over its memory cap, k6 is OOM-killed inside its scope and the run is INVALID.
 - **Watchdog.** Every second during a run it reads `MemAvailable`, the 1-minute load average, `some avg10` of `/proc/pressure/memory`, and the production container's health (`docker inspect`, read only). When MemAvailable drops below 8 GiB, the load average passes 6, memory pressure passes 10, or `tikum-api-1` isn't `healthy`, it kills the k6 and contract scopes with SIGKILL and writes the reason to `INVALID` (`run.sh` exits 3).
 - **Before a run.** `run.sh` refuses to start between 02:45 and 03:30 WIB (production's storage-orphans job), when any watchdog limit is already crossed, or when the load average is over 3 (another heavy job is running).
 - **After a run.** `run.sh` searches production's journal since the run started (`journalctl CONTAINER_NAME=tikum-api-1`) for `ENOTFOUND`, `Health check failed` and `ERROR`. Any line is written to `prod-log-check.txt` and `run.sh` exits 4: stop the campaign and find out why before the next run.
@@ -112,9 +109,9 @@ The load runs under `session_replication_role = replica`, with no FK or trigger 
 
 ## Load test
 
-`load.js` (k6) uses `constant-arrival-rate` scenarios. Requests are tagged by endpoint, and the statistics come from submetrics of the measured scenarios only (`scenario:m_*`). Warm-up scenarios run first and are left out. `summaryTrendStats` is `p(50), p(95), p(99), max` (plus avg, min and med), and response bodies are discarded.
+`load.js` (k6) uses `constant-arrival-rate` scenarios. Requests are tagged by endpoint, and the statistics come from submetrics of the measured scenarios only (`scenario:m_*`). Warm-up scenarios run first and are left out. The report uses p50, p95, p99 and max, and response bodies are discarded. Requests ask for gzip, as the app's do.
 
-Every iteration draws a (user, path) entry from the endpoint's pool in the fixtures file. The draw is a hash of a fixed seed, the scenario and the iteration's index in it (`exec.scenario.iterationInTest`), not `Math.random()`, so two runs over the same fixtures send the same requests in the same order and differ only in the API under test. The mixed suite draws its endpoints the same way. This draw replaced a random one after the 32226e3 baseline: the numbers in [Rates](#rates-32226e3-21-dec-2026) and [Noise floor](#noise-floor) belong to the random draw. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision. `node fixtures.mjs --verify <file>` requests every entry and fails unless every response is 200.
+Every iteration draws a (user, path) entry from the endpoint's pool in the fixtures file. The draw is a hash of a fixed seed, the scenario and the iteration's index in it (`exec.scenario.iterationInTest`), not `Math.random()`, so two runs over the same fixtures send the same requests in the same order and differ only in the API under test. The mixed suite draws its endpoints the same way. This draw replaced a random one after the 32226e3 baseline: the numbers in [Rates](#rates-32226e3-21-dec-2026) and [Noise floor](#noise-floor) belong to the random draw. `fixtures.mjs` builds those pools from the seeded rows: users who can see what the path names, rotating ids and query parameters, and search filters. It also adds deep pages, from cursors harvested by following `next_cursor` through the API from the heaviest users' first pages. No response is served from a cache because it repeats. The pools are cached per seed, fixtures script, T0 and API revision.
 
 - **isolated**: one endpoint at a time at `--rate` req/s (or its own rate from `--rates`), with a warm-up and then a measured window of `--duration` s, or long enough for `--requests` requests, 3 s apart.
 - **mixed**: every endpoint at once, drawn by production volume, at `--rate` req/s in all, with a 45 s warm-up and 180 s measured (`--duration`).
@@ -159,24 +156,25 @@ All of the GET handlers above were read and none writes. The exception is the gu
 
 ## Contract lock
 
-`contract/paths.json` holds 200 requests across the 22 endpoints, between 3 and 20 each. They cover first, middle and deep pages, owners and users who see differently (friends, strangers, blocked either way, invitees, hosts, suspended and deleted accounts), no token (401), and bad input (400/403/404). `contract/snapshots.json` holds their responses, recorded once on main at 32226e3 and never re-recorded. `record` refuses to overwrite the file.
+`contract/paths.json` holds 195 requests across the 22 endpoints, between 2 and 20 each. They cover first, middle and deep pages, owners and users who see differently (friends, strangers, blocked either way, invitees, hosts, suspended and deleted accounts), no token (401), and bad input (400/403/404). `contract/snapshots.json` holds their responses, first recorded on main at 32226e3.
 
-An intended response change is the one exception, case by case: on the commit that makes it, `api.sh up <ref>`, then `contract.sh record --replace '<case name>' …`. It re-seeds, records only the named cases again, prints each one's differences from its old snapshot, and leaves every other snapshot byte for byte. A name that is no longer in `paths.json` is dropped. `snapshots.json` notes under `replaced` which revision replaced which case. Commit the result on its own, so the review sees exactly which responses changed.
+The file is never recorded again as a whole. An intended response change is recorded case by case: on the commit that makes it, `api.sh up <ref>`, then `contract.sh record --replace '<case name>' …`. It re-seeds, records only the named cases again, prints each one's differences from its old snapshot, and leaves every other snapshot byte for byte. A name that is no longer in `paths.json` is dropped. `snapshots.json` notes under `replaced` which revision replaced which case. Commit the result on its own, so the review sees exactly which responses changed.
+
+A new case is an entry added to `paths.json` by hand and recorded with the same command. For a later page, `cursor` is the `$cursor` value in the snapshot of the page before it.
 
 Each response is stored as its status, the headers `content-type` and `cache-control`, the ETag (absent, weak or strong), whether `x-request-id` is present, and the parsed JSON body. Only these are normalised:
 
 - ISO timestamps become offsets from T0, including the timestamps inside decoded `next_cursor` values and inside the cursors of the recorded paths.
-- Signed Storage URLs lose their `token` parameter, and `url_expires_at` its value.
+- Signed Storage URLs lose their `token` parameter.
 - `request_id` fields are dropped.
 - `*last_seen_at` keeps only null or not null, because `ProfileGuard` sets it to `now()` on these very requests.
 
-Bodies are compared as parsed JSON: key order is ignored, array order is significant. `contract.sh check` re-seeds, requests all 200 cases, prints each difference as `path: recorded -> now`, and exits 1 on any difference. `run.sh mixed --contract` runs the same check, without re-seeding, 15 s into the measured window of a mixed run.
+Bodies are compared as parsed JSON: key order is ignored, array order is significant. `contract.sh check` re-seeds, requests every case, prints each difference as `path: recorded -> now`, and exits 1 on any difference. `run.sh mixed --contract` runs the same check, without re-seeding, 15 s into the measured window of a mixed run.
 
-The harness itself was checked three ways:
+The harness itself was checked two ways:
 
 1. A recording passes against itself after a re-seed.
 2. Renaming one session and editing one message fails exactly the two cases that show that session, with a readable diff.
-3. `contract.mjs dry` showed every case answering with the status its name gives.
 
 ## Noise floor
 
@@ -191,7 +189,7 @@ Repeat the baseline after anything that changes the host or the caps.
 
 ## CI
 
-`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 2 min), unless the pull request carries the label `perf`: then two more jobs, `perf-load`, compare base and head under load beside it, and `perf-gate` gives the verdict (about 16 min in all), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. The load comparison runs on two GitHub-hosted `ubuntu-24.04-arm` runners (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster.
+`.github/workflows/perf.yml` runs the job `perf` on every pull request that touches `api/`, `supabase/` or the workflow, and on `workflow_dispatch`. On a pull request it runs only the contract lock (about 1.5 min), unless the pull request carries the label `perf`: then two more jobs, `perf-load`, compare base and head under load beside it, and `perf-gate` gives the verdict (about 16 min in all), on every push for as long as the label stays. Adding the label starts a run. Any other label starts none: it adds a skipped check under another name (GitHub shows a skipped job's name as its unevaluated expression), so the pull request keeps its last `perf` result. A dispatched run always runs both. The load comparison runs on two GitHub-hosted `ubuntu-24.04-arm` runners (4 vCPUs, 16 GB): arm64 like the server, so it measures the production image as deployed. The contract lock runs on `ubuntu-latest` (x64) and without the containers' CPU and memory caps (`TIKUM_PERF_NO_CAPS=1`, refused outside CI mode): it compares answers, not times, and both make it faster. For the same reason only the contract lock keeps Docker's storage in memory (`.github/docker-in-memory.sh`): `ci-noise.json` was measured with it on disk.
 
 ### CI mode
 
@@ -202,9 +200,9 @@ Repeat the baseline after anything that changes the host or the caps.
 | Step | Time |
 | --- | ---: |
 | Checkout, `pnpm install`, user manager, `tools.sh` | 15 s |
-| `stack.sh up` and, beside it, `api.sh build` for the head (and the base, for the load comparison) | 50–80 s |
+| `stack.sh up` and, beside it, `api.sh build` for the head (and the base, for the load comparison) | 30–50 s, 50–80 s for the load |
 | `api.sh up` and `contract.sh check` on the head: it must pass | 20–30 s |
-| **`perf`: the contract lock** | **about 2 min** |
+| **`perf`: the contract lock** | **about 1.5 min** |
 | Two passes on each load runner: base then head on one, head then base on the other | 13–14 min |
 | `perf-gate` | 10 s |
 | **With the `perf` label, or dispatched** | **15.5–16.5 min** |
@@ -233,7 +231,7 @@ p95 is shown, not judged. The table goes to the job's summary, and the run direc
 
 ### CI noise floor
 
-Measured on 21 Dec 2026 with A/A jobs of pull request #159, whose base and head carry the same API code: 15 jobs, each on its own runner, in three batches of five at once. Every way of splitting a job's four runs into two pairs is a null comparison, three per job. Its statistic is the gate's: the difference between the two pairs' best p99s. The floor is 1.25 times the largest null difference, rounded up to a whole ms. `ci-noise.json` records the jobs and the largest differences.
+Measured on 21 Dec 2026 with A/A jobs of pull request #159, whose base and head carry the same API code: 15 jobs, each on its own runner, in three batches of five at once. Every way of splitting a job's four runs into two pairs is a null comparison, three per job. Its statistic is the gate's: the difference between the two pairs' best p99s. The floor is 1.25 times the largest null difference, rounded up to a whole ms; `ci-noise.json` holds the floors.
 
 | Row | Lowest p99 seen, ms | Largest null difference, ms | Floor, ms | Floor / lowest p99 |
 | --- | ---: | ---: | ---: | ---: |
@@ -264,6 +262,6 @@ Runners differ. Job 13 was about 25% faster across the board (`mixed (all)` at 7
 
 ## Caveats
 
-- Postgres, Kong and the API share the VM (4 arm64 cores) with the production API and unrelated containers. `host-before.txt` and `docker-stats.log` show when a neighbour was busy. Avoid 03:00 WIB (20:00 UTC), when the production storage-orphans job runs.
+- Postgres, Kong and the API share the VM (4 arm64 cores) with the production API and unrelated containers. `vmstat.log` and the load average in `meta.json` show when a neighbour was busy. Avoid 03:00 WIB (20:00 UTC), when the production storage-orphans job runs.
 - In production the database is remote, behind the Supavisor session pooler. Here Postgres is local behind a 2 ms each-way proxy, with no pooler.
 - The Supabase CLI binds the perf Kong and Postgres ports (55321, 55322) on all interfaces, as it does for the shared stack.

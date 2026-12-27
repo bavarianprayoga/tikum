@@ -2,8 +2,6 @@
 
 Finding, creating and managing sessions. Thesis: UC-01 (Mencari sesi), UC-04 (Membuat sesi), UC-06 (Mengelola sesi), UC-07 (Menjadwalkan ulang sesi). Response object: [Session](objects.md#session).
 
-**Implementation status.** `GET /sessions`, `GET /sessions/{id}`, `POST /sessions`, `PATCH /sessions/{id}`, `DELETE /sessions/{id}`, `POST /sessions/{id}/cancel` and `POST /sessions/{id}/reschedule` are implemented in `api/src/sessions/` with their jobs and notifications ([jobs.md](../jobs.md), [notifications.md](../notifications.md)), and `GET /home` in `api/src/home/` ([architecture.md § Module layout](../architecture.md#module-layout)). Notifications are created in the same transaction as the change, and the pushed types are sent by FCM ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created), [§ Push (FCM)](../notifications.md#push-fcm)).
-
 ## Visibility
 
 A session is visible to the caller unless:
@@ -26,7 +24,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 ```json
 {
   "happening_now": null,
-  "near_district": { "code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang" },
+  "near_district": { "code": "36.74.03", "name": "Pondok Aren", "city_label": "South Tangerang" },
   "sections": [
     { "key": "recommended", "items": [] },
     { "key": "popular_nearby", "items": [] },

@@ -61,6 +61,17 @@ describe('Chats (e2e)', () => {
     return ids;
   }
 
+  type Profile = Parameters<typeof onboarded>[0];
+
+  async function twoFriends(
+    a?: Profile,
+    b?: Profile,
+  ): Promise<[TestUser, TestUser]> {
+    const pair = await Promise.all([onboarded(a), onboarded(b)]);
+    await befriend(...pair);
+    return pair;
+  }
+
   const setPermission = (user: TestUser, permission: string) =>
     db
       .updateTable('profiles')
@@ -78,12 +89,11 @@ describe('Chats (e2e)', () => {
   async function group(
     caller: TestUser,
     members: { id: string }[],
-    name = 'Sunmori crew',
   ): Promise<Room> {
     const { body } = await as(caller)
       .post('/v1/chats', {
         type: 'group',
-        name,
+        name: 'Sunmori crew',
         member_ids: members.map((m) => m.id),
       })
       .expect(201);
@@ -468,9 +478,7 @@ describe('Chats (e2e)', () => {
 
   describe('PATCH /chats/{id}', () => {
     it('mutes for the caller, renames groups, and refuses fields that don’t apply', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const crew = await group(caller, [friend]);
 
@@ -692,9 +700,7 @@ describe('Chats (e2e)', () => {
     }, 30_000);
 
     it('adds members to groups only, never the caller', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const crew = await group(caller, [friend]);
       for (const [id, ids] of [
@@ -709,9 +715,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('takes a member who leaves out of the group with a left_group line, until a friend adds them again', async () => {
-      const caller = await onboarded();
-      const leaver = await onboarded({ name: 'Sari' });
-      await befriend(caller, leaver);
+      const [caller, leaver] = await twoFriends({}, { name: 'Sari' });
       const room = await group(caller, [leaver]);
       await send(caller, room.id);
 
@@ -746,9 +750,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('refuses to leave a session or direct chat this way', async () => {
-      const host = await onboarded();
-      const joiner = await onboarded();
-      await befriend(host, joiner);
+      const [host, joiner] = await twoFriends();
       const session = await createSession(host);
       await as(joiner).post(`/v1/sessions/${session.id}/join`).expect(200);
       const pair = await direct(host, joiner);
@@ -932,9 +934,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('never show the blocker a message sent during the block through a later quote', async () => {
-      const blocker = await onboarded();
-      const blocked = await onboarded();
-      await befriend(blocker, blocked);
+      const [blocker, blocked] = await twoFriends();
       const room = await direct(blocker, blocked);
       const deleted = await send(blocked, room.id, 'Before the block');
       await as(blocker)
@@ -1071,7 +1071,7 @@ describe('Chats (e2e)', () => {
   });
 
   describe('GET /chats', () => {
-    it('sorts by the latest text message, else created_at, and pages with a cursor', async () => {
+    it('sorts by the latest message, else created_at, and pages with a cursor', async () => {
       const caller = await onboarded();
       const others = await Promise.all([1, 2, 3, 4].map(() => onboarded()));
       for (const o of others) await befriend(caller, o);
@@ -1176,10 +1176,10 @@ describe('Chats (e2e)', () => {
 
   describe('GET /chats/{id}/messages', () => {
     it('pages before and after a message on (sent_at, id)', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
+      const elsewhere = await group(caller, [friend]);
+      const foreignOlder = await send(caller, elsewhere.id);
       const sent = [];
       for (const n of [1, 2, 3, 4, 5])
         sent.push(await send(n % 2 ? caller : friend, room.id, `m${n}`));
@@ -1238,11 +1238,17 @@ describe('Chats (e2e)', () => {
       expect(rest).toMatchObject({ next_cursor: null });
       expect(contents(rest)).toEqual(['m4', 'm5']);
 
-      const elsewhere = await group(caller, [friend]);
-      const foreign = await send(caller, elsewhere.id);
+      const { body: none } = await as(friend)
+        .get(`/v1/chats/${room.id}/messages`, { after: sent[4].id })
+        .expect(200);
+      expect(none).toEqual({ items: [], next_cursor: null });
+
+      const foreignNewer = await send(caller, elsewhere.id);
       for (const [query, path] of [
         [{ before: sent[0].id, after: sent[1].id }, ['after']],
-        [{ before: foreign.id }, ['before']],
+        [{ before: foreignNewer.id }, ['before']],
+        [{ before: foreignNewer.id, q: 'm1' }, ['before']],
+        [{ after: foreignOlder.id }, ['after']],
         [{ after: randomUUID() }, ['after']],
         [{ before: 'nope' }, ['before']],
         [{ limit: 101 }, ['limit']],
@@ -1264,9 +1270,7 @@ describe('Chats (e2e)', () => {
 
   describe('POST /chats/{id}/messages', () => {
     it('stores the message, marks the sender read and answers retries with 200', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const id = randomUUID();
       const message = await send(
@@ -1328,9 +1332,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('settles a concurrent identical pair on one row', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const body = { id: randomUUID(), content: 'Twice' };
       const responses = await Promise.all([
@@ -1366,28 +1368,22 @@ describe('Chats (e2e)', () => {
     /**
      * Waits until the app's worker is done with the message's push job (not
      * `created` or `active`), so a push it began before an unsend can't land
-     * after a later count of `sendEach` calls.
+     * after a later `pushedFor`.
      */
-    async function pushJobSettled(messageId: string): Promise<void> {
-      for (let attempt = 0; attempt < 100; attempt++) {
-        const { rows } = await sql<{ state: string }>`
-          select state from pgboss.job
-          where name = 'chat-message-push' and data->>'message_id' = ${messageId}
-        `.execute(db);
-        if (
-          rows.length > 0 &&
-          rows.every((r) => r.state !== 'created' && r.state !== 'active')
-        )
-          return;
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-      throw new Error(`chat-message-push for ${messageId} didn't settle`);
-    }
+    const pushJobSettled = (messageId: string) =>
+      vi.waitFor(
+        async () => {
+          const { rows } = await sql<{ settled: boolean }>`
+            select state not in ('created', 'active') as settled from pgboss.job
+            where name = 'chat-message-push' and data->>'message_id' = ${messageId}
+          `.execute(db);
+          expect(rows).toEqual([{ settled: true }]);
+        },
+        { timeout: 10_000, interval: 100 },
+      );
 
     it('queues chat-message-push with a new text message only, not for a retry or system lines', async () => {
-      const kevin = await onboarded({ name: 'Kevin' });
-      const friend = await onboarded();
-      await befriend(kevin, friend);
+      const [kevin, friend] = await twoFriends({ name: 'Kevin' });
       const crew = await group(kevin, [friend]);
       const id = randomUUID();
       await send(kevin, crew.id, 'Parking is behind the hall.', id);
@@ -1462,14 +1458,9 @@ describe('Chats (e2e)', () => {
       // Only this call: the worker may have pushed it before the unsend, and
       // a push it began then may land after the unsend returns.
       await pushJobSettled(unsent.id);
-      const before = push.sendEach.mock.calls.length;
+      const before = pushedFor(unsent.id);
       await chats.pushMessage({ message_id: unsent.id });
-      expect(
-        push.sendEach.mock.calls
-          .slice(before)
-          .flatMap(([messages]) => messages)
-          .filter((m) => m.data.message_id === unsent.id),
-      ).toEqual([]);
+      expect(pushedFor(unsent.id)).toEqual(before);
     });
 
     it('pushes a pending request once, for its first message, and never to its sender', async () => {
@@ -1510,20 +1501,13 @@ describe('Chats (e2e)', () => {
         .expect(200);
       // Only this call: the worker may have pushed it before the decline.
       await pushJobSettled(message.id);
-      const before = push.sendEach.mock.calls.length;
+      const before = pushedFor(message.id);
       await chats.pushMessage({ message_id: message.id });
-      expect(
-        push.sendEach.mock.calls
-          .slice(before)
-          .flatMap(([messages]) => messages)
-          .filter((m) => m.data.message_id === message.id),
-      ).toEqual([]);
+      expect(pushedFor(message.id)).toEqual(before);
     });
 
     it('never pushes a message withheld by a block, also when the push runs after an unblock', async () => {
-      const blocked = await onboarded();
-      const blocker = await onboarded();
-      await befriend(blocked, blocker);
+      const [blocked, blocker] = await twoFriends();
       await device(blocker);
       const room = await direct(blocked, blocker);
       await block(blocker, blocked);
@@ -1601,9 +1585,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('reads a location as 📍 and its name, or 📍 Location, unless it has a caption', async () => {
-      const kevin = await onboarded({ name: 'Kevin' });
-      const friend = await onboarded();
-      await befriend(kevin, friend);
+      const [kevin, friend] = await twoFriends({ name: 'Kevin' });
       const token = await device(friend);
       const room = await direct(kevin, friend);
       for (const [fields, body] of [
@@ -1632,9 +1614,7 @@ describe('Chats (e2e)', () => {
 
   describe('DELETE /chats/{id}/messages/{message_id}', () => {
     it('unsends the sender’s text messages once, and answers 404 for anything else', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const crew = await group(caller, [friend]);
       const message = await send(caller, crew.id);
       const theirs = await send(friend, crew.id);
@@ -1687,9 +1667,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('leaves nothing of what was sent', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const crew = await group(caller, [friend]);
       const quoted = await send(friend, crew.id);
       const { body: message } = await as(caller)
@@ -1731,9 +1709,7 @@ describe('Chats (e2e)', () => {
 
   describe('chat media', () => {
     it('sends uploaded photos and videos, signs their URLs, compares retries and deletes the files on unsend', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const id = randomUUID();
       const photo = await uploadMedia(caller, room.id, id);
@@ -1751,7 +1727,6 @@ describe('Chats (e2e)', () => {
         },
       ];
 
-      const before = Date.now();
       const { body: message } = await as(caller)
         .post(`/v1/chats/${room.id}/messages`, { id, attachments })
         .expect(201);
@@ -1770,7 +1745,6 @@ describe('Chats (e2e)', () => {
         url: expect.stringContaining(
           `${SUPABASE_URL}/storage/v1/object/sign/chat-media/${photo}?token=`,
         ),
-        url_expires_at: expect.any(String),
         thumbnail_path: null,
         thumbnail_url: null,
         duration_seconds: null,
@@ -1785,9 +1759,14 @@ describe('Chats (e2e)', () => {
         ),
         duration_seconds: 42,
       });
-      const expiresAt = Date.parse(message.attachments[0].url_expires_at);
-      expect(expiresAt).toBeGreaterThanOrEqual(before + HOUR);
-      expect(expiresAt).toBeLessThanOrEqual(Date.now() + HOUR);
+      // The URL opens a private file to anyone who has it, for an hour.
+      const token = new URL(message.attachments[0].url).searchParams.get(
+        'token',
+      )!;
+      const { iat, exp } = JSON.parse(
+        Buffer.from(token.split('.')[1], 'base64url').toString(),
+      );
+      expect(exp - iat).toBe(3600);
 
       const { body: retry } = await as(caller)
         .post(`/v1/chats/${room.id}/messages`, { id, attachments })
@@ -1942,9 +1921,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('refuses paths that aren’t uploaded files of the message, and bad attachments', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const crew = await group(caller, [friend]);
       const id = randomUUID();
@@ -2009,9 +1986,7 @@ describe('Chats (e2e)', () => {
 
   describe('storage-orphans', () => {
     it('removes unreferenced objects older than 24 hours from each bucket and keeps the rest', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const session = await createSession(caller);
       const avatar = () =>
@@ -2104,9 +2079,10 @@ describe('Chats (e2e)', () => {
     };
 
     it('quotes the replied message as it is now, and checks reply_to_id', async () => {
-      const caller = await onboarded({ name: 'Bima' });
-      const friend = await onboarded({ name: 'Sari' });
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends(
+        { name: 'Bima' },
+        { name: 'Sari' },
+      );
       const crew = await group(caller, [friend]);
       const quoted = await send(friend, crew.id, 'Bring the rackets?');
       const id = randomUUID();
@@ -2150,6 +2126,14 @@ describe('Chats (e2e)', () => {
         content: null,
         unsent_at: expect.any(String),
       });
+      // A retry isn't checked against the quoted message again.
+      await as(caller)
+        .post(`/v1/chats/${crew.id}/messages`, {
+          id,
+          content: 'Yes, two.',
+          reply_to_id: quoted.id,
+        })
+        .expect(200);
 
       // Not unsent ones, system lines, nor other rooms' messages.
       const system = await db
@@ -2245,9 +2229,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('refuses reactions where sending is refused, and hides a blocked user’s from the blocker', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const pair = await direct(caller, friend);
       const message = await send(friend, pair.id);
       const mine = await send(caller, pair.id);
@@ -2290,9 +2272,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('hides a message from the caller only, in the list and the Inbox', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const pair = await direct(caller, friend);
       const kept = await send(friend, pair.id, 'See you at 7');
       const hidden = await send(friend, pair.id, 'Typo');
@@ -2324,9 +2304,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('signals a read only when it reads new messages', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const pair = await direct(caller, friend);
       await send(caller, pair.id);
       // Reading my own message changes nobody's receipts.
@@ -2452,9 +2430,10 @@ describe('Chats (e2e)', () => {
       (await messagesOf(roomId)).filter((m) => m.event === 'message_pinned');
 
     it('edits the sender’s own text for 15 minutes, as replies then quote it', async () => {
-      const caller = await onboarded({ name: 'Bima' });
-      const friend = await onboarded({ name: 'Sari' });
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends(
+        { name: 'Bima' },
+        { name: 'Sari' },
+      );
       const crew = await group(caller, [friend]);
       const message = await send(caller, crew.id);
       const reply = await as(friend)
@@ -2532,9 +2511,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('edits where sending is allowed: never by the blocker or in an archived room', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const pair = await direct(caller, friend);
       const mine = await send(caller, pair.id);
       const theirs = await send(friend, pair.id);
@@ -2557,9 +2534,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('labels a forwarded message and compares the label on a retry', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const pair = await direct(caller, friend);
       const id = randomUUID();
       const forward = { id, content: 'Join us', is_forwarded: true };
@@ -2628,12 +2603,17 @@ describe('Chats (e2e)', () => {
       await as(sari).post(`/v1/sessions/${session.id}/join`).expect(200);
       await mention([sari.id], chat, randomUUID()).expect(201);
       await mention([raka.id], chat, randomUUID()).expect(400);
+
+      // A retry isn't checked against the members again.
+      await as(raka).post(`/v1/chats/${crew.id}/leave`).expect(204);
+      await mention([raka.id, sari.id]).expect(200);
     });
 
     it('keeps where a mention stands after a rename, until an edit or unsend replaces the text', async () => {
-      const caller = await onboarded({ name: 'Bima' });
-      const sari = await onboarded({ name: 'Sari' });
-      await befriend(caller, sari);
+      const [caller, sari] = await twoFriends(
+        { name: 'Bima' },
+        { name: 'Sari' },
+      );
       const crew = await group(caller, [sari]);
       const id = randomUUID();
       const range = (start: number, user = sari) => ({
@@ -2686,9 +2666,10 @@ describe('Chats (e2e)', () => {
     });
 
     it('pins one text message per room, with a line in groups, until unpinned or unsent', async () => {
-      const caller = await onboarded({ name: 'Bima' });
-      const friend = await onboarded({ name: 'Sari' });
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends(
+        { name: 'Bima' },
+        { name: 'Sari' },
+      );
       const crew = await group(caller, [friend]);
       const first = await send(caller, crew.id, 'Meet at gate 3');
       const second = await send(friend, crew.id, 'Bring water');
@@ -2704,7 +2685,6 @@ describe('Chats (e2e)', () => {
         content: 'Meet at gate 3',
         location: null,
         media_types: [],
-        sent_at: first.sent_at,
       });
       // Pinning the pinned message changes nothing.
       await pin(caller, crew.id, first.id).expect(204);
@@ -2784,9 +2764,7 @@ describe('Chats (e2e)', () => {
         .expect(code('CHAT_ARCHIVED'));
       expect(await pinnedFor(joiner, chat)).toMatchObject({ id: line.id });
 
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const pair = await direct(caller, friend);
       const mine = await send(caller, pair.id);
       const theirs = await send(friend, pair.id);
@@ -2829,9 +2807,7 @@ describe('Chats (e2e)', () => {
       body.items.map((m) => m.content);
 
     it('searches the room’s text case-insensitively, newest first, without hidden or unsent messages', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const elsewhere = await group(caller, [friend]);
       await send(caller, elsewhere.id, 'Court 1 is free');
@@ -2911,9 +2887,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('opens a message in place, with up to limit / 2 messages on each side, oldest first', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const sent = [];
       for (const n of [1, 2, 3, 4, 5, 6, 7])
@@ -2964,6 +2938,7 @@ describe('Chats (e2e)', () => {
         'm4',
         'm5',
       ]);
+      expect(contents(await around(sent[2].id, { limit: 1 }))).toEqual([]);
 
       const elsewhere = await group(caller, [friend]);
       const foreign = await send(caller, elsewhere.id);
@@ -3004,9 +2979,7 @@ describe('Chats (e2e)', () => {
     }
 
     it('lists attachments by the newest message, in sent order, pages across a message and leaves hidden ones out', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const first = await sendPhotos(caller, room.id, 1);
       const album = await sendPhotos(friend, room.id, 3);
@@ -3034,7 +3007,6 @@ describe('Chats (e2e)', () => {
           url: expect.stringContaining(
             `${SUPABASE_URL}/storage/v1/object/sign/chat-media/${album.paths[0]}?token=`,
           ),
-          url_expires_at: expect.any(String),
           thumbnail_path: null,
           thumbnail_url: null,
           duration_seconds: null,
@@ -3123,9 +3095,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('archives for the caller only, out of the active list and the unread count, until unarchived or pinned', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(friend, caller);
       await send(friend, room.id, 'Hi');
       expect((await me(caller)).unread_chat_count).toBe(1);
@@ -3285,9 +3255,7 @@ describe('Chats (e2e)', () => {
         .items as Record<string, unknown>[];
 
     it('sends a point with an optional caption, name and address, in the history and the list', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
 
       const { body: captioned } = await share(caller, room.id, {
@@ -3325,9 +3293,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('compares the location on a retry of the same id', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const room = await direct(caller, friend);
       const id = randomUUID();
       const { body: message } = await share(
@@ -3356,9 +3322,7 @@ describe('Chats (e2e)', () => {
     });
 
     it('is quoted, pinned and captioned like text, and unsending clears it', async () => {
-      const caller = await onboarded();
-      const friend = await onboarded();
-      await befriend(caller, friend);
+      const [caller, friend] = await twoFriends();
       const crew = await group(caller, [friend]);
       const { body: located } = await share(caller, crew.id, {
         content: 'Meet here',
@@ -3439,6 +3403,42 @@ describe('Chats (e2e)', () => {
   });
 
   describe('membership', () => {
+    it('never pages a room’s messages or media for a non-member or a former member, whatever the cursor', async () => {
+      const caller = await onboarded();
+      const former = await onboarded();
+      const outsider = await onboarded();
+      await befriend(caller, former);
+      const room = await group(caller, [former]);
+      await send(caller, room.id, 'Court 3 at 7pm');
+      const middle = await send(former, room.id, 'Court 3 it is');
+      await send(caller, room.id, 'Court 3 is booked');
+      await as(former).post(`/v1/chats/${room.id}/leave`).expect(204);
+      const elsewhere = await group(caller, [former]);
+      const foreign = await send(former, elsewhere.id);
+
+      for (const user of [former, outsider]) {
+        // A cursor from another room is 404 too: membership is checked first.
+        for (const query of [
+          {},
+          { q: 'court' },
+          ...[middle.id, foreign.id].flatMap((id) => [
+            { before: id },
+            { before: id, q: 'court' },
+            { after: id },
+            { around: id },
+          ]),
+        ])
+          await as(user)
+            .get(`/v1/chats/${room.id}/messages`, query)
+            .expect(404)
+            .expect(code('NOT_FOUND'));
+        await as(user)
+          .get(`/v1/chats/${room.id}/media`)
+          .expect(404)
+          .expect(code('NOT_FOUND'));
+      }
+    });
+
     it('answers 404 on every room route for non-members', async () => {
       const caller = await onboarded();
       const friend = await onboarded();

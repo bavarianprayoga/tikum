@@ -14,7 +14,7 @@ export interface NoticeSession {
 }
 
 /** What happened to a session, which picks the type and the template. */
-export type SessionEvent =
+type SessionEvent =
   | { type: 'session_updated'; change: 'edited' | 'confirmed' }
   | { type: 'session_cancelled'; by: 'host' | 'under_minimum' | 'removed' }
   | { type: 'request_expired' }
@@ -41,11 +41,10 @@ export type SessionEvent =
     };
 
 /** A friend request and its acceptance (social.md § POST /friends): no session. */
-export type FriendEvent =
-  { type: 'friend_request' } | { type: 'friend_accepted' };
+type FriendEvent = { type: 'friend_request' } | { type: 'friend_accepted' };
 
 /** An account notice of the System tab (notifications.md § Types): no session, no actor. */
-export type SystemEvent =
+type SystemEvent =
   | { type: 'password_changed' }
   | { type: 'report_reviewed' }
   | {
@@ -198,8 +197,8 @@ function render(notice: Notice, actorName: string | null): string {
 
 /**
  * Builds `notifications` rows from a notice (docs/backend/architecture.md §
- * Side effects). `actorName` is the actor's display name, which the
- * participation templates name; `null` without an actor.
+ * Side effects). `actorName` is the actor's display name; `null` unless the
+ * type is in `AFTER_ACTOR`.
  */
 export class NotificationFactory {
   build(notice: Notice, actorName: string | null): NewNotification {

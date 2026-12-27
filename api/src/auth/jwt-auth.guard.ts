@@ -75,14 +75,12 @@ export class JwtAuthGuard implements CanActivate {
 
   /**
    * The token's key from the key set. `jwtVerify` checks the `alg` first,
-   * so only ES256 tokens get here. `createRemoteJWKSet` fetches the set when
-   * it has none yet, when its copy is older than `cacheMaxAge` or when it has
-   * no key with the token's `kid` (auth.module.ts), and a failed fetch throws
-   * from here: `JWKSTimeout`, a plain `JOSEError` for a non-200 or
-   * unparseable response, `JWKSInvalid` for a body that isn't a key set, and
-   * `fetch`'s own error for a network failure. Of the
-   * errors this call throws, only no key or several keys matching the token
-   * are about the token.
+   * so only ES256 tokens get here. This call may fetch the set (when:
+   * auth.module.ts), and a failed fetch throws from here: `JWKSTimeout`, a
+   * plain `JOSEError` for a non-200 or unparseable response, `JWKSInvalid`
+   * for a body that isn't a key set, and `fetch`'s own error for a network
+   * failure. Of the errors this call throws, only no key or several keys
+   * matching the token are about the token.
    */
   private readonly key: JWTVerifyGetKey = async (header, token) => {
     try {

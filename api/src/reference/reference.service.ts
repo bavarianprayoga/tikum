@@ -17,7 +17,6 @@ import {
   type PlaceDetails,
   type PlaceSuggestion,
 } from './domain/places-provider.js';
-import { ReverseGeocoder } from './domain/reverse-geocoder.js';
 
 /** The host may only pick one of the 6 areas nearest the pin (sessions.md § The area rule). */
 export const NEARBY_AREA_COUNT = 6;
@@ -38,7 +37,6 @@ export class ReferenceService {
     private readonly categories: CategoryRepository,
     private readonly areas: AreaRepository,
     private readonly places: PlacesProvider,
-    private readonly geocoder: ReverseGeocoder,
   ) {}
 
   /**
@@ -54,12 +52,12 @@ export class ReferenceService {
     return this.categoryList;
   }
 
-  listDistricts(prefix?: string): Promise<DistrictRow[]> {
-    return this.areas.listDistricts(this.db, prefix);
+  listDistricts(): Promise<DistrictRow[]> {
+    return this.areas.listDistricts(this.db);
   }
 
-  nearbyAreas(location: LatLng, limit: number): Promise<NearbyAreaRow[]> {
-    return this.areas.nearby(this.db, location, limit);
+  nearbyAreas(location: LatLng): Promise<NearbyAreaRow[]> {
+    return this.areas.nearby(this.db, location, NEARBY_AREA_COUNT);
   }
 
   /** Biased towards `location`, else the caller's home district, else not at all. */
@@ -87,7 +85,7 @@ export class ReferenceService {
     location: LatLng,
   ): Promise<{ address: string | null } & AreasAt> {
     const [address, areas] = await Promise.all([
-      this.geocoder.reverseGeocode(location),
+      this.places.reverseGeocode(location),
       this.areasAt(location),
     ]);
     return { address, ...areas };
@@ -95,7 +93,7 @@ export class ReferenceService {
 
   /** § The area of a point (docs/backend/api/reference-data.md). */
   private async areasAt(location: LatLng): Promise<AreasAt> {
-    const nearbyAreas = await this.nearbyAreas(location, NEARBY_AREA_COUNT);
+    const nearbyAreas = await this.nearbyAreas(location);
     return { area: nearbyAreas.find((a) => a.contains) ?? null, nearbyAreas };
   }
 }

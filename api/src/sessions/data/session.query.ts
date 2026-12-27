@@ -1,19 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type ExpressionBuilder } from 'kysely';
+import { sql } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import type { Database, Executor } from '../../database/executor.js';
+import type { Executor } from '../../database/executor.js';
 import { cursorKey } from '../../database/cursor-key.js';
 import {
   involvedSessionIds,
   participationStatus,
 } from '../../read-models/participation.js';
 import { profileSummary } from '../../read-models/profile-select.js';
-import { categoryAndArea } from '../../read-models/session-summary.js';
+import {
+  categoryAndArea,
+  type SessionExpressions,
+} from '../../read-models/session-summary.js';
 import {
   blockedEitherWay,
-  hiddenByBlock,
   hiddenByPrivacy,
   isFriend,
+  visibleTo,
 } from '../../read-models/visibility.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 import { FIELD_NAMES } from '../domain/session.js';
@@ -78,12 +81,6 @@ export function recordedCount(userRef: string) {
   )`;
 }
 
-/** Builds expressions over `sessions as s`. */
-export type SessionExpressions = ExpressionBuilder<
-  Database & { s: Database['sessions'] },
-  's'
->;
-
 /** The viewer's origin as `geography`: `lat`/`lng`, else the centre of the home district, else `null`. */
 export function viewerOrigin(viewer: Viewer) {
   const request =
@@ -102,7 +99,7 @@ export function viewerOrigin(viewer: Viewer) {
  * /sessions): `open` or `confirmed` and not started, hosted by someone else,
  * visible (the status leaves drafts out; no block either way), not hidden by
  * the caller's report, and `friend_only` only from a friend. A report hides
- * the session whatever its `status`: v1 reviews no report.
+ * the session whatever its `status` (social.md § POST /reports).
  */
 export function discoverable(eb: SessionExpressions, userId: string) {
   return eb.and([
@@ -258,7 +255,7 @@ export class SessionQuery {
   select(db: Executor, viewer: Viewer, acrossBlock = false) {
     const { userId } = viewer;
     const origin = viewerOrigin(viewer);
-    const query = db
+    return db
       .selectFrom('sessions as s')
       .select((eb) => {
         const profile = () =>
@@ -322,7 +319,7 @@ export class SessionQuery {
           when s.status in ('finished', 'cancelled', 'rescheduled') then null
           else round((extensions.st_distance(s.location, ${origin}) / 1000)::numeric, 1)::float8
         end`.as('distance_km'),
-          participationStatus('s.id', userId).as('my_participation_status'),
+          participationStatus(userId).as('my_participation_status'),
           // The pending invitation, else the latest, while it's pending,
           // declined or expired and the session can still be joined.
           jsonObjectFrom(
@@ -415,12 +412,7 @@ export class SessionQuery {
         )`.as('replacement_changes'),
         ];
       })
-      .where((eb) =>
-        eb.or([eb('s.status', '<>', 'draft'), eb('s.host_id', '=', userId)]),
-      );
-    return acrossBlock
-      ? query
-      : query.where((eb) => eb.not(hiddenByBlock(userId)));
+      .where(visibleTo(userId, acrossBlock));
   }
 }
 
