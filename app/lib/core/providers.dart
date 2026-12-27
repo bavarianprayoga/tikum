@@ -784,9 +784,10 @@ class SessionAlreadyCreated implements Exception {
 /// Host actions: create, drafts, edit, reschedule, cancel, requests,
 /// attendance and invitations. Each call goes through [TikumApi] and then
 /// refreshes the providers that show the session; a call on an existing
-/// session refreshes them also when the API refuses it. Errors are thrown as
-/// [TikumApiException] (422 with a message to show for invalid input, 409
-/// for a state conflict such as a full session).
+/// session refreshes them also when the API refuses it, and an invitation
+/// only then. Errors are thrown as [TikumApiException] (422 with a message
+/// to show for invalid input, 409 for a state conflict such as a full
+/// session).
 ///
 /// Bodies use the `sessions` column names: category_id, custom_category,
 /// area_id, name, description, cover_photo_path, start_time, end_time,
@@ -985,7 +986,9 @@ class HostActions {
   }
 
   /// POST /sessions/{id}/invitations {user_ids} (source friend); people
-  /// already in the session or invited are skipped.
+  /// already in the session or invited are skipped. It changes nothing but
+  /// the participants' `invited`, so only a failure refreshes: the caller
+  /// ends its invitations with [reloadParticipants].
   Future<void> invite(String sessionId, String userId) async {
     try {
       await _api.post(
@@ -994,10 +997,14 @@ class HostActions {
           'user_ids': [userId],
         },
       );
-    } finally {
+    } catch (_) {
       _refresh(sessionId);
+      rethrow;
     }
   }
+
+  void reloadParticipants(String sessionId) =>
+      _ref.invalidate(participantsProvider(sessionId));
 
   /// [DateTime] values become ISO 8601 strings with +07:00.
   Map<String, Object?> _encode(Map<String, Object?> body) => {
