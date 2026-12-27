@@ -1,4 +1,8 @@
-import { DomainError, ValidationFailed } from '../../common/domain-error.js';
+import {
+  DomainError,
+  invalid,
+  ValidationFailed,
+} from '../../common/domain-error.js';
 import { NotHost } from '../../sessions/domain/session.js';
 import {
   acceptsMessagesFrom,
@@ -9,7 +13,7 @@ export type ChatRoomType = 'session' | 'direct' | 'group';
 export type RequestStatus = 'pending' | 'accepted' | 'declined';
 
 /** A group's members, the creator included (chats.md § POST /chats). */
-export const MAX_GROUP_MEMBERS = 50;
+const MAX_GROUP_MEMBERS = 50;
 
 export interface ChatRoomState {
   id: string;
@@ -33,15 +37,6 @@ export interface DirectRecipient {
   blocked: boolean;
 }
 
-/**
- * What sending depends on beyond the room: in a direct room, whether the
- * caller blocked the other member. A block the other way doesn't refuse:
- * the message is hidden from the blocker (chats.md § Blocks).
- */
-export interface SendContext {
-  blocked: boolean;
-}
-
 /** Not a room the caller is a member of (chats.md § Room types and membership). */
 export class ChatNotFound extends DomainError {
   constructor() {
@@ -55,7 +50,7 @@ export class MessageNotAllowed extends DomainError {
   }
 }
 
-export class MessageRequestDeclined extends DomainError {
+class MessageRequestDeclined extends DomainError {
   constructor() {
     super(
       403,
@@ -65,7 +60,7 @@ export class MessageRequestDeclined extends DomainError {
   }
 }
 
-export class ChatArchived extends DomainError {
+class ChatArchived extends DomainError {
   constructor() {
     super(409, 'CHAT_ARCHIVED', 'Archived chats are read-only');
   }
@@ -130,22 +125,12 @@ export class ChatRoom {
     return recipient.isFriend ? null : 'pending';
   }
 
-  get id(): string {
-    return this.state.id;
-  }
-
   get type(): ChatRoomType {
     return this.state.type;
   }
 
   toState(): ChatRoomState {
     return { ...this.state };
-  }
-
-  /** The other member of a direct room, `null` in a room of another type. */
-  otherThan(userId: string): string | null {
-    const { createdBy, recipientId } = this.state;
-    return recipientId === userId ? createdBy : recipientId;
   }
 
   /** Archived session chats are read-only (UC-08 alternate flow 4a). */
@@ -155,13 +140,15 @@ export class ChatRoom {
 
   /**
    * `POST /chats/{id}/messages` (chats.md): not archived; in a direct room
-   * no block either way and no declined request. The sender of a pending
+   * the caller hasn't blocked the other member (`blocked`) and the request
+   * isn't declined. A block the other way doesn't refuse: the message is
+   * hidden from the blocker (chats.md § Blocks). The sender of a pending
    * request keeps sending.
    */
-  checkSend(context: SendContext): void {
+  checkSend(blocked: boolean): void {
     this.checkWritable();
     if (this.state.type !== 'direct') return;
-    if (context.blocked) throw new MessageNotAllowed();
+    if (blocked) throw new MessageNotAllowed();
     if (this.state.requestStatus === 'declined')
       throw new MessageRequestDeclined();
   }
@@ -259,8 +246,4 @@ export class ChatRoom {
     if (this.state.type !== 'group')
       throw invalid('id', 'Only group chats can be left');
   }
-}
-
-function invalid(field: string, message: string): ValidationFailed {
-  return new ValidationFailed([{ path: [field], code: 'custom', message }]);
 }

@@ -10,14 +10,14 @@ import {
 } from './auth.decorators.js';
 import { Unauthenticated } from './jwt-auth.guard.js';
 
-export class ProfileRequired extends DomainError {
+class ProfileRequired extends DomainError {
   constructor() {
     super(403, 'PROFILE_REQUIRED', 'Create the profile with POST /me first');
   }
 }
 
 /** `403 ACCOUNT_SUSPENDED` with `suspended_until` (conventions.md § Error codes). */
-export class AccountSuspended extends DomainError {
+class AccountSuspended extends DomainError {
   constructor(until: Date) {
     super(403, 'ACCOUNT_SUSPENDED', 'This account is suspended', {
       suspended_until: until.toISOString(),
@@ -71,8 +71,7 @@ export class ProfileGuard implements CanActivate {
               eb('last_seen_at', 'is', null),
               eb('last_seen_at', '<', sql<Date>`now() - interval '1 minute'`),
             ]),
-          )
-          .returning('id'),
+          ),
       )
       .selectFrom('profiles')
       .select([

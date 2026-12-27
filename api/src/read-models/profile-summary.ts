@@ -32,7 +32,6 @@ export const profileSummarySchema = z
   })
   .meta({ id: 'ProfileSummary' });
 
-/** [ProfileSummary](docs/backend/api/objects.md#profilesummary): a person embedded in another object. */
 export function presentProfileSummary(
   profile: ProfileSummaryRow,
   uploads: UploadsService,

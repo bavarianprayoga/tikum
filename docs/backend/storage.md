@@ -12,7 +12,7 @@ Supabase Storage holds profile photos, session covers and chat media (thesis §3
 
 Thesis Tabel 3.37 gives "Seluruh pengguna" read access to avatars and covers. Public buckets implement that without an API round trip per image. The object names are random UUIDs, so they can't be enumerated. Chat media is private and only reachable through signed URLs.
 
-50 MB is the Supabase free plan's per-file ceiling ([architecture.md § Hosting](architecture.md#hosting)). The app downscales photos to 2048 px, refuses videos over 60 seconds and re-encodes the rest as 720p H.264 MP4 before upload, so real files are far smaller. A video still over 50 MB is refused in the app ([frontend architecture.md § Uploads](../frontend/architecture.md#uploads)). Retention is an [open item](../README.md#open-items).
+50 MB is the Supabase free plan's per-file ceiling ([architecture.md § Hosting](architecture.md#hosting)). The app downscales photos to 2048 px wide (profile photos to 640 px), refuses videos over 60 seconds and re-encodes the rest as 720p H.264 MP4 before upload, so real files are far smaller. A video still over 50 MB is refused in the app ([frontend architecture.md § Uploads](../frontend/architecture.md#uploads)). Retention is an [open item](../README.md#open-items).
 
 Buckets are created by a migration, so local and hosted stay identical:
 
@@ -37,8 +37,8 @@ Each Storage call from the API gets 10 s: the client's `fetch` aborts with `Abor
 
 ## Upload flow
 
-1. `POST /v1/uploads` authorises the purpose and target, picks `{uuid}.{ext}`, and returns `{bucket, path, token, signed_url, expires_at}` (valid 2 hours).
-2. The app uploads the bytes with `uploadToSignedUrl(path, token, file)`.
+1. `POST /v1/uploads` authorises the purpose and target, picks `{uuid}.{ext}`, and returns `{bucket, path, token}`, the token valid for 2 hours.
+2. The app uploads the bytes to the signed URL: a photo with `uploadBinaryToSignedUrl(path, token, bytes)`, a video as a streamed `PUT` ([uploads.md](api/uploads.md)).
 3. The app sends `path` to the endpoint that records it. That endpoint verifies the prefix and that the object exists before writing the row.
 
 Chat attachments use the client-generated message id in the path, so files can be uploaded before the message exists. The message then references them in one `POST`. A new session's cover works the same way, with the client-generated session id.
@@ -48,7 +48,7 @@ Chat attachments use the client-generated message id in the path, so files can b
 | Bucket | URL returned by the API |
 | --- | --- |
 | `avatars`, `session-covers` | `photo_url` / `cover_photo_url`: `{SUPABASE_URL}/storage/v1/object/public/{bucket}/{path}`. Stable; the app caches by URL. |
-| `chat-media` | `attachments[].url`: a signed URL from `createSignedUrls` (one batched call per response), valid 1 hour, with `url_expires_at`. The app caches by `file_path` and asks for the message again when a URL has expired. |
+| `chat-media` | `attachments[].url`: a signed URL from `createSignedUrls` (one batched call per response), valid 1 hour. The app caches by `file_path` and asks for the message again when a URL has expired. |
 
 Image transformations (resized thumbnails) are a paid Supabase feature and aren't used. The app downsizes before upload instead.
 

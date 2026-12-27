@@ -6,8 +6,8 @@
 #                            migrations left the tables
 #   files/<bucket>/<path>    the files in Storage, each downloaded once
 #
-# Both go after two weeks: a dump counted from its night, a file from the last
-# night it was still in Storage. A run that fails deletes nothing.
+# Two nights are kept: a dump counted from its night, a file from the last night
+# it was still in Storage. A run that fails deletes nothing.
 set -euo pipefail
 umask 077
 
@@ -50,7 +50,8 @@ while read -r name; do
   touch "$file"
 done <<<"$names"
 
-find "$dir" -type f -mtime +13 -delete
+# 36 hours: last night's stay, those of the night before go.
+find "$dir" -type f -mmin +2160 -delete
 find "$dir/files" -mindepth 1 -type d -empty -delete
 
 echo "Backed up $(du -h "$dump" | cut -f1) of data and $(grep -c . <<<"$names") files; $(find "$dir/db" -name '*.dump' | wc -l) nights kept, $(du -sh "$dir" | cut -f1) in all"

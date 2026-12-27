@@ -14,8 +14,6 @@ import {
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const friendshipIdParamSchema = uuidSchema;
-
 /** `GET /friends`. A cursor only continues the list it came from. */
 export const listFriendsQuerySchema = z
   .strictObject({

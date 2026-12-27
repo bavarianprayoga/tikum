@@ -6,11 +6,11 @@ import {
   SessionQuery,
   discoverable,
   viewerOrigin,
-  type SessionExpressions,
   type SessionView,
   type Viewer,
 } from '../../sessions/data/session.query.js';
 import { involvedSessionIds } from '../../read-models/participation.js';
+import type { SessionExpressions } from '../../read-models/session-summary.js';
 import { friendIdsOf } from '../../read-models/visibility.js';
 
 /** Items per section (sessions.md § GET /home). */
@@ -55,7 +55,7 @@ export class HomeQuery {
         jsonObjectFrom(
           eb
             .selectFrom('districts as d')
-            .select(['d.code', 'd.name', 'd.city', 'd.city_label'])
+            .select(['d.code', 'd.name', 'd.city_label'])
             .whereRef('d.code', '=', 'p.home_district_code'),
         ).as('home_district'),
       ])

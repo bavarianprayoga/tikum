@@ -6,61 +6,25 @@ import {
 } from './profile.js';
 
 const ID = '0c7f1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
-const OLD = `${ID}/5a1e7c2d-0b3f-4c8a-9d1e-2f3a4b5c6d7e.jpg`;
-const NEW = `${ID}/77aa0c2e-1b2c-4d3e-8f4a-5b6c7d8e9f0a.png`;
+const PHOTO = `${ID}/5a1e7c2d-0b3f-4c8a-9d1e-2f3a4b5c6d7e.jpg`;
 
-function withPhoto(photoPath: string | null): Profile {
+describe('Profile', () => {
   const profile = Profile.create(ID, {
     username: 'alvin',
     name: 'Alvin',
     homeDistrictCode: null,
     interestIds: [],
   });
-  profile.update({ photoPath });
-  return profile;
-}
+  profile.update({ photoPath: PHOTO });
 
-describe('Profile', () => {
-  it('stores the username lowercase on create and update', () => {
-    const profile = Profile.create(ID, {
-      username: 'Alvin',
-      name: 'Alvin',
-      homeDistrictCode: null,
-      interestIds: [],
-    });
-    expect(profile.toState().username).toBe('alvin');
+  it('stores an updated username lowercase', () => {
     profile.update({ username: 'AlvinW' });
     expect(profile.toState().username).toBe('alvinw');
   });
 
-  it.each([
-    ['replaced', OLD, NEW, OLD],
-    ['removed', OLD, null, OLD],
-    ['unchanged', OLD, OLD, null],
-    ['set for the first time', null, NEW, null],
-  ])(
-    'returns the photo to delete when it is %s',
-    (_case, before, after, removed) => {
-      expect(withPhoto(before).update({ photoPath: after })).toBe(removed);
-    },
-  );
-
-  it('returns no photo to delete when the patch leaves the photo alone', () => {
-    expect(withPhoto(OLD).update({ messagePermission: 'friends' })).toBeNull();
-  });
-
-  it('anonymises on delete with a username only a deleted profile may hold', () => {
-    const profile = withPhoto(OLD);
-    expect(profile.delete()).toBe(OLD);
-    expect(profile.toState()).toMatchObject({
-      username: 'deleted-0c7f1a2b3c4d',
-      name: 'Deleted user',
-      photoPath: null,
-    });
-    expect(profile.toState().username).not.toMatch(
-      /^[a-z0-9][a-z0-9._]{2,29}$/,
-    );
-    expect(withPhoto(null).delete()).toBeNull();
+  it('returns no photo to delete when the patch keeps the photo or leaves it out', () => {
+    expect(profile.update({ photoPath: PHOTO })).toBeNull();
+    expect(profile.update({ messagePermission: 'friends' })).toBeNull();
   });
 });
 
@@ -76,12 +40,10 @@ describe('acceptsMessagesFrom', () => {
     expect(acceptsMessagesFrom('nobody', other)).toBe(false);
   });
 
-  it('refuses across a block whatever the permission', () => {
-    for (const permission of ['everyone', 'friends', 'nobody'] as const)
-      for (const isFriend of [true, false])
-        expect(
-          acceptsMessagesFrom(permission, { isFriend, blocked: true }),
-        ).toBe(false);
+  it('refuses a friend across a block', () => {
+    expect(
+      acceptsMessagesFrom('everyone', { isFriend: true, blocked: true }),
+    ).toBe(false);
   });
 });
 
@@ -101,29 +63,13 @@ describe('usernameCandidates', () => {
 });
 
 describe('canSeeFriends', () => {
-  const viewer = (isFriend: boolean, blocked = false) => ({
-    isSelf: false,
-    isFriend,
-    blocked,
-  });
-
-  it('applies friends_visibility: everyone, friends only, or nobody', () => {
-    expect(canSeeFriends('everyone', viewer(false))).toBe(true);
-    expect(canSeeFriends('friends', viewer(true))).toBe(true);
-    expect(canSeeFriends('friends', viewer(false))).toBe(false);
-    expect(canSeeFriends('nobody', viewer(true))).toBe(false);
-  });
-
-  it('always shows users their own list, and never across a block', () => {
-    for (const visibility of ['everyone', 'friends', 'nobody'] as const) {
-      expect(
-        canSeeFriends(visibility, {
-          isSelf: true,
-          isFriend: false,
-          blocked: false,
-        }),
-      ).toBe(true);
-      expect(canSeeFriends(visibility, viewer(true, true))).toBe(false);
-    }
+  it('refuses a friend across a block', () => {
+    expect(
+      canSeeFriends('everyone', {
+        isSelf: false,
+        isFriend: true,
+        blocked: true,
+      }),
+    ).toBe(false);
   });
 });

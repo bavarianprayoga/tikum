@@ -43,7 +43,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Signs in to the local Supabase Auth with `AUTH_EMAIL` and `AUTH_PASSWORD` from `.env`, and stores `access_token` in the runtime variable `accessToken` for the other requests.
+  Signs in to the environment's Supabase Auth with `AUTH_EMAIL` and `AUTH_PASSWORD` from `.env`, and stores `access_token` in the runtime variable `accessToken` for the other requests.
 
   This is the password grant that `supabase.auth.signInWithPassword` calls in the app ([Supabase Auth API](https://github.com/supabase/auth)). The publishable key goes in the `apikey` header ([API keys](https://supabase.com/docs/guides/api/api-keys)).
 

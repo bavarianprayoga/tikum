@@ -14,15 +14,14 @@ export const participationStatuses = [
 export type ParticipationStatus = (typeof participationStatuses)[number];
 
 /**
- * The user's part in the session `sessionRef` names, `null` without one. A
- * join request comes first: joining deletes it, so next to one the
- * participation can only be `left`.
+ * The user's part in `sessions as s`, `null` without one. A join request
+ * comes first: joining deletes it, so next to one the participation can only
+ * be `left`.
  */
-export function participationStatus(sessionRef: string, userId: string) {
-  const session = sql.ref(sessionRef);
+export function participationStatus(userId: string) {
   return sql<ParticipationStatus | null>`coalesce(
-    (select jr.status from join_requests jr where jr.session_id = ${session} and jr.user_id = ${userId}::uuid),
-    (select mp.status from participations mp where mp.session_id = ${session} and mp.user_id = ${userId}::uuid)
+    (select jr.status from join_requests jr where jr.session_id = s.id and jr.user_id = ${userId}::uuid),
+    (select mp.status from participations mp where mp.session_id = s.id and mp.user_id = ${userId}::uuid)
   )`;
 }
 

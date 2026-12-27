@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { jsonObjectFrom } from 'kysely/helpers/postgres';
 import type { Executor } from '../../database/executor.js';
+import { cursorKey } from '../../database/cursor-key.js';
 import {
   blockedEitherWay,
   hiddenByBlock,
-  relationshipTo,
 } from '../../read-models/visibility.js';
+import { profileOf } from '../../read-models/profile-select.js';
 import { sessionSummary } from '../../read-models/session-summary.js';
 import { TAB_TYPES, TABS, type Tab } from '../domain/notification.js';
 
@@ -102,14 +103,11 @@ end`;
  */
 @Injectable()
 export class NotificationQuery {
-  /** The caller's notification, or `undefined` when it isn't theirs or its actor is blocked either way. */
-  find(db: Executor, userId: string, id: string) {
-    return this.select(db, userId).where('n.id', '=', id).executeTakeFirst();
-  }
-
   /**
    * `GET /notifications`: `limit + 1` rows of the tab from after `cursor`,
-   * newest first, so the caller can tell whether another page follows.
+   * newest first, so the caller can tell whether another page follows. A
+   * blocked actor's notifications are hidden, not deleted (social.md § Blocks
+   * apply everywhere).
    */
   list(
     db: Executor,
@@ -117,7 +115,30 @@ export class NotificationQuery {
     filter: NotificationFilter,
     page: { cursor: NotificationCursor | undefined; limit: number },
   ) {
-    let query = this.select(db, userId)
+    let query = db
+      .selectFrom('notifications as n')
+      .select((eb) => [
+        'n.id',
+        'n.type',
+        'n.content',
+        'n.is_read',
+        'n.sent_at',
+        cursorKey('n.sent_at').as('sent_at_key'),
+        // SessionSummary columns (objects.md § SessionSummary); `null` once a
+        // block hides the session (sessions.md § Visibility).
+        jsonObjectFrom(
+          eb
+            .selectFrom('sessions as s')
+            .select(sessionSummary)
+            .whereRef('s.id', '=', 'n.session_id')
+            .where((w) => w.not(hiddenByBlock(userId))),
+        ).as('session'),
+        profileOf('n.actor_id', userId).as('actor'),
+        needsAction.as('needs_action'),
+        refs.as('refs'),
+      ])
+      .where('n.user_id', '=', userId)
+      .where((eb) => eb.not(blockedEitherWay('n.actor_id', userId)))
       .where('n.type', 'in', TAB_TYPES[filter.tab])
       .orderBy('n.sent_at', 'desc')
       .orderBy('n.id', 'desc');
@@ -146,51 +167,8 @@ export class NotificationQuery {
       .where((eb) => eb.not(blockedEitherWay('n.actor_id', userId)))
       .executeTakeFirstOrThrow();
   }
-
-  /** A blocked actor's notifications are hidden, not deleted (social.md § Blocks apply everywhere). */
-  private select(db: Executor, userId: string) {
-    return db
-      .selectFrom('notifications as n')
-      .select((eb) => [
-        'n.id',
-        'n.type',
-        'n.content',
-        'n.is_read',
-        'n.sent_at',
-        // Cursor key with the column's full microsecond precision.
-        sql<string>`to_char(n.sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-          'sent_at_key',
-        ),
-        // SessionSummary columns (objects.md § SessionSummary); `null` once a
-        // block hides the session (sessions.md § Visibility).
-        jsonObjectFrom(
-          eb
-            .selectFrom('sessions as s')
-            .select(sessionSummary)
-            .whereRef('s.id', '=', 'n.session_id')
-            .where((w) => w.not(hiddenByBlock(userId))),
-        ).as('session'),
-        // ProfileSummary columns (objects.md § ProfileSummary).
-        jsonObjectFrom(
-          eb
-            .selectFrom('profiles')
-            .select([
-              'profiles.id',
-              'profiles.username',
-              'profiles.name',
-              'profiles.photo_path',
-              relationshipTo('profiles.id', userId).as('relationship'),
-            ])
-            .whereRef('profiles.id', '=', 'n.actor_id'),
-        ).as('actor'),
-        needsAction.as('needs_action'),
-        refs.as('refs'),
-      ])
-      .where('n.user_id', '=', userId)
-      .where((eb) => eb.not(blockedEitherWay('n.actor_id', userId)));
-  }
 }
 
-export type NotificationView = NonNullable<
-  Awaited<ReturnType<NotificationQuery['find']>>
->;
+export type NotificationView = Awaited<
+  ReturnType<NotificationQuery['list']>
+>[number];

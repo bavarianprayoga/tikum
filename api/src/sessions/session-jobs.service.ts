@@ -6,27 +6,23 @@ import { JobsService } from '../jobs/jobs.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SessionRepository } from './data/session.repository.js';
 import type { ReminderKind, Session } from './domain/session.js';
+import { SessionsService } from './sessions.service.js';
 
 export type ReminderJobData = SessionJobData & { kind: ReminderKind };
 
 /**
- * Handlers of the session queues (docs/backend/jobs.md § Session jobs). They
- * live here, with the sessions they change, and register their workers with
- * `JobsModule`, which sessions also schedule through: the module graph stays
- * sessions → jobs.
- *
- * Each handler locks the session, does nothing when the job is stale
- * (`expected_at` isn't the session's current instant) or the session isn't in
- * the status the transition starts from, and otherwise writes the transition
- * and its notifications in one transaction (jobs.md § Idempotency). Only
- * database errors throw, and pg-boss retries them. The session always
- * exists: only drafts are deleted, and drafts have no jobs; a published
- * session's participations and chat room reference it `on delete restrict`.
+ * Handlers of the session queues (docs/backend/jobs.md § Session jobs), here
+ * so the module graph stays sessions → jobs. Each locks the session, does
+ * nothing when the job is stale or the transition doesn't apply (§
+ * Idempotency), and otherwise writes the transition and its notifications in
+ * one transaction. The session always exists: only drafts are deleted, and
+ * drafts have no jobs.
  */
 @Injectable()
 export class SessionJobsService implements OnApplicationBootstrap {
   constructor(
     private readonly db: Kysely<Database>,
+    private readonly sessionsService: SessionsService,
     private readonly sessions: SessionRepository,
     private readonly notifications: NotificationsService,
     private readonly jobs: JobsService,
@@ -55,11 +51,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
    * (jobs.md § session-confirmation-deadline).
    */
   confirmationDeadline(data: SessionJobData): Promise<void> {
-    return this.db.transaction().execute(async (trx) => {
-      const session = (await this.sessions.findForUpdate(
-        trx,
-        data.session_id,
-      ))!;
+    return this.locked(data, async (trx, session) => {
       const outcome = session.resolveDeadline(new Date(data.expected_at));
       if (outcome === null) return;
       if (outcome !== 'already_confirmed')
@@ -67,10 +59,15 @@ export class SessionJobsService implements OnApplicationBootstrap {
       const invitees = await this.expirePending(trx, session);
       switch (outcome) {
         case 'confirmed':
-          await this.notifyConfirmed(trx, session);
+          await this.sessionsService.notifyConfirmed(trx, session);
           return;
         case 'cancelled':
-          await this.cancelBySystem(trx, session, invitees);
+          await this.sessionsService.closeCancelled(
+            trx,
+            session,
+            'under_minimum',
+            invitees,
+          );
           return;
         case 'under_minimum':
           await this.notifications.notify(
@@ -91,13 +88,9 @@ export class SessionJobsService implements OnApplicationBootstrap {
 
   /** `session-start` (jobs.md § session-start). */
   start(data: SessionJobData): Promise<void> {
-    return this.db.transaction().execute(async (trx) => {
-      const session = (await this.sessions.findForUpdate(
-        trx,
-        data.session_id,
-      ))!;
-      await this.resolveStart(trx, session, new Date(data.expected_at));
-    });
+    return this.locked(data, (trx, session) =>
+      this.resolveStart(trx, session, new Date(data.expected_at)),
+    );
   }
 
   /**
@@ -107,11 +100,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
    * first, and that job then finds nothing to do.
    */
   end(data: SessionJobData): Promise<void> {
-    return this.db.transaction().execute(async (trx) => {
-      const session = (await this.sessions.findForUpdate(
-        trx,
-        data.session_id,
-      ))!;
+    return this.locked(data, async (trx, session) => {
       await this.resolveStart(trx, session, session.toState().startTime!);
       if (!session.finish(new Date(data.expected_at))) return;
       await this.sessions.update(trx, session);
@@ -128,11 +117,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
    * nothing.
    */
   reminder(data: ReminderJobData, now: Date): Promise<void> {
-    return this.db.transaction().execute(async (trx) => {
-      const session = (await this.sessions.findForUpdate(
-        trx,
-        data.session_id,
-      ))!;
+    return this.locked(data, async (trx, session) => {
       const expectedAt = new Date(data.expected_at);
       if (!session.isReminderDue(data.kind, expectedAt, now)) return;
       if (
@@ -164,11 +149,17 @@ export class SessionJobsService implements OnApplicationBootstrap {
     });
   }
 
-  /**
-   * The start's transition: a session still `open` either missed its
-   * deadline job and has its minimum, and is confirmed as the deadline would
-   * have, or is under the minimum and is cancelled.
-   */
+  /** Runs a handler in a transaction that has locked the job's session. */
+  private locked(
+    data: SessionJobData,
+    handle: (trx: Executor, session: Session) => Promise<void>,
+  ): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      const session = await this.sessions.findForUpdate(trx, data.session_id);
+      await handle(trx, session!);
+    });
+  }
+
   private async resolveStart(
     trx: Executor,
     session: Session,
@@ -178,11 +169,11 @@ export class SessionJobsService implements OnApplicationBootstrap {
     if (outcome === null) return;
     await this.sessions.update(trx, session);
     if (outcome === 'cancelled') {
-      await this.cancelBySystem(trx, session, []);
+      await this.sessionsService.closeCancelled(trx, session, 'under_minimum');
       return;
     }
     await this.expirePending(trx, session);
-    await this.notifyConfirmed(trx, session);
+    await this.sessionsService.notifyConfirmed(trx, session);
   }
 
   /**
@@ -204,49 +195,5 @@ export class SessionJobsService implements OnApplicationBootstrap {
       requesters,
     );
     return invitees;
-  }
-
-  /** The joined participants, the host among them, get the confirmation `session_updated`. */
-  private async notifyConfirmed(trx: Executor, session: Session) {
-    await this.notifications.notify(
-      trx,
-      {
-        type: 'session_updated',
-        change: 'confirmed',
-        session: session.toNotice(),
-        actorId: null,
-      },
-      await this.sessions.participantIds(trx, session.id),
-    );
-  }
-
-  /**
-   * A system cancellation (`cancel_reason = 'under_minimum'`): the chat is
-   * archived without a system message, and the joined participants, the host
-   * among them, any remaining requesters and the pending invitees get
-   * `session_cancelled`. `expiredInvitees`: those whose invitation the
-   * deadline job expired just before.
-   */
-  private async cancelBySystem(
-    trx: Executor,
-    session: Session,
-    expiredInvitees: readonly string[],
-  ) {
-    const { requesters, invitees } = await this.sessions.close(
-      trx,
-      session,
-      null,
-    );
-    const joined = await this.sessions.participantIds(trx, session.id);
-    await this.notifications.notify(
-      trx,
-      {
-        type: 'session_cancelled',
-        by: 'under_minimum',
-        session: session.toNotice(),
-        actorId: null,
-      },
-      [...joined, ...requesters, ...expiredInvitees, ...invitees],
-    );
   }
 }

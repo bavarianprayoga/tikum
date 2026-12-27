@@ -9,9 +9,9 @@ REPO_DIR="$(cd "$PERF_DIR/../.." && pwd)"
 
 # Scratch state outside the repo: the generated supabase/ copy, the signing
 # key, tool downloads and run directories.
-PERF_HOME="${TIKUM_PERF_HOME:-$HOME/.cache/tikum-perf}"
-PERF_RUNS="${TIKUM_PERF_RUNS:-$PERF_HOME/runs}"
-PERF_LOCK="${TIKUM_PERF_LOCK:-$HOME/.cache/tikum-perf.lock}"
+PERF_HOME="$HOME/.cache/tikum-perf"
+PERF_RUNS="$PERF_HOME/runs"
+PERF_LOCK="$HOME/.cache/tikum-perf.lock"
 
 PROJECT_ID=tikum-perf
 NETWORK="supabase_network_${PROJECT_ID}"
@@ -34,10 +34,10 @@ TOXI_DB_PORT=15432   # inside the network: the API's DATABASE_URL
 TOXI_HTTP_PORT=15433 # inside the network: the API's SUPABASE_URL
 # One-way delay per direction; the session pooler in Singapore is ~4 ms a
 # round trip from the server.
-TOXI_LATENCY_MS="${TIKUM_PERF_LATENCY_MS:-2}"
+TOXI_LATENCY_MS=2
 
-# Overridable only to run a second API container from the same image (the CPU
-# profile, README § Safety); its name must still start with tikum-perf.
+# Overridable only to run a second API container beside the measured one (a CPU
+# profile, api.sh); its name must still start with tikum-perf.
 API_CONTAINER="${TIKUM_PERF_API_CONTAINER:-tikum-perf-api}"
 API_PORT="${TIKUM_PERF_API_PORT:-18080}"
 API_URL="http://127.0.0.1:${API_PORT}"
@@ -47,11 +47,22 @@ INTERNAL_SUPABASE_URL="http://${TOXI_CONTAINER}:${TOXI_HTTP_PORT}"
 INTERNAL_DATABASE_URL="postgresql://postgres:postgres@${TOXI_CONTAINER}:${TOXI_DB_PORT}/postgres"
 
 K6_VERSION=v2.4.0
-K6_SHA256=7bb415f59d81ad649a86f6da6b3e1bd2e4e64e84909deef13e9bca70608abccb
 TOXI_VERSION=v2.13.0
-TOXI_SHA256=9a7e2db359153772f26f9382adf5cd7305ee9d4cb2d4956922b5df38fe16c37e
+case "$(uname -m)" in
+  aarch64)
+    TOOLS_ARCH=arm64
+    K6_SHA256=7bb415f59d81ad649a86f6da6b3e1bd2e4e64e84909deef13e9bca70608abccb
+    TOXI_SHA256=9a7e2db359153772f26f9382adf5cd7305ee9d4cb2d4956922b5df38fe16c37e
+    ;;
+  x86_64)
+    TOOLS_ARCH=amd64
+    K6_SHA256=5a5ecf23529ccf93135bc7e5b0c1cd5126ecf5f2672e22eed1556a0ab74abb87
+    TOXI_SHA256=bf529e8bb9a05cd293f45a3f1d0aa66ff9469680dcdca7e0ebeae21f1b83de89
+    ;;
+  *) echo "no pinned tools for $(uname -m)" >&2; exit 1 ;;
+esac
 TOXI_BIN="$PERF_HOME/bin/toxiproxy-server-${TOXI_VERSION}"
-K6_BIN="${TIKUM_PERF_K6:-$HOME/.local/bin/k6}"
+K6_BIN="$HOME/.local/bin/k6"
 
 # Refuse the ports and hosts of production and the shared stack, whatever the
 # environment overrides say.
@@ -75,7 +86,7 @@ PERF_CAPS=(
 )
 # k6 and the contract check run in transient systemd scopes (run_capped).
 K6_CPU_QUOTA=15%
-K6_MEMORY_MAX="${TIKUM_PERF_K6_MEMORY_MAX:-768M}"
+K6_MEMORY_MAX=768M
 CONTRACT_CPU_QUOTA=5%
 CONTRACT_MEMORY_MAX=256M
 
@@ -94,6 +105,14 @@ if [ "${TIKUM_PERF_CI:-}" = 1 ]; then
   fi
   PERF_CI=true
 fi
+# TIKUM_PERF_NO_CAPS=1: containers without the caps, for a CI job that only
+# runs the contract check. It compares answers, not times, and seeds faster.
+# Refused outside CI mode, where the caps protect production.
+PERF_NO_CAPS=false
+if [ "${TIKUM_PERF_NO_CAPS:-}" = 1 ]; then
+  $PERF_CI || { echo "TIKUM_PERF_NO_CAPS=1 without TIKUM_PERF_CI=1: refusing" >&2; exit 1; }
+  PERF_NO_CAPS=true
+fi
 WATCH_MEM_AVAILABLE_MIN_KB="${TIKUM_PERF_WATCH_MEM_MIN_KB:-$((8 * 1024 * 1024))}"
 WATCH_LOAD1_MAX=6
 WATCH_PSI_SOME_AVG10_MAX=10
@@ -103,6 +122,7 @@ START_LOAD1_MAX=3
 # `docker run` flags of one capped container.
 cap_flags() {
   local entry name cpus mem
+  if $PERF_NO_CAPS; then return; fi
   for entry in "${PERF_CAPS[@]}"; do
     read -r name cpus mem <<<"$entry"
     if [ "$name" = "$1" ]; then
@@ -119,6 +139,7 @@ cap_flags() {
 # Only tikum-perf* and *_tikum-perf containers, never anything else.
 apply_caps() {
   local entry name cpus mem
+  if $PERF_NO_CAPS; then return; fi
   for entry in "${PERF_CAPS[@]}"; do
     read -r name cpus mem <<<"$entry"
     case "$name" in tikum-perf* | *_tikum-perf) ;; *) echo "refusing to cap $name" >&2; exit 1 ;; esac
@@ -141,17 +162,14 @@ caps_json() {
   })'
 }
 
-# Each perf container's cgroup CPU throttling and memory peak, one line each:
-# name nr_periods nr_throttled throttled_usec usage_usec memory.peak
-container_cgroup_stats() {
-  local entry name id cg
-  for entry in "${PERF_CAPS[@]}"; do
-    read -r name _ <<<"$entry"
-    id="$(docker inspect -f '{{.Id}}' "$name" 2>/dev/null)" || continue
-    cg="/sys/fs/cgroup/system.slice/docker-$id.scope"
-    [ -d "$cg" ] || continue
-    echo "$name $(awk '/^(nr_periods|nr_throttled|throttled_usec|usage_usec) / { printf "%s=%s ", $1, $2 }' "$cg/cpu.stat")memory.peak=$(cat "$cg/memory.peak" 2>/dev/null || echo -)"
-  done
+# Waits for the perf lock and holds it until the script ends, on fd 9.
+take_perf_lock() {
+  mkdir -p "$(dirname "$PERF_LOCK")" "$PERF_RUNS"
+  exec 9>"$PERF_LOCK"
+  if ! flock -n 9; then
+    echo "waiting for the perf lock ($PERF_LOCK)" >&2
+    flock 9
+  fi
 }
 
 # Runs a command in its own transient systemd scope under the user manager,
@@ -163,17 +181,6 @@ run_capped() {
   systemd-run --user --scope --quiet --collect --unit="$unit" \
     -p MemoryMax="$mem" -p MemorySwapMax=0 -p CPUQuota="$cpu" -p TasksMax=256 \
     nice -n 10 "$@"
-}
-
-# The cgroup limits of a running scope, as the kernel applies them.
-scope_limits() {
-  local cg
-  cg="$(systemctl --user show -P ControlGroup "$1")"
-  [ -n "$cg" ] || return 1
-  echo "cgroup $cg"
-  for f in memory.max memory.swap.max cpu.max pids.max; do
-    echo "$f $(cat "/sys/fs/cgroup$cg/$f")"
-  done
 }
 
 # One look at the host. Prints the reason and returns 1 when a limit is crossed.
@@ -242,17 +249,4 @@ supabase_cli() {
 perf_psql() {
   docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$DB_CONTAINER" \
     psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"
-}
-
-# The machine's state before a run: a noisy neighbour shows up in the results.
-record_host_state() {
-  local out="$1"
-  {
-    echo "# $(date -u +%FT%TZ)"
-    echo "## uptime"; uptime
-    echo "## /proc/loadavg"; cat /proc/loadavg
-    echo "## free -m"; free -m
-    echo "## docker stats --no-stream"
-    docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}\t{{.BlockIO}}'
-  } >"$out" 2>&1
 }

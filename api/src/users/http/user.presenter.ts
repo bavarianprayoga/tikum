@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
 import {
   friendshipSchema,
   presentFriendship,
@@ -45,11 +44,9 @@ export const profileSchema = profileSummarySchema
     is_blocked: z.boolean(),
     can_see_friends: z.boolean(),
     hosting_soon: z.array(sessionSummarySchema),
-    created_at: timestampSchema,
   })
   .meta({ id: 'Profile' });
 
-/** An item of `GET /users/{id}/friends`. */
 export function presentUserFriend(
   user: ProfileSummaryRow & { mutual_friends_count: number },
   uploads: UploadsService,
@@ -60,7 +57,6 @@ export function presentUserFriend(
   };
 }
 
-/** An item of `GET /users`. */
 export function presentUserSearchItem(
   user: UserSearchView,
   uploads: UploadsService,
@@ -107,6 +103,5 @@ export function presentProfile(
     hosting_soon: profile.hosting_soon.map((s) =>
       presentSessionSummary(s, uploads),
     ),
-    created_at: profile.created_at.toISOString(),
   };
 }

@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
 import { presentSession } from '../../sessions/http/session.presenter.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { UsersService } from '../users.service.js';
@@ -16,7 +17,6 @@ import {
   searchUsersResponseSchema,
   userFriendsQuerySchema,
   userFriendsResponseSchema,
-  userIdParamSchema,
   userSessionsQuerySchema,
   userSessionsResponseSchema,
   type SearchUsersQuery,
@@ -52,7 +52,7 @@ export class UsersController {
   @ApiOkResponse({ standardSchema: profileSchema })
   async get(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: userIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ) {
     const profile = await this.users.getProfile(user.id, id);
     return presentProfile(profile, user.id, this.uploads);
@@ -62,7 +62,7 @@ export class UsersController {
   @ApiOkResponse({ standardSchema: userFriendsResponseSchema })
   async friends(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: userIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Query({ schema: userFriendsQuerySchema }) query: UserFriendsQuery,
   ): Promise<z.infer<typeof userFriendsResponseSchema>> {
     const page = await this.users.listFriends(user.id, id, query.q, {
@@ -80,7 +80,7 @@ export class UsersController {
   @ApiOkResponse({ standardSchema: userSessionsResponseSchema })
   async sessions(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: userIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Query({ schema: userSessionsQuerySchema }) query: UserSessionsQuery,
   ): Promise<z.infer<typeof userSessionsResponseSchema>> {
     const page = await this.users.listSessions(

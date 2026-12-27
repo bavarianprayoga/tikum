@@ -65,8 +65,8 @@ function strays(value: unknown, schema: Schema, at: string): string[] {
 
 /**
  * The fields in the first column of a section's `| Field |` tables.
- * `attachments[].url` / `url_expires_at` names `attachments[].url` and
- * `attachments[].url_expires_at`.
+ * `attachments[].thumbnail_path` / `thumbnail_url` names
+ * `attachments[].thumbnail_path` and `attachments[].thumbnail_url`.
  */
 function tableFields(section: string) {
   const fields: string[] = [];

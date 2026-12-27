@@ -18,7 +18,6 @@ import { JoinRequestRepository } from './data/join-request.repository.js';
 import {
   ParticipantQuery,
   type InvitedView,
-  type ParticipantView,
 } from './data/participant.query.js';
 import { ParticipationRepository } from './data/participation.repository.js';
 import {
@@ -78,8 +77,10 @@ export class ParticipantsService {
       const outcome = session.checkJoin(
         {
           invited,
+          // Read for check 5 only, which is about `friend_only` sessions.
           isFriendOfHost:
             invited ||
+            session.toState().privacy !== 'friend_only' ||
             (await this.friendships.areFriends(trx, session.hostId, userId)),
           participation,
         },
@@ -122,7 +123,12 @@ export class ParticipantsService {
         const priceRose = participation.leave(session, now, reason);
         await this.participations.update(trx, participation);
         await this.recordLeave(trx, session, userId, priceRose, reason!);
-        if (confirmed) await this.recordConfirmation(trx, session);
+        // Confirmed ahead of the deadline job, which then only expires the
+        // pending requests (jobs.md § session-confirmation-deadline).
+        if (confirmed) {
+          await this.sessions.update(trx, session);
+          await this.sessionsService.notifyConfirmed(trx, session);
+        }
       } else await this.joinRequests.withdraw(trx, id, userId);
       // A block with the host hid the session from all but its joined
       // participants (sessions.md § Visibility), and the caller may have
@@ -134,12 +140,8 @@ export class ParticipantsService {
   /**
    * `DELETE /me` steps 1 and 2 (me.md), in the caller's transaction, also
    * for a user a report decision suspends or bans (social.md § Reviewing
-   * reports). Each upcoming `open` or `confirmed` session the user is in is
-   * locked in id order, so concurrent deletions can't deadlock. One they
-   * host is cancelled with `account_deleted`, or removed when `hosted` is
-   * `removed`; in the others a `joined` participation leaves with a leave's
-   * effects, without a reason, and a pending request is withdrawn.
-   * Then their pending invitations expire.
+   * reports). Sessions are locked in id order, so concurrent deletions can't
+   * deadlock. `hosted` is the reason the sessions they host end with.
    */
   async withdrawAccount(
     trx: Executor,
@@ -212,28 +214,6 @@ export class ParticipantsService {
   }
 
   /**
-   * A leave confirmed the session ahead of the deadline job, which then only
-   * expires the pending requests: everyone still joined hears it, as from
-   * the job (jobs.md § session-confirmation-deadline).
-   */
-  private async recordConfirmation(
-    trx: Executor,
-    session: Session,
-  ): Promise<void> {
-    await this.sessions.update(trx, session);
-    await this.notifications.notify(
-      trx,
-      {
-        type: 'session_updated',
-        change: 'confirmed',
-        session: session.toNotice(),
-        actorId: null,
-      },
-      await this.sessions.participantIds(trx, session.id),
-    );
-  }
-
-  /**
    * `GET /sessions/{id}/participants`: `requests` and `invited` for the host
    * only. `joined` is read alongside the session and dropped when the
    * session is hidden.
@@ -258,7 +238,7 @@ export class ParticipantsService {
     id: string,
     userId: string,
     status: 'joined' | 'rejected',
-  ): Promise<ParticipantView> {
+  ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       const request = await this.joinRequests.find(trx, id, userId);
@@ -276,7 +256,7 @@ export class ParticipantsService {
           { ...notice, type: 'request_approved' },
           [userId],
         );
-        return (await this.query.participants(trx, id, hostId, [userId]))[0];
+        return;
       }
       request.reject();
       await this.joinRequests.save(trx, request);
@@ -287,7 +267,6 @@ export class ParticipantsService {
         { ...notice, type: 'request_rejected' },
         [userId],
       );
-      return this.query.rejected(trx, id, hostId, userId);
     });
   }
 
@@ -300,7 +279,7 @@ export class ParticipantsService {
     hostId: string,
     id: string,
     marks: readonly { user_id: string; attended: boolean | null }[],
-  ): Promise<ParticipantView[]> {
+  ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       if (!session.attendanceWindowOpen(new Date()))
@@ -323,12 +302,9 @@ export class ParticipantsService {
             ],
       );
       if (issues.length > 0) throw new ValidationFailed(issues);
-      for (const mark of marks) {
-        const participation = joined.get(mark.user_id)!;
-        participation.markAttended(mark.attended);
-        await this.participations.update(trx, participation);
-      }
-      return this.query.participants(trx, id, hostId, userIds);
+      for (const mark of marks)
+        joined.get(mark.user_id)!.markAttended(mark.attended);
+      await this.participations.saveAttendance(trx, id, [...joined.values()]);
     });
   }
 
@@ -339,7 +315,11 @@ export class ParticipantsService {
    * `DELETE /me` committed while the insert waited for it isn't invited,
    * and is no friend any more: `403 NOT_FRIENDS`, as after the deletion.
    */
-  invite(hostId: string, id: string, userIds: readonly string[]) {
+  invite(
+    hostId: string,
+    id: string,
+    userIds: readonly string[],
+  ): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.sessionsService.lockAsHost(trx, hostId, id);
       session.checkInvite(new Date());
@@ -374,10 +354,6 @@ export class ParticipantsService {
         },
         invitees,
       );
-      return {
-        session: await this.sessionsService.find(trx, viewer(hostId), id),
-        invitations: created,
-      };
     });
   }
 
@@ -403,7 +379,8 @@ export class ParticipantsService {
         to,
         session,
         now,
-        await this.invitations.hasOtherPending(trx, invitation),
+        to === 'pending' &&
+          (await this.invitations.hasOtherPending(trx, invitation)),
       );
       if (outcome === 'unchanged')
         return this.sessionsService.find(trx, viewer(userId), id);

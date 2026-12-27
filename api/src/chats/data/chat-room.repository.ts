@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
+import { insertSystemMessage } from '../../database/system-message.js';
 import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
 import type { MessagePermission } from '../../users/domain/profile.js';
 import { ChatMember, type OrganizationContext } from '../domain/chat-member.js';
@@ -10,16 +11,25 @@ import {
   type RequestStatus,
 } from '../domain/chat-room.js';
 import {
+  hasUnread,
   inMessages,
   isArchived,
   isDirectRoomOf,
   listedIn,
+  otherUserId,
 } from '../../read-models/chat-list.js';
 
-/** A room and the caller's membership of it. */
+/**
+ * A room and the caller's membership of it, with the blocks between the
+ * caller and the other member of a direct room: `blocking` when the caller
+ * blocked them, and `blockedBy`, the other member's id when they blocked the
+ * caller, else `null`. None in a room of another type.
+ */
 export interface Membership {
   room: ChatRoom;
   member: ChatMember;
+  blocking: boolean;
+  blockedBy: string | null;
 }
 
 /**
@@ -75,35 +85,6 @@ export class ChatRoomRepository {
       .where('user_id', '=', userId)
       .executeTakeFirst();
     return row !== undefined;
-  }
-
-  /**
-   * The blocks between `userId` and the other member of a direct room:
-   * `blocking` when `userId` blocked them, and `blockedBy`, the other
-   * member's id when they blocked `userId`, else `null`. None in a room of
-   * another type.
-   */
-  async directBlock(
-    db: Executor,
-    room: ChatRoom,
-    userId: string,
-  ): Promise<{ blocking: boolean; blockedBy: string | null }> {
-    const otherId = room.otherThan(userId);
-    if (otherId === null) return { blocking: false, blockedBy: null };
-    const rows = await db
-      .selectFrom('blocks')
-      .select('blocker_id')
-      .where((eb) =>
-        eb.or([
-          eb.and({ blocker_id: userId, blocked_id: otherId }),
-          eb.and({ blocker_id: otherId, blocked_id: userId }),
-        ]),
-      )
-      .execute();
-    return {
-      blocking: rows.some((r) => r.blocker_id === userId),
-      blockedBy: rows.some((r) => r.blocker_id === otherId) ? otherId : null,
-    };
   }
 
   /**
@@ -193,15 +174,7 @@ export class ChatRoomRepository {
       )
       .returning('user_id')
       .execute();
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: id,
-        sender_id: createdBy,
-        kind: 'system',
-        event: 'group_created',
-      })
-      .execute();
+    await insertSystemMessage(db, id, createdBy, 'group_created');
     return { id, members: rows.map((r) => r.user_id) };
   }
 
@@ -271,15 +244,7 @@ export class ChatRoomRepository {
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
       .execute();
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: roomId,
-        sender_id: userId,
-        kind: 'system',
-        event: 'left_group',
-      })
-      .execute();
+    await insertSystemMessage(db, roomId, userId, 'left_group');
   }
 
   async update(db: Executor, room: ChatRoom): Promise<void> {
@@ -305,23 +270,6 @@ export class ChatRoomRepository {
       .set({ pinned_message_id: null })
       .where('id', '=', roomId)
       .where('pinned_message_id', '=', messageId)
-      .execute();
-  }
-
-  /** The `message_pinned` line of a group or session chat, from the member who pinned. Callers hold the room lock. */
-  async insertPinnedLine(
-    db: Executor,
-    roomId: string,
-    pinnedBy: string,
-  ): Promise<void> {
-    await db
-      .insertInto('messages')
-      .values({
-        chat_room_id: roomId,
-        sender_id: pinnedBy,
-        kind: 'system',
-        event: 'message_pinned',
-      })
       .execute();
   }
 
@@ -411,40 +359,32 @@ export class ChatRoomRepository {
       .innerJoin('chat_members as m', (join) =>
         join.onRef('m.chat_room_id', '=', 'r.id').on('m.user_id', '=', userId),
       )
-      .select(['m.last_read_at', 'r.request_status', 'r.created_by'])
+      .select(['r.request_status', 'r.created_by'])
       .where('r.id', '=', roomId)
       .forKeyShare('r')
       .executeTakeFirst();
     if (!member) return null;
-    const since = member.last_read_at;
-    const unread = await db
-      .selectFrom('messages')
-      .select('id')
-      .where('chat_room_id', '=', roomId)
-      .where('kind', '=', 'text')
-      .where('sender_id', '<>', userId)
-      .$if(since !== null, (q) => q.where('sent_at', '>', since!))
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom('message_hides as h')
-              .select('h.message_id')
-              .whereRef('h.message_id', '=', 'messages.id')
-              .where('h.user_id', '=', userId),
-          ),
-        ),
+    // A statement of its own after the lock: its snapshot has what a send
+    // that held the lock committed. `unread` reads `last_read_at` on that
+    // snapshot, so from before the update.
+    const { read_new } = await db
+      .with('unread', (qb) =>
+        qb
+          .selectFrom('chat_members as m')
+          .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+          .select(hasUnread(userId).as('read_new'))
+          .where('m.chat_room_id', '=', roomId)
+          .where('m.user_id', '=', userId),
       )
-      .limit(1)
-      .executeTakeFirst();
-    await db
       .updateTable('chat_members')
+      .from('unread')
       .set({ last_read_at: sql`now()` })
       .where('chat_room_id', '=', roomId)
       .where('user_id', '=', userId)
-      .execute();
+      .returning('unread.read_new')
+      .executeTakeFirstOrThrow();
     return {
-      readNew: unread !== undefined,
+      readNew: read_new,
       requestStatus: member.request_status as RequestStatus | null,
       createdBy: member.created_by,
     };
@@ -486,6 +426,14 @@ export class ChatRoomRepository {
         'm.last_read_at',
         'm.pinned_at',
         'm.archived_at',
+        sql<boolean>`exists (
+          select 1 from blocks b
+          where b.blocker_id = ${userId}::uuid and b.blocked_id = ${otherUserId(userId)}
+        )`.as('blocking'),
+        sql<string | null>`(
+          select b.blocker_id from blocks b
+          where b.blocker_id = ${otherUserId(userId)} and b.blocked_id = ${userId}::uuid
+        )`.as('blocked_by'),
       ])
       .where('r.id', '=', roomId)
       .where('m.user_id', '=', userId)
@@ -510,6 +458,8 @@ export class ChatRoomRepository {
         pinnedAt: row.pinned_at,
         archivedAt: row.archived_at,
       }),
+      blocking: row.blocking,
+      blockedBy: row.blocked_by,
     };
   }
 }

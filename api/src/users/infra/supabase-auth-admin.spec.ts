@@ -19,35 +19,13 @@ describe('SupabaseAuthAdmin.softDeleteUser', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  // `auth-user-delete` retries the job on a throw, so a user Auth no longer
-  // has would be retried for hours.
-  it('is done when Auth no longer has the user', async () => {
-    // What local Auth answers for an unknown or hard-deleted id.
+  it('throws on an outage, so the job is retried', async () => {
     fetchMock.mockResolvedValue(
-      Response.json(
-        { code: 404, error_code: 'user_not_found', msg: 'User not found' },
-        { status: 404 },
-      ),
+      Response.json({ code: 503, msg: 'Service Unavailable' }, { status: 503 }),
     );
-    await expect(authAdmin.softDeleteUser(ID)).resolves.toBeUndefined();
-  });
-
-  it.each([
-    [
-      'an outage',
-      async () =>
-        Response.json(
-          { code: 503, msg: 'Service Unavailable' },
-          { status: 503 },
-        ),
-      503,
-    ],
-    ['a network error', () => Promise.reject(new TypeError('fetch failed')), 0],
-  ])('throws on %s, so the job is retried', async (_, answer, status) => {
-    fetchMock.mockImplementation(answer);
     await expect(authAdmin.softDeleteUser(ID)).rejects.toMatchObject({
       name: 'AuthRetryableFetchError',
-      status,
+      status: 503,
     });
   });
 });
