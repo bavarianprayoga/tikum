@@ -200,10 +200,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
 
   bool get _adding => widget.chatId != null;
 
-  bool get _canCreate =>
-      !_saving &&
-      (_adding || _name.text.trim().isNotEmpty) &&
-      _selected.isNotEmpty;
+  bool get _canCreate => !_saving && (_adding || _name.text.trim().isNotEmpty);
 
   /// A group chat has at most this many members, me included (chats.md §
   /// POST /chats/{id}/members).
@@ -219,8 +216,8 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
     return _maxMembers - members;
   }
 
-  void _toggle(String id) {
-    if (!_selected.contains(id) && _selected.length >= _room) {
+  void _toggle(String id, int count) {
+    if (!_selected.contains(id) && count >= _room) {
       showTikumToast(
         context,
         'A group chat can have up to $_maxMembers members',
@@ -237,22 +234,19 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
     return Future<void>.delayed(TikumMotion.doneHold);
   }
 
-  Future<void> _create() async {
+  Future<void> _create(List<String> userIds) async {
     setState(() => _saving = true);
     try {
       final actions = ref.read(chatActionsProvider);
       final chatId = widget.chatId;
       if (chatId != null) {
-        await actions.addMembers(chatId, _selected.toList());
+        await actions.addMembers(chatId, userIds);
         if (!mounted) return;
         await _showDone();
         if (mounted) context.pop(true);
         return;
       }
-      final id = await actions.createGroup(
-        _name.text.trim(),
-        _selected.toList(),
-      );
+      final id = await actions.createGroup(_name.text.trim(), userIds);
       if (!mounted) return;
       await _showDone();
       if (mounted) context.pop(id);
@@ -277,7 +271,13 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
           };
     final friends = async.value?.where((f) => !members.contains(f.id)).toList();
     final shown = friends == null ? null : _filter(friends, _query);
-    final count = _selected.length;
+    // Someone checked can leave the list when the current friends replace the
+    // kept ones: they have no row to uncheck, and the API would refuse all.
+    final selected = [
+      for (final f in friends ?? const <FriendEntry>[])
+        if (_selected.contains(f.id)) f.id,
+    ];
+    final count = selected.length;
 
     return Scaffold(
       appBar: TikumPageHeader(
@@ -315,7 +315,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
                 key: ValueKey('group-friend-${f.id}'),
                 checked: _selected.contains(f.id),
                 child: _TapRow(
-                  onTap: _saving ? null : () => _toggle(f.id),
+                  onTap: _saving ? null : () => _toggle(f.id, count),
                   child: TikumUserRow(
                     initials: f.user.initials,
                     avatarColor: avatarColorFor(f.id),
@@ -332,7 +332,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
       ),
       bottomNavigationBar: TikumActionBar(
         primaryLabel: _adding ? 'Add' : 'Create group',
-        onPrimary: _canCreate ? _create : null,
+        onPrimary: _canCreate && count > 0 ? () => _create(selected) : null,
         primaryBusy: _saving && !_done,
         primaryDone: _done,
       ),

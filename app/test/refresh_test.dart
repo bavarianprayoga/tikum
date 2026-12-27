@@ -16,11 +16,13 @@ import 'package:tikum/core/api/tikum_api.dart'
 import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/clock.dart' show tikumNow;
-import 'package:tikum/core/models/models.dart' show Json, Me, asJson;
+import 'package:tikum/core/models/models.dart' show Json, Me, asItems, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
+import 'package:tikum/core/widgets/skeleton.dart' show TikumRowsSkeleton;
 import 'package:tikum/main.dart';
 
+import 'chat_server.dart' show MemoryStore;
 import 'test_app.dart';
 
 /// Records the requests on live routes and answers them from the sample
@@ -99,6 +101,10 @@ class _LateTransport implements ApiTransport {
   Object? Function(String path, Map<String, String>? query)? answer;
   final _held = <String, Completer<void>>{};
 
+  /// The path of each GET, and the path and body of each POST.
+  final paths = <String>[];
+  final posts = <(String, Object?)>[];
+
   /// Holds back the answer to the next GET of [path] until it completes.
   Completer<void> holdNext(String path) => _held[path] = Completer<void>();
 
@@ -109,6 +115,8 @@ class _LateTransport implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
+    if (method == 'GET') paths.add(path);
+    if (method == 'POST') posts.add((path, body));
     final held = method == 'GET' ? _held.remove(path) : null;
     final json =
         answer?.call(path, query) ??
@@ -561,6 +569,179 @@ void main() {
         transport.paths,
         containsAll(<String>['/sessions/s19', participants]),
       );
+    });
+  });
+
+  // The friends are kept on the device, so the pages that list them to pick
+  // from open on the copy, as Friends does.
+  group('the kept friends', () {
+    const participants = '/sessions/s19/participants';
+    late _LateTransport transport;
+    late MemoryStore store;
+    late List<Json> friends;
+
+    setUp(() {
+      transport = _LateTransport(fileBackedBackend());
+      store = MemoryStore();
+    });
+
+    /// Keeps my friends on the device, as an earlier run of the app did.
+    Future<void> keepFriends() async {
+      final json = await transport._backend.handle('GET', '/friends');
+      store.kept['friends'] = friends = asItems(json);
+    }
+
+    List<Json> without(String userId) => [
+      for (final f in friends)
+        if (asJson(f['user'])['id'] != userId) f,
+    ];
+
+    /// Long enough for a page to open; a skeleton never settles.
+    Future<void> wait(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
+
+    Future<void> open(WidgetTester tester, String location) async {
+      await pumpTikumApp(
+        tester,
+        api: TikumApi(backend: transport._backend, live: transport),
+        store: store,
+      );
+      unawaited(
+        GoRouter.of(tester.element(find.byType(Scaffold).first)).push(location),
+      );
+      await wait(tester);
+    }
+
+    for (final (page, location, row) in [
+      ('New message', '/new-message', 'friend-u-dimas'),
+      ('New group', '/new-message/group', 'group-friend-u-dimas'),
+      ('Invite friends', '/session/s19/invite', 'friend-u-dimas'),
+    ]) {
+      final dimas = find.byKey(ValueKey(row));
+
+      testWidgets('show on $page while the current ones load', (tester) async {
+        await keepFriends();
+        transport.answer = (path, _) =>
+            path == '/friends' ? {'items': without('u-dimas')} : null;
+        final answer = transport.holdNext('/friends');
+        await open(tester, location);
+        expect(dimas, findsOneWidget);
+
+        answer.complete();
+        await wait(tester);
+        expect(dimas, findsNothing);
+        expect(find.text('Tika'), findsOneWidget);
+      });
+
+      testWidgets('stay on $page offline', (tester) async {
+        await keepFriends();
+        transport.answer = (path, _) => path == '/friends'
+            ? throw const TikumApiException(0, connectionErrorMessage)
+            : null;
+        await open(tester, location);
+        await wait(tester);
+        expect(dimas, findsOneWidget);
+        expect(find.text("Couldn't load your friends"), findsNothing);
+      });
+
+      for (final (copy, kept) in [
+        ('no copy', null),
+        ('an empty copy', <Json>[]),
+      ]) {
+        testWidgets('with $copy, $page waits for the answer', (tester) async {
+          if (kept != null) store.kept['friends'] = kept;
+          final answer = transport.holdNext('/friends');
+          await open(tester, location);
+          expect(find.byType(TikumRowsSkeleton), findsOneWidget);
+          expect(find.text('No friends yet'), findsNothing);
+
+          answer.complete();
+          await wait(tester);
+          expect(find.byType(TikumRowsSkeleton), findsNothing);
+          expect(dimas, findsOneWidget);
+        });
+      }
+    }
+
+    // It has no row to uncheck then, and the API refuses the whole group
+    // (403 NOT_FRIENDS).
+    testWidgets("New group leaves out a checked person who isn't a friend "
+        'anymore', (tester) async {
+      await keepFriends();
+      transport.answer = (path, _) =>
+          path == '/friends' ? {'items': without('u-sari')} : null;
+      final answer = transport.holdNext('/friends');
+      await open(tester, '/new-message/group');
+      await tester.enterText(find.byType(EditableText).first, 'Crew');
+      await tester.tap(find.text('Sari'));
+      await tester.tap(find.text('Tika'));
+      await tester.pump();
+      expect(find.text('2 selected'), findsOneWidget);
+
+      answer.complete();
+      await wait(tester);
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.tap(find.text('Create group'));
+      await wait(tester);
+      final (_, body) = transport.posts.singleWhere((p) => p.$1 == '/chats');
+      expect(asJson(body)['member_ids'], ['u-tika']);
+    });
+
+    testWidgets("Add members doesn't add only people who aren't friends "
+        'anymore', (tester) async {
+      await keepFriends();
+      transport.answer = (path, _) =>
+          path == '/friends' ? {'items': without('u-tika')} : null;
+      final answer = transport.holdNext('/friends');
+      await open(tester, '/chat/c-sunmori/members/add');
+      await tester.tap(find.text('Tika'));
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget);
+
+      answer.complete();
+      await wait(tester);
+      expect(find.textContaining('selected'), findsNothing);
+      await tester.tap(find.text('Add'));
+      await wait(tester);
+      expect(
+        transport.posts.where((p) => p.$1 == '/chats/c-sunmori/members'),
+        isEmpty,
+      );
+    });
+
+    testWidgets('and the participants load at the same time for Invite '
+        'friends', (tester) async {
+      transport
+        ..holdNext('/friends')
+        ..holdNext(participants);
+      await open(tester, '/session/s19/invite');
+      expect(transport.paths, containsAll(<String>['/friends', participants]));
+    });
+
+    testWidgets("don't offer Invite again before the participants answer", (
+      tester,
+    ) async {
+      await keepFriends();
+      await open(tester, '/session/s19/participants');
+      await tester.tap(find.text('Invite friends'));
+      await wait(tester);
+      await tester.tap(find.text('Invite').first);
+      await wait(tester);
+      expect(find.text('Invited'), findsOneWidget);
+
+      final answer = transport.holdNext(participants);
+      await tester.binding.handlePopRoute();
+      await wait(tester);
+      await tester.tap(find.text('Invite friends'));
+      await wait(tester);
+      expect(find.text('Invite'), findsNothing);
+
+      answer.complete();
+      await wait(tester);
+      expect(find.text('Invited'), findsOneWidget);
     });
   });
 
