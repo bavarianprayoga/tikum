@@ -39,7 +39,7 @@ class _FakeChatLive implements ChatLive {
   final channel = _FakeChannel();
   String? meId;
   void Function(String messageId)? onMessage;
-  void Function()? onRoomChange;
+  void Function([DateTime? changedAt])? onRoomChange;
   void Function(String userId, bool typing)? onTyping;
 
   @override
@@ -47,7 +47,7 @@ class _FakeChatLive implements ChatLive {
     String chatRoomId, {
     required String meId,
     required void Function(String messageId) onMessage,
-    required void Function() onRoomChange,
+    required void Function([DateTime? changedAt]) onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   }) {
     this.meId = meId;

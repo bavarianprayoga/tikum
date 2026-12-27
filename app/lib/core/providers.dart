@@ -1128,6 +1128,17 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
   /// `before` for the next older page; null once the first message is here.
   String? _older;
 
+  /// When [_items] were asked for; null while they load, or couldn't.
+  DateTime? _loadedAt;
+
+  /// Whether the messages are here, with signed URLs that still work: those
+  /// last an hour (storage.md § Reading files).
+  bool get isFresh {
+    final at = _loadedAt;
+    return at != null &&
+        tikumNow().difference(at) < const Duration(minutes: 50);
+  }
+
   /// Keeps the latest page on the device ([KeepsCopy.showCopy]).
   late void Function(Object? json) _keep;
 
@@ -1140,6 +1151,8 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
   @override
   Future<List<ChatMessage>> build() async {
     final r = ref;
+    final askedAt = tikumNow();
+    _loadedAt = null;
     _api = r.watch(apiProvider);
     // A room that loaded again brings others' reads: only the statuses
     // change. While the messages load too, they take the room at the end.
@@ -1177,6 +1190,7 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
     final room = await r.read(chatProvider(chatId).future);
     if (!r.mounted) return const [];
     _items = items;
+    _loadedAt = askedAt;
     _older = older;
     _meId = meId;
     _keep = keep;
@@ -1450,6 +1464,35 @@ class ChatActions {
     await _ref
         .read(chatMessagesProvider(chatId).future)
         .then((_) {}, onError: failed);
+  }
+
+  /// [reload] for change signals, by their times [changedAt]: when all were
+  /// reads, the room alone, which has all a read changes. The API stores a
+  /// read's time as the reader's `last_read_at` too, in one transaction, and
+  /// answers it to the millisecond. A time no member has (a reaction, a pin,
+  /// a read that a newer one replaced) loads the messages as well. The lists
+  /// are left to the chat screen.
+  Future<void> reloadChanged(
+    String chatId,
+    Iterable<DateTime> changedAt,
+  ) async {
+    final messages = chatMessagesProvider(chatId);
+    _ref.invalidate(chatProvider(chatId));
+    try {
+      final room = await _ref.read(chatProvider(chatId).future);
+      final reads = {
+        for (final m in room.memberRows) m.lastReadAt?.millisecondsSinceEpoch,
+      };
+      if (changedAt.every((t) => reads.contains(t.millisecondsSinceEpoch)) &&
+          _ref.read(messages.notifier).isFresh) {
+        return;
+      }
+    } on Object catch (_) {
+      // Without the room, nobody knows what changed.
+    }
+    if (!_ref.mounted) return; // signed out meanwhile
+    _ref.invalidate(messages);
+    await _ref.read(messages.future).then((_) {}, onError: (Object _) {});
   }
 
   /// DELETE /chats/{id}/messages/{message_id} (own text messages; final).
