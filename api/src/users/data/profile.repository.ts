@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseError } from 'pg';
-import { ValidationFailed } from '../../common/domain-error.js';
+import { invalid } from '../../common/domain-error.js';
 import type { Executor } from '../../database/executor.js';
 import {
   Profile,
@@ -23,21 +23,15 @@ function toDomainError(error: unknown): unknown {
     case 'profiles_username_key':
       return new UsernameTaken();
     case 'profiles_home_district_code_fkey':
-      return new ValidationFailed([
-        {
-          code: 'custom',
-          path: ['home_district_code'],
-          message: 'home_district_code is not a known district',
-        },
-      ]);
+      return invalid(
+        'home_district_code',
+        'home_district_code is not a known district',
+      );
     case 'user_interests_category_id_fkey':
-      return new ValidationFailed([
-        {
-          code: 'custom',
-          path: ['interest_category_ids'],
-          message: 'interest_category_ids contains an unknown category',
-        },
-      ]);
+      return invalid(
+        'interest_category_ids',
+        'interest_category_ids contains an unknown category',
+      );
     default:
       return error;
   }
@@ -47,13 +41,10 @@ function toDomainError(error: unknown): unknown {
 @Injectable()
 export class ProfileRepository {
   /**
-   * Locks the live profile, or `null` for a deleted one. A request that
-   * waited for a concurrent deletion's lock gets `null` too: Postgres checks
-   * the `deleted_at` filter again on the row the deletion committed. The
-   * lock is taken in a statement of its own, as `SessionRepository.load`
-   * does: a statement that waited re-reads only the locked row, and its
-   * interests subquery would keep the snapshot from before the wait, so a
-   * concurrent `PATCH /me` would write the interests it replaced back.
+   * Locks the live profile, or `null` for a deleted one. The lock is taken in
+   * a statement of its own, as `SessionRepository.findForUpdate` does: a statement
+   * that waited re-reads only the locked row, and would return the interests
+   * from before a concurrent `PATCH /me`.
    */
   async findForUpdate(db: Executor, id: string): Promise<Profile | null> {
     const locked = await db

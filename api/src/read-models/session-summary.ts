@@ -12,10 +12,14 @@ import {
 } from '../reference/http/category.presenter.js';
 import type { UploadsService } from '../uploads/uploads.service.js';
 
+/** Builds expressions over `sessions as s`. */
+export type SessionExpressions = ExpressionBuilder<
+  Database & { s: Database['sessions'] },
+  's'
+>;
+
 /** The `category` and `area` objects of `sessions as s`. */
-export function categoryAndArea(
-  eb: ExpressionBuilder<Database & { s: Database['sessions'] }, 's'>,
-) {
+export function categoryAndArea(eb: SessionExpressions) {
   return [
     jsonObjectFrom(
       eb
@@ -32,7 +36,6 @@ export function categoryAndArea(
           'a.name',
           'a.district',
           'a.district_code',
-          'a.city',
           'd.city_label',
         ])
         .whereRef('a.id', '=', 's.area_id'),
@@ -45,9 +48,7 @@ export function categoryAndArea(
  * `sessions as s`, for `jsonObjectFrom` / `jsonArrayFrom` subqueries that
  * `presentSessionSummary` renders.
  */
-export function sessionSummary(
-  eb: ExpressionBuilder<Database & { s: Database['sessions'] }, 's'>,
-) {
+export function sessionSummary(eb: SessionExpressions) {
   return [
     's.id',
     's.name',
@@ -97,7 +98,6 @@ export interface SessionSummaryRow {
   cover_photo_path: string | null;
 }
 
-/** [SessionSummary](docs/backend/api/objects.md#sessionsummary): a session embedded in notifications, chats and profiles. */
 export function presentSessionSummary(
   session: SessionSummaryRow,
   uploads: UploadsService,

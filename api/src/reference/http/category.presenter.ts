@@ -6,7 +6,6 @@ export const categorySchema = z
   .strictObject({ id: z.int(), name: z.string(), slug: z.string() })
   .meta({ id: 'Category' });
 
-/** [Category](docs/backend/api/objects.md#category). */
 export function presentCategory(
   category: CategoryRow,
 ): z.infer<typeof categorySchema> {

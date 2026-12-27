@@ -14,6 +14,12 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { uuidSchema } from '../../common/validation.js';
+import {
+  originOf,
+  originQuerySchema,
+  type OriginQuery,
+} from '../../reference/http/reference.schemas.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import type { SessionPatch } from '../domain/session.js';
 import { SessionsService } from '../sessions.service.js';
@@ -21,15 +27,12 @@ import { presentSession, sessionSchema } from './session.presenter.js';
 import {
   cancelSessionSchema,
   createSessionSchema,
-  getSessionQuerySchema,
   rescheduleSessionSchema,
   searchSessionsQuerySchema,
   searchSessionsResponseSchema,
-  sessionIdParamSchema,
   updateSessionSchema,
   type CancelSessionBody,
   type CreateSessionBody,
-  type GetSessionQuery,
   type RescheduleSessionBody,
   type SearchSessionsQuery,
   type UpdateSessionBody,
@@ -95,12 +98,8 @@ export class SessionsController {
     @CurrentUser() user: AuthUser,
     @Query({ schema: searchSessionsQuerySchema }) query: SearchSessionsQuery,
   ): Promise<z.infer<typeof searchSessionsResponseSchema>> {
-    const origin =
-      query.lat !== undefined && query.lng !== undefined
-        ? { lat: query.lat, lng: query.lng }
-        : null;
     const { items, total } = await this.sessions.search(
-      { userId: user.id, origin },
+      { userId: user.id, origin: originOf(query) },
       {
         q: query.q,
         categoryIds: query.category_id,
@@ -126,14 +125,13 @@ export class SessionsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async get(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
-    @Query({ schema: getSessionQuerySchema }) query: GetSessionQuery,
+    @Param('id', { schema: uuidSchema }) id: string,
+    @Query({ schema: originQuerySchema }) query: OriginQuery,
   ) {
-    const origin =
-      query.lat !== undefined && query.lng !== undefined
-        ? { lat: query.lat, lng: query.lng }
-        : null;
-    const session = await this.sessions.get({ userId: user.id, origin }, id);
+    const session = await this.sessions.get(
+      { userId: user.id, origin: originOf(query) },
+      id,
+    );
     return presentSession(session, this.uploads);
   }
 
@@ -141,7 +139,7 @@ export class SessionsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async update(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: updateSessionSchema }) body: UpdateSessionBody,
   ) {
     const { status, ...fields } = body;
@@ -156,7 +154,7 @@ export class SessionsController {
   @HttpCode(204)
   async delete(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
   ): Promise<void> {
     await this.sessions.delete(user.id, id);
   }
@@ -166,7 +164,7 @@ export class SessionsController {
   @ApiOkResponse({ standardSchema: sessionSchema })
   async cancel(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: cancelSessionSchema }) body: CancelSessionBody,
   ) {
     const session = await this.sessions.cancel(user.id, id, body.reason);
@@ -177,7 +175,7 @@ export class SessionsController {
   @ApiCreatedResponse({ standardSchema: sessionSchema })
   async reschedule(
     @CurrentUser() user: AuthUser,
-    @Param('id', { schema: sessionIdParamSchema }) id: string,
+    @Param('id', { schema: uuidSchema }) id: string,
     @Body({ schema: rescheduleSessionSchema }) body: RescheduleSessionBody,
   ) {
     const session = await this.sessions.reschedule(user.id, id, toPatch(body));

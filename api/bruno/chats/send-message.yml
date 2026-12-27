@@ -43,7 +43,9 @@ runtime:
         });
         await bru.sendRequest({
           method: "PUT",
-          url: upload.data.signed_url,
+          url:
+            bru.interpolate("{{supabaseUrl}}/storage/v1/object/upload/sign/chat-media/") +
+            upload.data.path + "?token=" + upload.data.token,
           headers: { "Content-Type": "image/jpeg" },
           data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
         });
@@ -73,8 +75,6 @@ runtime:
     - expression: res.body.attachments[0].url
       operator: contains
       value: "/storage/v1/object/sign/chat-media/{{chatPhotoPath}}?token="
-    - expression: res.body.attachments[0].url_expires_at
-      operator: isString
 
 settings:
   encodeUrl: true
@@ -84,7 +84,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Sends a text message with a photo: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidmessages), response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Start direct chat** first. The pre-request script generates the client message id (`chatMessageId`), gets a `chat_media` upload URL for it from `POST /uploads` and uploads a photo there (`chatPhotoPath`); sending the same id, content and attachments again answers `200` with the stored message. Attachment `url`s are signed for 1 hour (`url_expires_at`).
+  Sends a text message with a photo: [`POST /chats/{id}/messages`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/chats.md#post-chatsidmessages), response object [Message](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#message). Run **Start direct chat** first. The pre-request script generates the client message id (`chatMessageId`), gets a `chat_media` upload token for it from `POST /uploads` and uploads a photo there (`chatPhotoPath`); sending the same id, content and attachments again answers `200` with the stored message. Attachment `url`s are signed for 1 hour.
 
   | Status | `code` | When |
   | --- | --- | --- |

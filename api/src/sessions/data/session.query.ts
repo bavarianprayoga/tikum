@@ -1,21 +1,25 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type ExpressionBuilder } from 'kysely';
+import { sql } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import type { Database, Executor } from '../../database/executor.js';
+import type { Executor } from '../../database/executor.js';
+import { cursorKey } from '../../database/cursor-key.js';
 import {
   involvedSessionIds,
   participationStatus,
 } from '../../read-models/participation.js';
-import { categoryAndArea } from '../../read-models/session-summary.js';
+import { profileSummary } from '../../read-models/profile-select.js';
+import {
+  categoryAndArea,
+  type SessionExpressions,
+} from '../../read-models/session-summary.js';
 import {
   blockedEitherWay,
-  friendIdsOf,
-  hiddenByBlock,
   hiddenByPrivacy,
   isFriend,
-  relationshipTo,
+  visibleTo,
 } from '../../read-models/visibility.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
+import { FIELD_NAMES } from '../domain/session.js';
 
 /** Who reads the session, and from where (`lat`/`lng`, else the home district centre). */
 export interface Viewer {
@@ -29,28 +33,9 @@ export type MySessionsScope = 'upcoming' | 'past' | 'drafts';
 export type SessionCursor = [key: string, id: string];
 
 /** Stored columns compared for `replacement_changes`, named as in the request bodies. */
-const COMPARED_COLUMNS = [
-  'name',
-  'description',
-  'category_id',
-  'custom_category',
-  'start_time',
-  'end_time',
-  'confirmation_deadline',
-  'place_id',
-  'place_name',
-  'address',
-  'location',
-  'location_note',
-  'area_id',
-  'fee_type',
-  'fee_amount',
-  'min_participants',
-  'max_participants',
-  'reserved_slots',
-  'privacy',
-  'auto_cancel',
-];
+const COMPARED_COLUMNS = Object.values(FIELD_NAMES).filter(
+  (name) => name !== 'cover_photo_path',
+);
 
 /** Finished sessions hosted by the profile `userRef` names: `hosted_count` of [Me](docs/backend/api/objects.md#me). */
 export function hostedCount(userRef: string) {
@@ -96,12 +81,6 @@ export function recordedCount(userRef: string) {
   )`;
 }
 
-/** Builds expressions over `sessions as s`. */
-export type SessionExpressions = ExpressionBuilder<
-  Database & { s: Database['sessions'] },
-  's'
->;
-
 /** The viewer's origin as `geography`: `lat`/`lng`, else the centre of the home district, else `null`. */
 export function viewerOrigin(viewer: Viewer) {
   const request =
@@ -120,7 +99,7 @@ export function viewerOrigin(viewer: Viewer) {
  * /sessions): `open` or `confirmed` and not started, hosted by someone else,
  * visible (the status leaves drafts out; no block either way), not hidden by
  * the caller's report, and `friend_only` only from a friend. A report hides
- * the session whatever its `status`: v1 reviews no report.
+ * the session whatever its `status` (social.md § POST /reports).
  */
 export function discoverable(eb: SessionExpressions, userId: string) {
   return eb.and([
@@ -138,10 +117,7 @@ export function discoverable(eb: SessionExpressions, userId: string) {
           .where('r.hide_session', '=', true),
       ),
     ),
-    eb.or([
-      eb('s.privacy', '<>', 'friend_only'),
-      sql<boolean>`s.host_id in (${friendIdsOf(userId)})`,
-    ]),
+    eb.not(hiddenByPrivacy(userId)),
   ]);
 }
 
@@ -279,20 +255,11 @@ export class SessionQuery {
   select(db: Executor, viewer: Viewer, acrossBlock = false) {
     const { userId } = viewer;
     const origin = viewerOrigin(viewer);
-    const query = db
+    return db
       .selectFrom('sessions as s')
       .select((eb) => {
-        // ProfileSummary columns (objects.md § ProfileSummary) of `profiles`.
         const profile = () =>
-          eb
-            .selectFrom('profiles')
-            .select([
-              'profiles.id',
-              'profiles.username',
-              'profiles.name',
-              'profiles.photo_path',
-              relationshipTo('profiles.id', userId).as('relationship'),
-            ]);
+          eb.selectFrom('profiles as u').select(profileSummary(userId));
         return [
           's.id',
           's.status',
@@ -324,23 +291,18 @@ export class SessionQuery {
           's.rescheduled_from_id',
           's.created_at',
           's.updated_at',
-          // Cursor keys with the column's full microsecond precision.
-          sql<string>`to_char(s.start_time at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-            'start_time_key',
-          ),
-          sql<string>`to_char(s.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-            'updated_at_key',
-          ),
+          cursorKey('s.start_time').as('start_time_key'),
+          cursorKey('s.updated_at').as('updated_at_key'),
           ...categoryAndArea(eb),
           // The host's ProfileSummary plus their record (objects.md § Session `host`).
           jsonObjectFrom(
             profile()
               .select([
-                attendedCount('profiles.id').as('attended_count'),
-                recordedCount('profiles.id').as('recorded_count'),
-                hostedCount('profiles.id').as('hosted_count'),
+                attendedCount('u.id').as('attended_count'),
+                recordedCount('u.id').as('recorded_count'),
+                hostedCount('u.id').as('hosted_count'),
               ])
-              .whereRef('profiles.id', '=', 's.host_id'),
+              .whereRef('u.id', '=', 's.host_id'),
           )
             .$notNull()
             .as('host'),
@@ -357,7 +319,7 @@ export class SessionQuery {
           when s.status in ('finished', 'cancelled', 'rescheduled') then null
           else round((extensions.st_distance(s.location, ${origin}) / 1000)::numeric, 1)::float8
         end`.as('distance_km'),
-          participationStatus('s.id', userId).as('my_participation_status'),
+          participationStatus(userId).as('my_participation_status'),
           // The pending invitation, else the latest, while it's pending,
           // declined or expired and the session can still be joined.
           jsonObjectFrom(
@@ -384,12 +346,12 @@ export class SessionQuery {
           ).as('my_invitation'),
           jsonArrayFrom(
             profile()
-              .innerJoin('participations as p', 'p.user_id', 'profiles.id')
+              .innerJoin('participations as p', 'p.user_id', 'u.id')
               .whereRef('p.session_id', '=', 's.id')
               .where('p.status', '=', 'joined')
-              .where(isFriend('profiles.id', userId))
+              .where(isFriend('u.id', userId))
               .orderBy('p.joined_at')
-              .orderBy('profiles.id')
+              .orderBy('u.id')
               .limit(3),
           ).as('friends_going'),
           eb
@@ -402,13 +364,13 @@ export class SessionQuery {
           // The caller first when joined, then the host, then by joined_at.
           jsonArrayFrom(
             profile()
-              .innerJoin('participations as p', 'p.user_id', 'profiles.id')
+              .innerJoin('participations as p', 'p.user_id', 'u.id')
               .whereRef('p.session_id', '=', 's.id')
               .where('p.status', '=', 'joined')
-              .orderBy(sql`profiles.id = ${userId}::uuid`, 'desc')
-              .orderBy(sql`profiles.id = s.host_id`, 'desc')
+              .orderBy(sql`u.id = ${userId}::uuid`, 'desc')
+              .orderBy(sql`u.id = s.host_id`, 'desc')
               .orderBy('p.joined_at')
-              .orderBy('profiles.id')
+              .orderBy('u.id')
               .limit(6),
           ).as('participants_preview'),
           eb
@@ -450,12 +412,7 @@ export class SessionQuery {
         )`.as('replacement_changes'),
         ];
       })
-      .where((eb) =>
-        eb.or([eb('s.status', '<>', 'draft'), eb('s.host_id', '=', userId)]),
-      );
-    return acrossBlock
-      ? query
-      : query.where((eb) => eb.not(hiddenByBlock(userId)));
+      .where(visibleTo(userId, acrossBlock));
   }
 }
 

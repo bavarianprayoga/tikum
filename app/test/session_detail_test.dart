@@ -136,6 +136,39 @@ class _FullTransport implements ApiTransport {
   }
 }
 
+/// Counts GET /sessions/{id}. An action's answer is as the API's: it sends
+/// no location, so its `distance_km` is from the Home area, 99 km here.
+/// Refuses every join with 409 while [full].
+class _ActionTransport implements ApiTransport {
+  _ActionTransport(this._backend);
+
+  final SampleBackend _backend;
+  bool full = false;
+  int sessionGets = 0;
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (full && path.endsWith('/join')) {
+      throw const TikumApiException(
+        409,
+        'This session is full',
+        code: 'SESSION_FULL',
+      );
+    }
+    final json = await _backend.handle(method, path, query: query, body: body);
+    if (method == 'GET') {
+      if (RegExp(r'^/sessions/[^/]+$').hasMatch(path)) sessionGets++;
+      return json;
+    }
+    return {...json! as Map<String, Object?>, 'distance_km': 99.0};
+  }
+}
+
 /// Answers from the sample backend once [hold] completes for a POST, and
 /// refuses to open a declined invitation again. While [stalled], a GET gets
 /// no answer at all.
@@ -193,8 +226,76 @@ void main() {
     expect(find.text('You left Badminton Doubles'), findsOneWidget);
   });
 
+  // The action's answer is the whole updated session, so the page shows it
+  // without asking for the session again.
+  for (final (name, id, taps, reason, shown) in [
+    ('Join', 's26', ['Join for ', 'Join session'], null, 'Leave'),
+    (
+      'Request to join',
+      's15',
+      ['Request to join', 'Send request'],
+      null,
+      'Cancel request',
+    ),
+    (
+      'Cancel request',
+      's15',
+      ['Request to join', 'Send request', 'Cancel request'],
+      null,
+      'Request to join',
+    ),
+    ('Leave', 's11', ['Leave', 'Leave'], 'misclick', 'Request to join'),
+    ('Accept & join', 's4', ['Accept & join'], null, 'Leave'),
+    ('Decline', 's4', ['Decline'], null, 'Join for '),
+    ('Undo of a decline', 's4', ['Decline', 'Undo'], null, 'Accept & join'),
+  ]) {
+    testWidgets("$id: $name shows the action's own answer", (tester) async {
+      tester.view.physicalSize = const Size(1236, 2751);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final backend = fileBackedBackend();
+      final transport = _ActionTransport(backend);
+      await _pumpDetail(
+        tester,
+        id,
+        api: TikumApi(backend: backend, live: transport),
+      );
+      final distance = find.textContaining(RegExp(r' · [\d.]+ km'));
+      final km = tester.widget<Text>(distance).data;
+
+      for (final label in taps) {
+        if (reason != null && find.byType(TextField).evaluate().isNotEmpty) {
+          await tester.enterText(find.byType(TextField), reason);
+        }
+        await tester.tap(find.textContaining(label).hitTestable().last);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.textContaining(shown).hitTestable(), findsOneWidget);
+      expect(tester.widget<Text>(distance).data, km);
+      expect(transport.sessionGets, 1);
+    });
+  }
+
+  testWidgets('s26: a refused Join loads the session again', (tester) async {
+    final backend = fileBackedBackend();
+    final transport = _ActionTransport(backend)..full = true;
+    await _pumpDetail(
+      tester,
+      's26',
+      api: TikumApi(backend: backend, live: transport),
+    );
+    await tester.tap(find.textContaining('Join for '));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join session'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This session is full'), findsOneWidget);
+    expect(transport.sessionGets, 2);
+  });
+
   // It stayed open, without a way out, for as long as the page reloaded.
-  testWidgets("s11: Leave closes when the page doesn't load again", (
+  testWidgets("s11: Leave closes when a reload under way doesn't end", (
     tester,
   ) async {
     final backend = SampleBackend(
@@ -210,6 +311,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'misclick');
     transport.stalled = true;
+    ProviderScope.containerOf(tester.element(find.byType(SessionDetailScreen)))
+        .invalidate(sessionProvider('s11'));
+    await tester.pump();
     await tester.tap(find.text('Leave').hitTestable());
     await tester.pump();
     await tester.pump(const Duration(seconds: 4));

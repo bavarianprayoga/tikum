@@ -12,7 +12,7 @@ export interface ReportTarget {
 }
 
 /** The `reason` codes per target (social.md § POST /reports, labels from the report sheet). */
-export const REPORT_REASONS: Record<ReportTargetType, readonly string[]> = {
+export const REPORT_REASONS = {
   session: [
     'misleading_or_fake',
     'spam_or_advertising',
@@ -34,7 +34,9 @@ export const REPORT_REASONS: Record<ReportTargetType, readonly string[]> = {
     'asks_for_personal_or_payment_details',
     'something_else',
   ],
-};
+} as const satisfies Record<ReportTargetType, readonly string[]>;
+
+export type ReportReason = (typeof REPORT_REASONS)[ReportTargetType][number];
 
 /**
  * A report decision of `cli.ts review-report` (social.md § Reviewing
@@ -48,7 +50,7 @@ export type ReviewDecision =
   | { type: 'ban' };
 
 /** `account_warning`'s `{reason}` for every `reason` code (social.md § Reviewing reports). */
-export const REASON_PHRASES: Record<string, string> = {
+export const REASON_PHRASES: Record<ReportReason, string> = {
   sexual_or_violent_content: 'sexual or violent content',
   spam_or_scam: 'spam or scams',
   harassment_or_unsafe_behaviour: 'harassment or unsafe behaviour',
@@ -97,12 +99,13 @@ export class Report {
    */
   static file(state: ReportState): Report {
     const { target } = state;
+    const reasons: readonly string[] = REPORT_REASONS[target.type];
     const issues: ValidationIssue[] = [];
-    if (!REPORT_REASONS[target.type].includes(state.reason))
+    if (!reasons.includes(state.reason))
       issues.push({
         path: ['reason'],
         code: 'custom',
-        message: `reason must be one of ${REPORT_REASONS[target.type].join(', ')}`,
+        message: `reason must be one of ${reasons.join(', ')}`,
       });
     if (state.offenderId === state.reporterId)
       issues.push({
@@ -115,10 +118,10 @@ export class Report {
         }[target.type],
       });
     if (issues.length) throw new ValidationFailed(issues);
-    return new Report({ ...state });
+    return new Report(state);
   }
 
-  toState(): ReportState {
-    return { ...this.state, target: { ...this.state.target } };
+  toState(): Readonly<ReportState> {
+    return this.state;
   }
 }

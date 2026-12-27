@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AreaRepository } from './data/area.repository.js';
 import { CategoryRepository } from './data/category.repository.js';
 import { PlacesProvider } from './domain/places-provider.js';
-import { ReverseGeocoder } from './domain/reverse-geocoder.js';
 import { AreasController } from './http/areas.controller.js';
 import { CategoriesController } from './http/categories.controller.js';
 import { PlacesController } from './http/places.controller.js';
@@ -15,11 +14,9 @@ import { ReferenceService } from './reference.service.js';
     ReferenceService,
     CategoryRepository,
     AreaRepository,
-    GooglePlacesProvider,
-    { provide: PlacesProvider, useExisting: GooglePlacesProvider },
-    { provide: ReverseGeocoder, useExisting: GooglePlacesProvider },
+    { provide: PlacesProvider, useClass: GooglePlacesProvider },
   ],
   // Sessions check categories and the areas near a pin.
-  exports: [CategoryRepository, AreaRepository],
+  exports: [ReferenceService, AreaRepository],
 })
 export class ReferenceModule {}

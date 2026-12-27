@@ -4,8 +4,6 @@ Session chats, direct messages, group chats and message requests. Thesis: UC-08 
 
 Sending goes through the API. Receiving while the chat is open goes through Supabase Realtime ([realtime.md](../realtime.md)). Push for closed apps is sent by the API ([notifications.md](../notifications.md#chat-messages)).
 
-**Implementation status.** Rooms, message requests, members, messages with attachments (the `chat_media` upload purpose, signed URLs, `last_message.media_types`), replies, reactions, Delete for me, edits, forwarding, mentions, the pinned message, shared locations, unsend with the deletion of its Storage objects, read, search in a chat, opening a message in place, the room's media, pinning and archiving chats, and push delivery (`chat-message-push`, [jobs.md](../jobs.md#chat-message-push)) are implemented in `api/src/chats/` ([architecture.md § Module layout](../architecture.md#module-layout)).
-
 ## Room types and membership
 
 | Type | Created by | Members | Read-only when |
@@ -223,7 +221,7 @@ Each item is one attachment: the newest message first (`sent_at` descending, the
       "message_id": "b7d0…",
       "sent_at": "2026-11-14T10:05:00.000Z",
       "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
-      "attachment": { "id": "0f3e…", "media_type": "photo", "file_path": "e4a2…/b7d0…/8c1d….jpg", "url": "…", "url_expires_at": "2026-11-14T11:05:00.000Z", "thumbnail_path": null, "thumbnail_url": null, "duration_seconds": null, "width": 1600, "height": 1200 }
+      "attachment": { "id": "0f3e…", "media_type": "photo", "file_path": "e4a2…/b7d0…/8c1d….jpg", "url": "…", "thumbnail_path": null, "thumbnail_url": null, "duration_seconds": null, "width": 1600, "height": 1200 }
     }
   ],
   "next_cursor": "…"
@@ -273,7 +271,7 @@ Checked in this order, after the body:
 | `id` is new, or belongs to an identical message from the caller in this room, `reply_to_id`, `is_forwarded`, `mentions`, `mention_ranges` and `location` included (then `200` with it) | `409 MESSAGE_ID_CONFLICT` |
 | `reply_to_id`, then `mentions`, for a new message | `400 VALIDATION_FAILED` |
 
-Sends to a room wait on its row lock, so of two concurrent identical sends the second finds the stored row: one row, two 2xx responses. The insert also does nothing on an `id` taken in another room, and the stored row is then compared (`409`). The sender of a pending request can keep sending.
+Sends to a room wait on its row lock, so of two concurrent identical sends the second finds the stored row: one row, two 2xx responses. The insert does nothing on an `id` that is taken, in this room or another, and the stored row is then compared (`200` or `409`). A message with a reply or mentions looks its `id` up before those checks, so a retry still gets `200` after the quoted message was unsent or a mentioned member left. The sender of a pending request can keep sending.
 
 **Effects**, one transaction:
 

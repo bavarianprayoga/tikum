@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseError } from 'pg';
-import { ValidationFailed } from '../../common/domain-error.js';
+import { invalid } from '../../common/domain-error.js';
 import type { Executor } from '../../database/executor.js';
+import { insertSystemMessage } from '../../database/system-message.js';
 import type { LatLng } from '../../reference/domain/places-provider.js';
 import {
   Session,
@@ -13,7 +14,11 @@ import {
   type SessionState,
   type SessionStatus,
 } from '../domain/session.js';
-import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
+import {
+  blockedEitherWay,
+  isFriend,
+  visibleTo,
+} from '../../read-models/visibility.js';
 
 /** The radius of `session_recommended` around the recipient's home district centre. */
 const RECOMMENDATION_METRES = 10_000;
@@ -42,13 +47,7 @@ function toDomainError(error: unknown): unknown {
     error instanceof DatabaseError &&
     error.constraint === 'sessions_area_id_fkey'
   )
-    return new ValidationFailed([
-      {
-        path: ['area_id'],
-        code: 'custom',
-        message: 'area_id is not a known area',
-      },
-    ]);
+    return invalid('area_id', 'area_id is not a known area');
   return error;
 }
 
@@ -89,37 +88,33 @@ function toRow(state: Readonly<SessionState>) {
  */
 @Injectable()
 export class SessionRepository {
-  /** The session as stored, or `null`, without a lock. */
-  find(db: Executor, id: string): Promise<Session | null> {
-    return this.load(db, id, false);
-  }
-
-  /** Locks the session row (lock order session → participations → chat room, conventions.md § Concurrency). */
-  findForUpdate(db: Executor, id: string): Promise<Session | null> {
-    return this.load(db, id, true);
-  }
-
   /**
-   * With `forUpdate`, the lock is taken in a statement of its own. Under
-   * READ COMMITTED a statement that waits for a row lock re-reads only the
-   * locked row afterwards; its subqueries keep the snapshot from before the
-   * wait, so a `joined_count` counted in the locking statement would miss
-   * the join committed by the transaction it waited for
-   * ([PostgreSQL: Read Committed](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED)).
-   * The count runs in the next statement, on a snapshot taken after the lock.
+   * Locks the session row (lock order session → participations → chat room,
+   * conventions.md § Concurrency). The lock is a statement of its own, and
+   * the count runs in the next: a statement that waited for the lock would
+   * miss the join it waited for (participation.md § Capacity). The same goes
+   * for what hides the session from `viewerId`.
    */
-  private async load(
+  async findForUpdate(
     db: Executor,
     id: string,
-    forUpdate: boolean,
+    viewerId?: string,
   ): Promise<Session | null> {
-    if (forUpdate)
-      await db
-        .selectFrom('sessions')
-        .select('id')
-        .where('id', '=', id)
-        .forUpdate()
-        .execute();
+    await db
+      .selectFrom('sessions')
+      .select('id')
+      .where('id', '=', id)
+      .forUpdate()
+      .execute();
+    return this.find(db, id, viewerId);
+  }
+
+  /** With `viewerId`, `null` also when the session is hidden from them (sessions.md § Visibility). */
+  async find(
+    db: Executor,
+    id: string,
+    viewerId?: string,
+  ): Promise<Session | null> {
     const row = await db
       .selectFrom('sessions as s')
       .selectAll('s')
@@ -135,6 +130,7 @@ export class SessionRepository {
         ),
       ])
       .where('s.id', '=', id)
+      .$if(viewerId !== undefined, (q) => q.where(visibleTo(viewerId!)))
       .executeTakeFirst();
     if (!row) return null;
     return Session.fromPersistence({
@@ -312,12 +308,9 @@ export class SessionRepository {
 
   /**
    * Who hears about `session` as it's published (notifications.md §
-   * Recommendations): the category in their interests, the centre of their
-   * home district within 10 km of the venue, fewer than 2 recommendations
-   * in the last 24 hours, not deleted, not the host, not blocked either way,
-   * a friend of the host for a `friend_only` session, and not joined in the
-   * session a reschedule replaces (they're invited instead). The
-   * `recommendations` toggle decides only the push, at delivery.
+   * Recommendations). Participants of the session it replaces are left out:
+   * they're invited instead. The `recommendations` toggle decides only the
+   * push, at delivery.
    */
   async recommendationRecipients(
     db: Executor,
@@ -416,15 +409,14 @@ export class SessionRepository {
    * /sessions/{id}/reschedule, effect 4): pending requests and invitations
    * expire. The session's new status archives its chat; the room's lock lets
    * a message being sent commit first. The host's cancellation or reschedule
-   * adds the `cancelled` or `rescheduled` system message, sent by
-   * the host (`message`). A system cancellation (`message` `null`) adds
-   * none: it has no sender (chats.md § System messages). Returns who
-   * `expirePending` expired.
+   * adds the `cancelled` or `rescheduled` system message (`event`), sent by
+   * the host. A system cancellation (`event` `null`) adds none: it has no
+   * sender (chats.md § System messages). Returns who `expirePending` expired.
    */
   async close(
     db: Executor,
     session: Session,
-    message: { event: 'cancelled' | 'rescheduled'; senderId: string } | null,
+    event: 'cancelled' | 'rescheduled' | null,
   ): Promise<Expired> {
     const expired = await this.expirePending(db, session.id);
     const room = await db
@@ -433,16 +425,8 @@ export class SessionRepository {
       .where('session_id', '=', session.id)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    if (message !== null)
-      await db
-        .insertInto('messages')
-        .values({
-          chat_room_id: room.id,
-          sender_id: message.senderId,
-          kind: 'system',
-          event: message.event,
-        })
-        .execute();
+    if (event !== null)
+      await insertSystemMessage(db, room.id, session.hostId, event);
     return expired;
   }
 }

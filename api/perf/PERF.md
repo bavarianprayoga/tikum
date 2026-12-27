@@ -7,13 +7,7 @@ All latencies are in milliseconds, written p50/p95/p99.
 ## Method
 
 - **Hot endpoints:** taken from the production request log (journald, `CONTAINER_NAME=tikum-api-1`, 16–20 Dec 2026): 780 requests other than `OPTIONS`, from 4 users.
-- **Load test:** the production image (`api/Dockerfile`) runs against the isolated `tikum-perf` Supabase stack.
-  - Toxiproxy adds 2 ms each way in front of Postgres and Kong, standing in for the round trip from the API to the hosted database.
-  - Everything perf-related is capped at 2.5 CPU and 4 GiB ([README.md § Safety](README.md#safety)).
-  - The seed is deterministic ([README.md § Seed](README.md#seed)): 5,000 users, 3,083 sessions and about 138,000 accepted friendships.
-  - Isolated runs send 2,000 requests per endpoint, each endpoint at a rate below where its own database time queues.
-  - Mixed runs send every endpoint at production weights, 12 req/s for 300 s.
-- **Contract lock:** 200 cases recorded once, on 32226e3, and never re-recorded. They cover every path, the same path as a second user, without auth, and with bad input.
+- **Load test:** the production image on the isolated stack of [README.md](README.md), with 2,000 requests per endpoint in the isolated runs and 12 req/s for 300 s in the mixed runs.
 - **Noise floor:** two baseline runs of 32226e3. The floor of each endpoint is the p99 difference between them.
 - **Keep rule:** a fix is kept only when all of these hold:
   - p99 improves by more than 5% and by more than the floor;
@@ -113,7 +107,7 @@ The contract lock passed 200/200, and no row regressed.
 
 ### Production
 
-#156 and #157 have been live since 21 Dec 04:06 UTC. #161 is not merged yet.
+#156 and #157 have been live since 21 Dec 04:06 UTC. #161 was merged on 22 Dec, after these numbers.
 
 | Requests | n | p50 | p95 | p99 | max |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -144,6 +138,7 @@ Hosted `pg_stat_statements`, comparing 21 Dec 04:16 UTC with 21 Dec 22:36 UTC:
 | `/sessions/:id/participants` reads the session with the joined list, and the host's two lists together. | #161, f1534a5 | 21/31/35 | 26/37/40 → 18/25/26.5 |
 | Categories are read once per API process; a failed read isn't kept. | #161, ed19999 | 9/10/11 | 13/14/15 → 7.8/8.4/9.2 |
 | The `/users/:id/friends` sort and `mutualFriendsCount` use `friendIdsOf`. | #161, 58cc885 | user_friends 22/35/45 | user_friends 30/88/113 → 24/26/28. The other endpoints with a mutual-friends count stayed level or got 1–7 ms faster. |
+| Warm pool `min` 4 → 6, and a PostGIS statement on each connection at startup. | `api/src/database/database.module.ts`, 26 Dec 2026 | No connection opens at app launch, and Home doesn't wait for PostGIS to load | Local database behind a 4 ms delay, 9 runs each, median: `/home` in the first launch 134 → 61 ms, and 74 → 38 ms after the extra connections idled out. Startup 1.85 → 1.94 s. 8 connections were no better than 6. Not measured on hosted, whose stalls this doesn't fix. |
 
 The #161 measurements are means over runs that alternated the fix with its base. Every #161 change was checked for identical output beyond the contract lock:
 - Home's changes on all 6,735 user and location cases;
@@ -159,7 +154,7 @@ The #161 measurements are means over runs that alternated the fix with its base.
 | Trigram index for `/users` search (`pg_trgm` plus GIN on `profiles.name` and `profiles.username`) | Measured on the perf database only, then dropped | p99 115 → 109 (−5%), inside that endpoint's 30% noise floor; database time 25.4 → 20.9 ms per request |
 | `maxLifetimeSeconds` of 30 min on the warm pool | Removed before #156 merged | The 4 warm connections open together, so they would expire together, and nothing reopens them. |
 | A UNION rewrite of `/me/sessions` | Not attempted | It's 1.9 ms of database time on the load test (see above). |
-| Kysely compile cache, prepared statements, a bigger pool, compression, Nest's `NodeAdapter` | Not attempted | No measurable cost on the load test: Node spends about 4 ms of CPU per request, about 1 ms of it compiling queries. The pool never had more than 4 connections in use, and responses are small. `NodeAdapter` would also change responses: no ETag or 304, and no `req.host`. |
+| Kysely compile cache, prepared statements, a bigger pool, Nest's `NodeAdapter` | Not attempted | No measurable cost on the load test: Node spends about 4 ms of CPU per request, about 1 ms of it compiling queries. The pool never had more than 4 connections in use. `NodeAdapter` would also change responses: no ETag or 304, and no `req.host`. |
 
 On 21 Dec at 10:26 WIB, the first knee search drove k6 to 12 GB RSS and the VM thrashed. Production failed to resolve the pooler's hostname (DNS `ENOTFOUND`) for about a minute: 9 job errors and one failed health check, with no user requests affected and no restart. Since then the harness has run under hard caps and a watchdog, which stops a run when the host runs short of memory, its load rises, or production turns unhealthy ([README.md § Safety](README.md#safety)).
 
@@ -192,14 +187,13 @@ Ordered by expected effect on production p99.
 | Change | What it takes | Expected gain | Evidence |
 | --- | --- | --- | --- |
 | Larger or dedicated-CPU database compute | Plan change (cost) | Removes the 0.2–0.9 s stalls, if they are CPU | Stalls on trivial statements; the small compute is inferred from the settings. Check CPU and steal in the dashboard first. |
-| Warm pool `min` 4 → 8 | Config only; it's pool sizing | Removes the connection opens at app launch: 25–40 ms each, over 1 s in the tail | The two launches on 21 Dec were the slow requests left; 5 connections were opened outside deploys. Not measured. |
 | API in Singapore, next to the database | Hosting move | Round trip about 4 → 1 ms: about −12 ms on Home's critical path, −35 ms on sending a chat message (10–13 sequential round trips) | Round trip measured from this VM to the pooler |
 | Dedicated pooler, or a direct connection (needs the IPv4 add-on) | Plan add-on (cost) | Removes Supavisor's extra hop and `pgbouncer.get_auth` (max 646 ms) from new connections | Since #156, new connections are rare, so this matters mainly at launch. |
 | Precomputed counters (`sessions.joined_count` and the profile counts) kept by triggers | Migration, backfill and triggers | −10–40 ms of database time on session lists at today's size, more as tables grow; lets the `popular_nearby` sort use an index | Not measured; #161 already removed the `/users/:id/friends` cost without one. |
 | Trigram index for `/users` search | Migration that re-adds `pg_trgm`, dropped in #101 | −5% p99 on the load test | Measured, inside the noise. Not recommended now. |
 | Home's six reads at once; chat messages' three reads at once | Code; commits 3f097b5 and a9c30f6 | `/home` p50 −15 ms; chat messages p50 and p95 −8 ms; p99 flat on the load test | Measured, reverted under the p99 rule. They may do better on the hosted database, whose CPU isn't capped at 0.7. |
 | Hedged reads | A retry | Cuts single stalls | Not recommended: it adds a retry and doubles load during stalls. |
-| CORS `maxAge`, response compression | New response headers | `maxAge` saves the web build's preflight; compression helps only with large payloads | The app is Android-only and sends no preflight; payloads are small. |
+| CORS `maxAge` | A new response header | Saves the web build's preflight | The app is Android-only and sends no preflight. |
 
 #161 also asks for one decision: categories are now cached for the life of the API process. Changes through migrations are safe, because a deploy applies them before it starts the API. A manual edit to `categories` on the hosted database would show only after the next restart.
 
@@ -215,15 +209,6 @@ Each of these would change a response or the client, so it is outside the audit'
 - **Keyset cursors for `/sessions`,** in place of `OFFSET` plus a total count.
 - **Cheap 304s from a version counter:** the weak ETag saves the transfer, but the server still builds the whole body to compute it.
 - **`/chats` refreshed by Realtime events** instead of refetching on each screen visit.
-
-## CI
-
-The `perf` check is in [.github/workflows/perf.yml](../../.github/workflows/perf.yml), and [README.md § CI](README.md#ci) describes it.
-
-- **Every pull request touching `api/` or `supabase/`** runs the contract lock on the head, in about 2.5 min.
-- **With the `perf` label,** it also compares base and head under load, A B B A on one runner, in about 30 min.
-- **Pass or fail:** it fails when a recorded response differs, or when an endpoint's best-of-two p99 regresses by more than its CI floor in [ci-noise.json](ci-noise.json) and by more than 5%.
-- **Weak spots:** the floors are wide for `home` (42 ms), `sessions_search` (56 ms) and `chat_messages` (19 ms). Regressions smaller than that there still need the VM's 2,000-request comparison.
 
 ## Open items
 

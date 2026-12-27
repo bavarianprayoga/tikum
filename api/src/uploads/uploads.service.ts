@@ -23,18 +23,10 @@ export interface Upload {
   bucket: Bucket;
   path: string;
   token: string;
-  signedUrl: string;
-  expiresAt: Date;
 }
 
-/** Signed read URLs of chat media, by path, and when they expire. */
-export interface SignedUrls {
-  urls: Map<string, string>;
-  expiresAt: Date;
-}
-
-/** Supabase keeps signed upload URLs valid for 2 hours (Supabase: createSignedUploadUrl). */
-const SIGNED_UPLOAD_TTL_MS = 2 * 60 * 60 * 1000;
+/** Signed read URLs of chat media, by path. */
+export type SignedUrls = Map<string, string>;
 
 /** Chat media read URLs are valid 1 hour (docs/backend/storage.md § Reading files). */
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
@@ -46,7 +38,7 @@ const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
 const REMOVE_BATCH_SIZE = 1000;
 
 /**
- * Issues signed upload URLs and checks the paths clients send back
+ * Issues upload tokens and checks the paths clients send back
  * (docs/backend/api/uploads.md). Authorising a cover upload is the sessions
  * module's job, and a chat media upload the chats module's; this service
  * only knows buckets and paths. It also runs `storage-orphans`, registered
@@ -120,31 +112,26 @@ export class UploadsService implements OnApplicationBootstrap {
   async checkChatMedia(
     chatRoomId: string,
     messageId: string,
-    files: {
-      path: string;
+    attachments: readonly {
+      filePath: string;
       mediaType: keyof typeof CHAT_MEDIA_TYPE_EXTENSIONS;
+      thumbnailPath: string | null;
     }[],
-    thumbnails: string[],
   ): Promise<void> {
+    const files = attachments.flatMap((a) => [
+      { path: a.filePath, extensions: CHAT_MEDIA_TYPE_EXTENSIONS[a.mediaType] },
+      ...(a.thumbnailPath === null
+        ? []
+        : [{ path: a.thumbnailPath, extensions: ['jpg'] as const }]),
+    ]);
     if (
-      files.some(
-        ({ path, mediaType }) =>
-          !ChatMediaPath.isIn(
-            path,
-            chatRoomId,
-            messageId,
-            CHAT_MEDIA_TYPE_EXTENSIONS[mediaType],
-          ),
-      ) ||
-      thumbnails.some(
-        (path) => !ChatMediaPath.isIn(path, chatRoomId, messageId, ['jpg']),
+      !files.every(({ path, extensions }) =>
+        ChatMediaPath.isIn(path, chatRoomId, messageId, extensions),
       )
     )
       throw new InvalidFilePath();
     const found = await Promise.all(
-      [...files.map((f) => f.path), ...thumbnails].map((path) =>
-        this.storage.exists('chat-media', path),
-      ),
+      files.map(({ path }) => this.storage.exists('chat-media', path)),
     );
     if (found.includes(false)) throw new InvalidFilePath();
   }
@@ -154,16 +141,12 @@ export class UploadsService implements OnApplicationBootstrap {
    * `createSignedUrls` call (docs/backend/storage.md § Reading files).
    */
   async signChatMedia(paths: string[]): Promise<SignedUrls> {
-    // Taken before the call, so the reported expiry is never later than the real one.
-    const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
-    const urls = paths.length
-      ? await this.storage.createSignedUrls(
-          'chat-media',
-          paths,
-          SIGNED_URL_TTL_SECONDS,
-        )
-      : new Map<string, string>();
-    return { urls, expiresAt };
+    if (paths.length === 0) return new Map();
+    return this.storage.createSignedUrls(
+      'chat-media',
+      paths,
+      SIGNED_URL_TTL_SECONDS,
+    );
   }
 
   /**
@@ -179,7 +162,7 @@ export class UploadsService implements OnApplicationBootstrap {
     return this.remove('session-covers', [path]);
   }
 
-  /** As `removeAvatar`, for the files of an unsent message. */
+  /** As `removeAvatar`, for the files of an unsent or removed message. */
   removeChatMedia(paths: string[]): Promise<void> {
     return this.remove('chat-media', paths);
   }
@@ -224,13 +207,8 @@ export class UploadsService implements OnApplicationBootstrap {
   }
 
   private async createUpload(bucket: Bucket, path: string): Promise<Upload> {
-    // Taken before the call, so the reported expiry is never later than the real one.
-    const expiresAt = new Date(Date.now() + SIGNED_UPLOAD_TTL_MS);
-    const { signedUrl, token } = await this.storage.createSignedUploadUrl(
-      bucket,
-      path,
-    );
-    return { bucket, path, token, signedUrl, expiresAt };
+    const token = await this.storage.createUploadToken(bucket, path);
+    return { bucket, path, token };
   }
 
   private async check(

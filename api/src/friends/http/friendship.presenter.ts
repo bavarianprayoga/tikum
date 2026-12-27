@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { timestampSchema } from '../../common/time.js';
+import { iso, timestampSchema } from '../../common/time.js';
 import {
   presentSessionSummary,
   sessionSummarySchema,
@@ -67,7 +67,7 @@ export function presentFriendship(
     status: friendship.status as FriendshipStatus,
     direction: direction(friendship.requester_id, viewerId),
     user: presentProfileSummary(user, uploads),
-    created_at: new Date(friendship.created_at).toISOString(),
+    created_at: iso(friendship.created_at),
   };
 }
 
@@ -88,11 +88,9 @@ export function presentFriendshipView(
   return presentFriendship(view, viewerId, otherUser(view), uploads);
 }
 
-/** An item of `GET /friends`: `next_session` only on the accepted list. */
 export function presentFriendsListItem(
   item: FriendsListItem,
   viewerId: string,
-  withNextSession: boolean,
   uploads: UploadsService,
 ): z.infer<typeof friendsListItemSchema> {
   const friendship = presentFriendship(
@@ -101,7 +99,7 @@ export function presentFriendsListItem(
     otherUser(item),
     uploads,
   );
-  if (!withNextSession) return friendship;
+  if (item.next_session === undefined) return friendship;
   return {
     ...friendship,
     next_session:
@@ -109,7 +107,6 @@ export function presentFriendsListItem(
   };
 }
 
-/** An item of `GET /users/suggestions`. */
 export function presentSuggestion(
   suggestion: SuggestionView,
   uploads: UploadsService,

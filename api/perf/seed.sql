@@ -20,11 +20,8 @@
 -- It creates no pg-boss jobs.
 \set ON_ERROR_STOP 1
 
--- T0: pass -v t0=... to pin it, else the current Jakarta day.
-\if :{?t0}
-\else
+-- T0: the start of the current Jakarta day.
 select (date_trunc('day', now() at time zone 'Asia/Jakarta') at time zone 'Asia/Jakarta')::text as t0 \gset
-\endif
 
 begin;
 set local synchronous_commit = off;
@@ -57,13 +54,9 @@ create function pg_temp.pick(a text[], k text) returns text language sql immutab
 -- areas) stays.
 truncate auth.users, storage.objects cascade;
 create schema if not exists perf_seed;
-create table if not exists perf_seed.meta (
-  id int primary key default 1 check (id = 1),
-  t0 timestamptz not null,
-  seeded_at timestamptz not null
-);
-truncate perf_seed.meta;
-insert into perf_seed.meta values (1, :'t0'::timestamptz, now());
+drop table if exists perf_seed.meta;
+create table perf_seed.meta (t0 timestamptz not null);
+insert into perf_seed.meta values (:'t0'::timestamptz);
 
 -- Geography: 20 communities of 250 users, each tied to a city of Jabodetabek.
 create temp table city (community int primary key, prefix text not null);
@@ -109,7 +102,7 @@ with base as (
       'Lim','Wongso','Darmawan','Kurniawan','Sutanto','Effendi'], 'ln/' || i) as ln
   from generate_series(1, 5000) i
 )
-select b.i, b.id, b.community, c.prefix,
+select b.i, b.id, c.prefix,
   b.i > 4960 as deleted,
   b.i between 4956 and 4960 as suspended,
   case when b.i > 4960 then 'deleted-' || substr(replace(b.id::text, '-', ''), 1, 12)
@@ -338,7 +331,6 @@ update s set
   max_p = case when pg_temp.r('big/' || n) < 0.05 then 30 + pg_temp.h('mx/' || n) % 31
                else min_p + pg_temp.h('mx/' || n) % 15 end;
 update s set reserved = case when pg_temp.r('rv/' || n) < 0.15 then least(max_p - 2, 1 + pg_temp.h('rvn/' || n) % 3) else 0 end;
-update s set reserved = 0 where reserved < 0;
 -- Joined target, host included.
 update s set jt = case
   when phase = 'before_deadline' then 1 + floor((max_p - reserved - 1) * 0.9 * pg_temp.r('jt/' || n) ^ 1.2)::int
@@ -483,7 +475,6 @@ create temp table inv as
 select s.n, s.id as session_id, s.host_id, x.friend_id as user_id, 'friend' as source,
   case when s.status in ('open', 'confirmed') and s.phase = 'before_deadline'
             and pg_temp.r('is/' || s.n || '/' || x.friend_id) < 0.65 then 'pending'
-       when pg_temp.r('is/' || s.n || '/' || x.friend_id) < 0.75 and s.phase = 'before_deadline' then 'declined'
        when s.phase = 'before_deadline' then 'declined'
        when pg_temp.r('is/' || s.n || '/' || x.friend_id) < 0.5 then 'expired' else 'declined' end as status,
   s.created_at + (least(s.confirmation_deadline, :'t0'::timestamptz - interval '3 hours') - s.created_at)
@@ -543,7 +534,7 @@ from ru;
 create temp table room (
   id uuid primary key, kind text, type text, session_id uuid, name text, request_status text,
   is_archived boolean, created_by uuid, created_at timestamptz, last_at timestamptz,
-  members uuid[], msg_n int, deep boolean default false
+  members uuid[], msg_n int
 );
 insert into room
 select pg_temp.uid('room/session/' || s.n), 'session', 'session', s.id, null, null,
@@ -601,13 +592,13 @@ from generate_series(1, 520) g
 join u uc on uc.i = 1 + pg_temp.h('gcr/' || g) % 4955;
 delete from room where kind = 'group' and cardinality(members) < 3;
 -- Deep rooms, for paging far back: 6 groups, 2 direct rooms, 2 session chats.
-update room set msg_n = 5000 + 700 * g.k, deep = true,
+update room set msg_n = 5000 + 700 * g.k,
   created_at = :'t0'::timestamptz - interval '75 days'
 from (select id, row_number() over (order by id) as k from room where kind = 'group' and cardinality(members) >= 8) g
 where room.id = g.id and g.k <= 6;
-update room set msg_n = 6000, deep = true, created_at = least(created_at, :'t0'::timestamptz - interval '60 days')
+update room set msg_n = 6000, created_at = least(created_at, :'t0'::timestamptz - interval '60 days')
 where id in (select id from room where kind = 'direct' order by id limit 2);
-update room set msg_n = 5500, deep = true
+update room set msg_n = 5500
 where id in (select r.id from room r join s on s.id = r.session_id
              where s.status = 'finished' and cardinality(r.members) >= 6
              and r.created_at < :'t0'::timestamptz - interval '20 days' order by r.id limit 2);
@@ -627,7 +618,7 @@ from room r cross join lateral unnest(r.members) with ordinality as x(user_id, k
 -- Text messages seq 1..msg_n, evenly spread from the room's creation to its
 -- last activity, so a read position maps to a time.
 create temp table msg as
-select r.id as room_id, r.kind, seq, r.msg_n,
+select r.id as room_id, seq,
   pg_temp.uid('msg/' || r.id || '/' || seq) as id,
   case when r.kind = 'request' and r.request_status <> 'accepted' then r.created_by
        else r.members[1 + pg_temp.h('snd/' || r.id || '/' || seq) % cardinality(r.members)] end as sender_id,
@@ -720,7 +711,7 @@ select distinct on (msg.id, r.members[1 + (pg_temp.h('rx/' || msg.id) + j * 7) %
   msg.sent_at + interval '1 minute' * (1 + j)
 from msg join room r on r.id = msg.room_id
 cross join generate_series(0, (pg_temp.h('rc/' || msg.id) % 3)::int) j
-where msg.f between 300 and 379 and not (msg.f < 10 and msg.seq <> msg.pin_seq)
+where msg.f between 300 and 379
   and (r.kind <> 'request' or r.request_status = 'accepted')
 order by msg.id, r.members[1 + (pg_temp.h('rx/' || msg.id) + j * 7) % cardinality(r.members)], j;
 insert into message_mentions (message_id, user_id)
@@ -805,7 +796,7 @@ from f join u ua on ua.id = f.addressee_id
 where f.status = 'accepted' and pg_temp.h('fan/' || f.id) % 100 < 35 and f.created_at + interval '1 hour' < :'t0'::timestamptz - interval '2 hours';
 -- Recommendations: 5 to 85 per user.
 create temp table rec_pool as
-select row_number() over (order by s.id) as rn, s.id, sn.name, s.start_time, sn.place_name
+select row_number() over (order by s.id) as rn, s.id, sn.name, sn.place_name
 from s join sessions sn on sn.id = s.id where s.phase not in ('draft', 'live');
 select count(*) as rec_count from rec_pool \gset
 insert into nt

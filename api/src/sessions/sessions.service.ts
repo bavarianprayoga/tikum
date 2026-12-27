@@ -8,8 +8,10 @@ import { JobScheduler } from '../jobs/job-scheduler.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { InvitationRepository } from './data/invitation.repository.js';
 import { AreaRepository } from '../reference/data/area.repository.js';
-import { CategoryRepository } from '../reference/data/category.repository.js';
-import { NEARBY_AREA_COUNT } from '../reference/reference.service.js';
+import {
+  NEARBY_AREA_COUNT,
+  ReferenceService,
+} from '../reference/reference.service.js';
 import type { ImageContentType } from '../uploads/domain/upload.js';
 import { UploadsService, type Upload } from '../uploads/uploads.service.js';
 import {
@@ -36,6 +38,12 @@ import {
   type SessionUpdate,
 } from './domain/session.js';
 
+/** Whether the fields set the place, the pin or the area. */
+const editsLocation = (fields: SessionPatch) =>
+  fields.placeId !== undefined ||
+  fields.location !== undefined ||
+  fields.areaId !== undefined;
+
 /**
  * Session use cases: docs/backend/api/sessions.md (UC-04, UC-06, UC-07) and
  * `GET /me/sessions`. Jobs and notifications are written in the transaction
@@ -49,7 +57,7 @@ export class SessionsService {
     private readonly query: SessionQuery,
     private readonly searchQuery: SessionSearchQuery,
     private readonly areas: AreaRepository,
-    private readonly categories: CategoryRepository,
+    private readonly reference: ReferenceService,
     private readonly uploads: UploadsService,
     private readonly scheduler: JobScheduler,
     private readonly notifications: NotificationsService,
@@ -61,12 +69,9 @@ export class SessionsService {
   }
 
   /**
-   * `POST /sessions`: a draft, or a published session with its host
-   * participation and chat. An `id` already stored as the caller's identical
-   * session is a retry (`200`); any other use of it is `409
-   * SESSION_ID_CONFLICT`. It's looked up before the rules, whose answer to a
-   * retry can differ (the clock). Concurrent requests with one `id`
-   * meet at the insert, and the later one finds the stored row.
+   * `POST /sessions`. An `id` already stored is looked up before the rules,
+   * whose answer to a retry can differ (the clock). Concurrent requests with
+   * one `id` meet at the insert, and the later one finds the stored row.
    */
   async create(
     hostId: string,
@@ -91,7 +96,7 @@ export class SessionsService {
       await this.uploads.checkCover(id, fields.coverPhotoPath);
     const rules = {
       now: new Date(),
-      categories: await this.categories.list(this.db),
+      categories: await this.reference.listCategories(),
     };
     const session = Session.create(
       id ?? randomUUID(),
@@ -122,11 +127,7 @@ export class SessionsService {
     // Storage is asked before the transaction, which never waits on HTTP.
     if (typeof patch.coverPhotoPath === 'string')
       await this.uploads.checkCover(id, patch.coverPhotoPath);
-    const editsLocation =
-      patch.placeId !== undefined ||
-      patch.location !== undefined ||
-      patch.areaId !== undefined;
-    const categories = await this.categories.list(this.db);
+    const categories = await this.reference.listCategories();
 
     const { view, removedCover } = await this.db
       .transaction()
@@ -139,7 +140,7 @@ export class SessionsService {
         const outcome = session.update(patch, { now, categories });
         // A published session's pin and area can't change (important
         // fields). A draft's stored pair was checked when it was saved.
-        if (wasDraft && editsLocation)
+        if (wasDraft && editsLocation(patch))
           await this.checkAreaNearPin(trx, session);
         await this.sessions.update(trx, session);
         if (!wasDraft) await this.recordEdit(trx, session, outcome, now);
@@ -187,51 +188,50 @@ export class SessionsService {
   ): Promise<void> {
     session.cancel(reason, now);
     await this.sessions.update(trx, session);
-    // Read as they expire: they're notified with the joined participants.
-    const { requesters, invitees } = await this.sessions.close(trx, session, {
-      event: 'cancelled',
-      senderId: session.hostId,
-    });
-    const joined = await this.sessions.participantIds(trx, session.id);
-    await this.notifications.notify(
-      trx,
-      {
-        type: 'session_cancelled',
-        by: 'host',
-        session: session.toNotice(),
-        actorId: session.hostId,
-      },
-      [...joined, ...requesters, ...invitees],
-    );
+    await this.closeCancelled(trx, session, 'host');
   }
 
   /**
    * Cancels a session the transaction has locked as a removal by a report
-   * decision (social.md § Reviewing reports): `cancel_reason = 'removed'`,
-   * closed like a system cancellation, without a system message, because
-   * there's no actor. The joined participants, the former pending
-   * requesters and the former pending invitees get `session_cancelled`; the
-   * host doesn't. The caller checks `isBeforeStart` first.
+   * decision (social.md § Reviewing reports): `cancel_reason = 'removed'`.
+   * The caller checks `isBeforeStart` first.
    */
   async removeLocked(trx: Executor, session: Session, now: Date) {
     session.cancel(REMOVED, now);
     await this.sessions.update(trx, session);
+    await this.closeCancelled(trx, session, 'removed');
+  }
+
+  /**
+   * Closes a session cancelled `by` its host, by a report decision or under
+   * the minimum, and sends `session_cancelled` to its joined participants and
+   * to those whose pending request or invitation expired, `expiredInvitees`
+   * just before. Only the host's cancellation has an actor and a system
+   * message, and a removal leaves the host out.
+   */
+  async closeCancelled(
+    trx: Executor,
+    session: Session,
+    by: 'host' | 'removed' | 'under_minimum',
+    expiredInvitees: readonly string[] = [],
+  ): Promise<void> {
+    const { hostId } = session;
     const { requesters, invitees } = await this.sessions.close(
       trx,
       session,
-      null,
+      by === 'host' ? 'cancelled' : null,
     );
     const joined = await this.sessions.participantIds(trx, session.id);
     await this.notifications.notify(
       trx,
       {
         type: 'session_cancelled',
-        by: 'removed',
+        by,
         session: session.toNotice(),
-        actorId: null,
+        actorId: by === 'host' ? hostId : null,
       },
-      [...joined, ...requesters, ...invitees].filter(
-        (id) => id !== session.hostId,
+      [...joined, ...requesters, ...expiredInvitees, ...invitees].filter(
+        (id) => by !== 'removed' || id !== hostId,
       ),
     );
   }
@@ -250,10 +250,6 @@ export class SessionsService {
     fields: SessionPatch,
   ): Promise<SessionView> {
     const replacementId = randomUUID();
-    const editsLocation =
-      fields.placeId !== undefined ||
-      fields.location !== undefined ||
-      fields.areaId !== undefined;
     // Storage is asked before the transaction, which never waits on HTTP,
     // from an unlocked read, and only for a session the transaction
     // would reschedule. The transaction checks again under the lock; a copy
@@ -265,7 +261,7 @@ export class SessionsService {
       reschedulable && old.coverPhotoPath !== null
         ? await this.uploads.copyCover(old.coverPhotoPath, replacementId)
         : null;
-    const categories = await this.categories.list(this.db);
+    const categories = await this.reference.listCategories();
 
     return this.db.transaction().execute(async (trx) => {
       const session = await this.lockAsHost(trx, userId, id);
@@ -276,16 +272,13 @@ export class SessionsService {
         categories,
       });
       // The old session's pin and area were checked when it was saved.
-      if (editsLocation) await this.checkAreaNearPin(trx, replacement);
+      if (editsLocation(fields)) await this.checkAreaNearPin(trx, replacement);
       await this.sessions.insert(trx, replacement, session.id);
       await this.publish(trx, replacement, now);
       await this.sessions.update(trx, session);
       const invitees = await this.sessions.rescheduleInvitees(trx, session);
       // The requesters whose request expires aren't notified (UC-07).
-      await this.sessions.close(trx, session, {
-        event: 'rescheduled',
-        senderId: userId,
-      });
+      await this.sessions.close(trx, session, 'rescheduled');
       if (invitees.length > 0)
         await this.invitations.insertInvitations(
           trx,
@@ -311,18 +304,19 @@ export class SessionsService {
   /**
    * `POST /uploads` with `purpose: session_cover`: the host, on a draft or an
    * editable session, or anyone for an id no session has yet, which the
-   * caller is about to create.
+   * caller is about to create. Saving the cover checks both again under the
+   * session's lock.
    */
   async createCoverUpload(
     userId: string,
     id: string,
     contentType: ImageContentType,
   ): Promise<Upload> {
-    await this.db.transaction().execute(async (trx) => {
-      if (!(await this.sessions.find(trx, id))) return;
-      const session = await this.lockAsHost(trx, userId, id);
+    const session = await this.sessions.find(this.db, id);
+    if (session) {
+      await this.checkHost(this.db, session, userId);
       session.checkCoverUploadable(new Date());
-    });
+    }
     return this.uploads.createCoverUpload(id, contentType);
   }
 
@@ -360,13 +354,7 @@ export class SessionsService {
       !(await this.query.hasOrigin(this.db, viewer))
     )
       throw new LocationRequired();
-    const { rows, total } = await this.searchQuery.search(
-      this.db,
-      viewer,
-      filters,
-      page,
-    );
-    return { items: rows, total };
+    return this.searchQuery.search(this.db, viewer, filters, page);
   }
 
   /**
@@ -383,16 +371,15 @@ export class SessionsService {
   ): Promise<void> {
     await this.sessions.insertHostParticipationAndChat(trx, session);
     const { id, confirmationDeadline, startTime, endTime } = session.toState();
-    await this.scheduler.schedule(
-      trx,
-      'session-confirmation-deadline',
-      id,
-      confirmationDeadline!,
-    );
-    await this.scheduler.schedule(trx, 'session-start', id, startTime!);
-    await this.scheduler.schedule(trx, 'session-end', id, endTime!);
-    for (const kind of REMINDER_KINDS)
-      await this.scheduleReminder(trx, session, kind, now);
+    await this.scheduler.schedulePublished(trx, id, {
+      deadline: confirmationDeadline!,
+      start: startTime!,
+      end: endTime!,
+      reminders: REMINDER_KINDS.map((kind) => ({
+        kind,
+        at: session.reminderAt(kind),
+      })).filter(({ at }) => at > now),
+    });
     await this.notifications.notify(
       trx,
       {
@@ -417,12 +404,9 @@ export class SessionsService {
   }
 
   /**
-   * Effects of a regular edit (sessions.md § Published sessions): a moved
-   * deadline moves the deadline job and its reminder. A stale reminder runs
-   * as a no-op, because its `expected_at` no longer matches. Joined
-   * participants and pending requesters get `session_updated`, unless the
-   * edit changed nothing. An edit that confirms the session tells the joined
-   * participants it's confirmed instead.
+   * Effects of a regular edit (sessions.md § Published sessions). A reminder
+   * the edit made stale runs as a no-op. An edit that confirms the session
+   * tells the joined participants that instead of `session_updated`.
    */
   private async recordEdit(
     trx: Executor,
@@ -457,6 +441,20 @@ export class SessionsService {
       );
   }
 
+  /** The joined participants, the host among them, get the confirmation `session_updated`. */
+  async notifyConfirmed(trx: Executor, session: Session): Promise<void> {
+    await this.notifications.notify(
+      trx,
+      {
+        type: 'session_updated',
+        change: 'confirmed',
+        session: session.toNotice(),
+        actorId: null,
+      },
+      await this.sessions.participantIds(trx, session.id),
+    );
+  }
+
   /**
    * The session as `viewer` sees it; `404 NOT_FOUND` when it doesn't exist
    * or is hidden (sessions.md § Visibility). `acrossBlock` as
@@ -473,11 +471,7 @@ export class SessionsService {
     return view;
   }
 
-  /**
-   * Locks the session for a host-only operation. Someone else's draft, or a
-   * session across a block, is `404 NOT_FOUND`; any other session of
-   * another host is `403 NOT_HOST` (conventions.md § Errors: 403 vs 404).
-   */
+  /** Locks the session for a host-only operation. */
   async lockAsHost(
     trx: Executor,
     userId: string,
@@ -485,11 +479,23 @@ export class SessionsService {
   ): Promise<Session> {
     const session = await this.sessions.findForUpdate(trx, id);
     if (!session) throw new SessionNotFound();
-    if (session.hostId !== userId) {
-      await this.find(trx, { userId, origin: null }, id);
-      throw new NotHost();
-    }
+    await this.checkHost(trx, session, userId);
     return session;
+  }
+
+  /**
+   * Someone else's draft, or a session across a block, is `404 NOT_FOUND`;
+   * any other session of another host is `403 NOT_HOST` (conventions.md §
+   * Errors: 403 vs 404).
+   */
+  private async checkHost(
+    db: Executor,
+    session: Session,
+    userId: string,
+  ): Promise<void> {
+    if (session.hostId === userId) return;
+    await this.find(db, { userId, origin: null }, session.id);
+    throw new NotHost();
   }
 
   /** Locks a session the caller can see; `404 NOT_FOUND` otherwise (sessions.md § Visibility). */
@@ -498,10 +504,8 @@ export class SessionsService {
     userId: string,
     id: string,
   ): Promise<Session> {
-    const session = await this.sessions.findForUpdate(trx, id);
+    const session = await this.sessions.findForUpdate(trx, id, userId);
     if (!session) throw new SessionNotFound();
-    if (session.hostId !== userId)
-      await this.find(trx, { userId, origin: null }, id);
     return session;
   }
 

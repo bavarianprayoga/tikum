@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type ExpressionBuilder } from 'kysely';
+import { sql } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
-import type { Database, Executor } from '../../database/executor.js';
+import { cursorKey } from '../../database/cursor-key.js';
+import type { Executor } from '../../database/executor.js';
 import { escapeLike } from '../../database/like.js';
-import {
-  blockedEitherWay,
-  isFriend,
-  relationshipTo,
-} from '../../read-models/visibility.js';
+import { profileOf, profileSummary } from '../../read-models/profile-select.js';
+import { blockedEitherWay, isFriend } from '../../read-models/visibility.js';
 import {
   isArchived,
   listedIn,
@@ -54,21 +52,27 @@ function locationOf(alias: 'msg' | 't' | 'p' | 'q') {
   ) end`;
 }
 
-type ProfileExpressions = ExpressionBuilder<
-  Database & { u: Database['profiles'] },
-  'u'
->;
+/** The media types of message `alias`'s attachments, in order. */
+const mediaTypesOf = (alias: 't' | 'p' | 'q') =>
+  sql<string[]>`array(
+    select a.media_type from message_attachments a
+    where a.message_id = ${sql.ref(`${alias}.id`)}
+    order by a.position
+  )`;
 
-/** ProfileSummary columns of `profiles as u` relative to the viewer. */
-function profileSummary(viewerId: string) {
-  return (eb: ProfileExpressions) => [
-    eb.ref('u.id').as('id'),
-    eb.ref('u.username').as('username'),
-    eb.ref('u.name').as('name'),
-    eb.ref('u.photo_path').as('photo_path'),
-    relationshipTo('u.id', viewerId).as('relationship'),
-  ];
-}
+/** `true` when the viewer is a member of the room: every page of its messages requires it. */
+const isMemberOf = (roomId: string, viewerId: string) =>
+  sql<boolean>`exists (
+    select 1 from chat_members cm
+    where cm.chat_room_id = ${roomId}::uuid and cm.user_id = ${viewerId}::uuid
+  )`;
+
+/** The page key of message `id` of the room; no row, so an empty page, when it isn't one. */
+const cursorIn = (roomId: string, id: string) =>
+  sql`(
+    select c.sent_at, c.id from messages c
+    where c.id = ${id}::uuid and c.chat_room_id = ${roomId}::uuid
+  )`;
 
 /**
  * Read models for [ChatRoom](docs/backend/api/objects.md#chatroom) and
@@ -124,16 +128,8 @@ export class ChatQuery {
         jsonArrayFrom(
           eb
             .selectFrom('chat_members as cm')
-            .select((w) => [
-              jsonObjectFrom(
-                w
-                  .selectFrom('profiles as u')
-                  .select(profileSummary(viewerId))
-                  .whereRef('u.id', '=', 'cm.user_id'),
-              )
-                .$notNull()
-                .as('user'),
-              'cm.joined_at',
+            .select([
+              profileOf('cm.user_id', viewerId).$notNull().as('user'),
               sql<Date | null>`case
                 when cm.user_id <> ${viewerId}::uuid
                   and (
@@ -170,24 +166,12 @@ export class ChatQuery {
         jsonObjectFrom(
           eb
             .selectFrom('messages as p')
-            .select((p) => [
+            .select([
               'p.id',
-              jsonObjectFrom(
-                p
-                  .selectFrom('profiles as u')
-                  .select(profileSummary(viewerId))
-                  .whereRef('u.id', '=', 'p.sender_id'),
-              )
-                .$notNull()
-                .as('sender'),
+              profileOf('p.sender_id', viewerId).$notNull().as('sender'),
               'p.content',
               locationOf('p').as('location'),
-              sql<string[]>`array(
-                select a.media_type from message_attachments a
-                where a.message_id = p.id
-                order by a.position
-              )`.as('media_types'),
-              'p.sent_at',
+              mediaTypesOf('p').as('media_types'),
             ])
             .whereRef('p.id', '=', 'r.pinned_message_id')
             .where(notHiddenFrom('p', viewerId)),
@@ -207,7 +191,8 @@ export class ChatQuery {
    * message (or the latest) newest first; after it oldest first. With `q`,
    * only messages whose `content` contains it, case-insensitive: the room's
    * `(chat_room_id, sent_at desc, id desc)` index reads it newest first and
-   * stops after `limit + 1` matches (chats.md § Search in a chat).
+   * stops after `limit + 1` matches (chats.md § Search in a chat). Empty
+   * for a non-member and for a cursor that isn't a message of the room.
    */
   messages(
     db: Executor,
@@ -218,6 +203,7 @@ export class ChatQuery {
     const direction = page.after ? 'asc' : 'desc';
     let query = this.selectMessages(db, viewerId)
       .where('msg.chat_room_id', '=', roomId)
+      .where(isMemberOf(roomId, viewerId))
       .where(notHiddenFrom('msg', viewerId))
       .orderBy('msg.sent_at', direction)
       .orderBy('msg.id', direction);
@@ -225,11 +211,11 @@ export class ChatQuery {
       query = query.where('msg.content', 'ilike', `%${escapeLike(page.q)}%`);
     if (page.before)
       query = query.where(
-        sql<boolean>`(msg.sent_at, msg.id) < (select c.sent_at, c.id from messages c where c.id = ${page.before}::uuid)`,
+        sql<boolean>`(msg.sent_at, msg.id) < ${cursorIn(roomId, page.before)}`,
       );
     if (page.after)
       query = query.where(
-        sql<boolean>`(msg.sent_at, msg.id) > (select c.sent_at, c.id from messages c where c.id = ${page.after}::uuid)`,
+        sql<boolean>`(msg.sent_at, msg.id) > ${cursorIn(roomId, page.after)}`,
       );
     return query.limit(page.limit + 1).execute();
   }
@@ -237,7 +223,8 @@ export class ChatQuery {
   /**
    * `GET /chats/{id}/messages?around=`: up to `half` messages of the room
    * before message `around`, the message, and up to `half` after it, oldest
-   * first. Hidden messages are left out, the anchor too.
+   * first. Hidden messages are left out, the anchor too. Empty for a
+   * non-member and for an `around` that isn't a message of the room.
    */
   around(
     db: Executor,
@@ -252,13 +239,14 @@ export class ChatQuery {
         .where('side.chat_room_id', '=', roomId)
         .where(notHiddenFrom('side', viewerId))
         .where(
-          sql<boolean>`(side.sent_at, side.id) ${sql.raw(op)} (select c.sent_at, c.id from messages c where c.id = ${page.around}::uuid)`,
+          sql<boolean>`(side.sent_at, side.id) ${sql.raw(op)} ${cursorIn(roomId, page.around)}`,
         )
         .orderBy('side.sent_at', direction)
         .orderBy('side.id', direction)
         .limit(page.half);
     return this.selectMessages(db, viewerId)
       .where('msg.chat_room_id', '=', roomId)
+      .where(isMemberOf(roomId, viewerId))
       .where(notHiddenFrom('msg', viewerId))
       .where((eb) =>
         eb.or([
@@ -276,6 +264,7 @@ export class ChatQuery {
    * `GET /chats/{id}/media`: `limit + 1` attachments of the room's messages
    * that aren't hidden from the viewer, the newest message first, then
    * message id, each message's in `position` order, from after `cursor`.
+   * Empty for a non-member.
    */
   media(
     db: Executor,
@@ -286,17 +275,10 @@ export class ChatQuery {
     let query = db
       .selectFrom('message_attachments as a')
       .innerJoin('messages as msg', 'msg.id', 'a.message_id')
-      .select((eb) => [
+      .select([
         'msg.id as message_id',
         'msg.sent_at',
-        jsonObjectFrom(
-          eb
-            .selectFrom('profiles as u')
-            .select(profileSummary(viewerId))
-            .whereRef('u.id', '=', 'msg.sender_id'),
-        )
-          .$notNull()
-          .as('sender'),
+        profileOf('msg.sender_id', viewerId).$notNull().as('sender'),
         'a.id',
         'a.media_type',
         'a.file_path',
@@ -305,12 +287,10 @@ export class ChatQuery {
         'a.width',
         'a.height',
         'a.position',
-        // Cursor key with the column's full microsecond precision.
-        sql<string>`to_char(msg.sent_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-          'sort_key',
-        ),
+        cursorKey('msg.sent_at').as('sort_key'),
       ])
       .where('msg.chat_room_id', '=', roomId)
+      .where(isMemberOf(roomId, viewerId))
       .where(notHiddenFrom('msg', viewerId))
       .orderBy('msg.sent_at', 'desc')
       .orderBy('msg.id', 'desc')
@@ -363,11 +343,7 @@ export class ChatQuery {
               >`(select u.name from profiles u where u.id = t.subject_id)`.as(
                 'subject_name',
               ),
-              sql<string[]>`array(
-                select a.media_type from message_attachments a
-                where a.message_id = t.id
-                order by a.position
-              )`.as('media_types'),
+              mediaTypesOf('t').as('media_types'),
             ])
             .whereRef('t.chat_room_id', '=', 'r.id')
             .where(notHiddenFrom('t', viewerId))
@@ -403,15 +379,8 @@ export class ChatQuery {
         'lm.media_types as last_message_media_types',
         'lm.sender_name as last_message_sender_name',
         'lm.subject_name as last_message_subject_name',
-        // Cursor keys with the columns' full microsecond precision.
-        sql<
-          string | null
-        >`to_char(m.pinned_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-          'pin_key',
-        ),
-        sql<string>`to_char(coalesce(lm.sent_at, r.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-          'sort_key',
-        ),
+        cursorKey<string | null>('m.pinned_at').as('pin_key'),
+        cursorKey(sql`coalesce(lm.sent_at, r.created_at)`).as('sort_key'),
         unreadCount(viewerId).as('unread_count'),
         eb
           .selectFrom('chat_members as cm')
@@ -460,14 +429,7 @@ export class ChatQuery {
       'msg.edited_at',
       'msg.unsent_at',
       'msg.is_removed',
-      jsonObjectFrom(
-        eb
-          .selectFrom('profiles as u')
-          .select(profileSummary(viewerId))
-          .whereRef('u.id', '=', 'msg.sender_id'),
-      )
-        .$notNull()
-        .as('sender'),
+      profileOf('msg.sender_id', viewerId).$notNull().as('sender'),
       // The members the message mentions, by name.
       jsonArrayFrom(
         eb
@@ -485,23 +447,12 @@ export class ChatQuery {
       jsonObjectFrom(
         eb
           .selectFrom('messages as q')
-          .select((q) => [
+          .select([
             'q.id',
-            jsonObjectFrom(
-              q
-                .selectFrom('profiles as u')
-                .select(profileSummary(viewerId))
-                .whereRef('u.id', '=', 'q.sender_id'),
-            )
-              .$notNull()
-              .as('sender'),
+            profileOf('q.sender_id', viewerId).$notNull().as('sender'),
             'q.content',
             locationOf('q').as('location'),
-            sql<string[]>`array(
-              select a.media_type from message_attachments a
-              where a.message_id = q.id
-              order by a.position
-            )`.as('media_types'),
+            mediaTypesOf('q').as('media_types'),
             'q.unsent_at',
             'q.is_removed',
           ])
@@ -519,16 +470,9 @@ export class ChatQuery {
       jsonArrayFrom(
         eb
           .selectFrom('message_reactions as x')
-          .select((x) => [
+          .select([
             'x.emoji',
-            jsonObjectFrom(
-              x
-                .selectFrom('profiles as u')
-                .select(profileSummary(viewerId))
-                .whereRef('u.id', '=', 'x.user_id'),
-            )
-              .$notNull()
-              .as('user'),
+            profileOf('x.user_id', viewerId).$notNull().as('user'),
           ])
           .whereRef('x.message_id', '=', 'msg.id')
           // In a direct room, the reactions someone set after the viewer
@@ -546,12 +490,7 @@ export class ChatQuery {
           .orderBy('x.reacted_at')
           .orderBy('x.user_id'),
       ).as('reactions'),
-      jsonObjectFrom(
-        eb
-          .selectFrom('profiles as u')
-          .select(profileSummary(viewerId))
-          .whereRef('u.id', '=', 'msg.subject_id'),
-      ).as('subject'),
+      profileOf('msg.subject_id', viewerId).as('subject'),
       jsonArrayFrom(
         eb
           .selectFrom('message_attachments as a')

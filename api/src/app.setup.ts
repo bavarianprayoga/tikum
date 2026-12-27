@@ -5,6 +5,7 @@ import {
   type OpenAPIObject,
   SwaggerModule,
 } from '@nestjs/swagger';
+import compression from 'compression';
 import type { Express } from 'express';
 import { requestLog } from './common/request-log.js';
 import type { AppConfigService } from './config/env.js';
@@ -33,6 +34,10 @@ export function setupApp(app: INestApplication): void {
   // First, so every response gets its request id and log line: 404s, guard
   // rejections, CORS preflights and the routes outside /v1 included.
   app.use(requestLog);
+  // Tailscale Funnel doesn't compress. BREACH doesn't apply: a browser never
+  // attaches the bearer token by itself, so another site can't make one send
+  // signed-in requests and compare their sizes.
+  app.use(compression());
   // The invite link page, its preview images and the profile link page live
   // at the root (app.controller.ts), so the links stay short.
   app.setGlobalPrefix('v1', {

@@ -1,16 +1,12 @@
 import { z } from 'zod';
+import { queryNumber } from './validation.js';
 
 // Cursor pagination (docs/backend/api/conventions.md § Collections and
 // pagination): the cursor is the base64url JSON of the last item's sort key
 // and id (keyset pagination), opaque to clients.
 
 /** `limit`: default 20, maximum 50. */
-export const limitSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .pipe(z.coerce.number<string>().int().min(1).max(50))
-  .default(20);
+export const limitSchema = queryNumber(z.int().min(1).max(50)).default(20);
 
 /**
  * A timestamp in a cursor's key, as the queries write it. Year 0 is a valid
