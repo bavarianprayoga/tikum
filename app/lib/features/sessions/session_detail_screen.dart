@@ -28,8 +28,9 @@ import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'host_session_view.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
-/// What `openSession` passes to `/session/:id`: the session as the list
-/// showed it, so the details draw at once, and the ticket's [Hero] tag prefix.
+/// What `openSession` and Create pass to `/session/:id`: the session as the
+/// list showed it or the API answered it, so the details draw at once, and
+/// from a list the ticket's [Hero] tag prefix.
 class SessionRouteExtra {
   const SessionRouteExtra({required this.session, this.heroTag});
 
@@ -40,9 +41,9 @@ class SessionRouteExtra {
 /// Session details, participant view (Figma 9a-9ab). A host sees
 /// [HostSessionView] ("Your session", milestone 3) instead.
 ///
-/// [initial] (the list's copy of the session) is shown until the session
-/// loads, so each [Hero] with prefix [heroTag] has somewhere to land. A
-/// link opens without it and shows the skeleton.
+/// [initial] (the list's copy of the session, or Create's) is shown until
+/// the session loads, so each [Hero] with prefix [heroTag] has somewhere to
+/// land. A link opens without it and shows the skeleton.
 class SessionDetailScreen extends ConsumerStatefulWidget {
   const SessionDetailScreen({
     super.key,
@@ -52,7 +53,7 @@ class SessionDetailScreen extends ConsumerStatefulWidget {
   });
 
   /// The details for `/session/:id`; [extra] is the route's extra (a
-  /// [SessionRouteExtra] from `openSession`, or null from a link).
+  /// [SessionRouteExtra] from `openSession` or Create, or null from a link).
   factory SessionDetailScreen.route(String sessionId, Object? extra) {
     final from = extra is SessionRouteExtra && extra.session.id == sessionId
         ? extra
