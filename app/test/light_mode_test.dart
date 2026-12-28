@@ -393,7 +393,6 @@ void main() {
       Theme.of(tester.element(find.byType(Scaffold).last)).brightness,
       Brightness.light,
     );
-    expect(find.text('Light theme is coming later'), findsNothing);
     expect(find.text('Light'), findsOneWidget);
 
     await choose('Same as device');

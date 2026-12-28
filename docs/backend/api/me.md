@@ -193,7 +193,7 @@ Registers the device's FCM registration token for push ([notifications.md](../no
 
 **Effects:** upsert on the unique `token`. If the token belongs to another user (a shared device after sign-out without unregistering), it moves to the caller. Sets `updated_at = now()`.
 
-The app calls this after sign-in, on every app start, and from `FirebaseMessaging.onTokenRefresh` ([FCM: manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
+The app calls this after sign-in, on an app start unless it registered the same token less than 24 hours ago ([architecture.md § Push notifications](../../frontend/architecture.md#push-notifications)), and from `FirebaseMessaging.onTokenRefresh` ([FCM: manage tokens](https://firebase.google.com/docs/cloud-messaging/manage-tokens)).
 
 **Responses:** `204`. `400 VALIDATION_FAILED` (`token` missing, empty or over 800 characters).
 

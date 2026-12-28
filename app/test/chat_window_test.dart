@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
@@ -169,6 +170,136 @@ void main() {
     navigator.pop();
     await tester.pumpAndSettle();
     expect(reads(), hasLength(1));
+  });
+
+  group('a change in the room', () {
+    final readTime = DateTime.utc(2025, 11, 14, 11, 30, 0, 123, 456);
+    final reactTime = readTime.add(const Duration(seconds: 1));
+
+    /// The open chat, read by me, with my 'Message 19' as the newest.
+    Future<(ChatServer, ChatEvents)> open(WidgetTester tester) async {
+      final server = _readServer(20);
+      final events = await pumpServerChat(tester, server);
+      await tester.pumpAndSettle();
+      server.clear();
+      return (server, events);
+    }
+
+    /// The room and the messages were asked for this many times.
+    void expectGets(ChatServer server, {int room = 1, required int messages}) {
+      expect(server.roomGets, room, reason: 'room');
+      expect(server.messageGets, hasLength(messages), reason: 'messages');
+      server.clear();
+    }
+
+    testWidgets('that is a read loads the room alone, and the lists', (
+      tester,
+    ) async {
+      final (server, events) = await open(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatScreen)),
+      );
+      final lists = [chatsProvider, chatRequestsProvider];
+      for (final list in lists) {
+        addTearDown(container.listen(list, (_, _) {}).close);
+      }
+      await tester.pumpAndSettle();
+      server.clear();
+      String? status() => container
+          .read(chatMessagesProvider(ChatServer.room))
+          .requireValue
+          .last
+          .status;
+      expect(status(), 'sent');
+
+      server.readAt('u-tika', readTime);
+      events.onRoomChange(readTime);
+      await tester.pumpAndSettle();
+      expect(status(), 'read');
+      // Active, archived and requests.
+      expect(server.gets.where((g) => g.$1 == '/chats'), hasLength(3));
+      expectGets(server, messages: 0);
+    });
+
+    testWidgets('that is my own read loads the room alone', (tester) async {
+      final (server, events) = await open(tester);
+      server.readAt('u-alvin', readTime);
+      events.onRoomChange(readTime);
+      await tester.pumpAndSettle();
+      expectGets(server, messages: 0);
+    });
+
+    testWidgets('that is a reaction loads the messages too', (tester) async {
+      final (server, events) = await open(tester);
+      server
+        ..readAt('u-tika', readTime)
+        ..react('m-19', 'u-tika', '🔥');
+      events.onRoomChange(reactTime);
+      await tester.pumpAndSettle();
+      expect(find.text('🔥'), findsOneWidget);
+      expectGets(server, messages: 1);
+    });
+
+    testWidgets('without a time loads both', (tester) async {
+      final (server, events) = await open(tester);
+      server.readAt('u-tika', readTime);
+      events.onRoomChange();
+      await tester.pumpAndSettle();
+      expectGets(server, messages: 1);
+    });
+
+    testWidgets('that waited with a read is not taken for one', (tester) async {
+      final (server, events) = await open(tester);
+      server.readAt('u-tika', readTime);
+      events.onRoomChange(readTime);
+      // Both wait for the first one's answer.
+      server.react('m-19', 'u-tika', '🔥');
+      events
+        ..onRoomChange(readTime)
+        ..onRoomChange(reactTime);
+      await tester.pumpAndSettle();
+      expect(find.text('🔥'), findsOneWidget);
+      expectGets(server, room: 2, messages: 1);
+    });
+
+    testWidgets("that comes during a read's load gets its own", (tester) async {
+      final (server, events) = await open(tester);
+      server.readAt('u-tika', readTime);
+      final hold = server.hold = Completer<void>();
+      events.onRoomChange(readTime);
+      await tester.pump();
+      server.react('m-19', 'u-tika', '🔥');
+      events.onRoomChange(reactTime);
+      server.hold = null;
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('🔥'), findsOneWidget);
+      expectGets(server, room: 2, messages: 1);
+    });
+
+    testWidgets('loads the messages although the room fails', (tester) async {
+      final (server, events) = await open(tester);
+      server
+        ..readAt('u-tika', readTime)
+        ..brokenRoom = true;
+      events.onRoomChange(readTime);
+      await tester.pumpAndSettle();
+      expect(server.messageGets, hasLength(1));
+    });
+
+    // Their photos' links last an hour.
+    testWidgets('loads messages from 50 minutes ago again', (tester) async {
+      final (server, events) = await open(tester);
+      final opened = tikumNow();
+      addTearDown(() => debugTikumNowOverride = null);
+      server.readAt('u-tika', readTime);
+      for (final (minutes, messages) in [(49, 0), (51, 1), (100, 0)]) {
+        debugTikumNowOverride = opened.add(Duration(minutes: minutes));
+        events.onRoomChange(readTime);
+        await tester.pumpAndSettle();
+        expectGets(server, messages: messages);
+      }
+    });
   });
 
   testWidgets('scrolling up loads the pages before', (tester) async {

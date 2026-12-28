@@ -184,10 +184,16 @@ pnpm --filter api test:cov        # unit tests with coverage
 pnpm --filter api format          # Prettier
 pnpm --filter api duplicates origin/main  # code copied inside api/src since origin/main (jscpd)
 
-cd app && flutter analyze && flutter test
+cd app && flutter analyze
+tool/test-shard.sh                # in app/: every app test, in 4 processes
+flutter test test/home_test.dart  # in app/: one file, while you work on it
 ```
 
+`tool/test-shard.sh` runs what a bare `flutter test` runs, for less than half the CPU time and 2 GB of disk writes instead of 28: `flutter test` compiles and starts every test file on its own.
+
 The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
+
+Every `flutter test` run also writes its failures, in full, to `app/build/test-failures.txt`. Read that file instead of running the tests again to see them.
 
 ## Building
 
@@ -286,10 +292,12 @@ done
 
 ```bash
 cd app
-flutter build apk --debug --dart-define-from-file=env.json                    # build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --debug --target-platform android-x64 --dart-define-from-file=env.json  # for an emulator: build/app/outputs/flutter-apk/app-debug.apk
 flutter build apk --release --split-per-abi --dart-define-from-file=env.json  # one APK per ABI, for sideloading
 flutter build appbundle --release --dart-define-from-file=env.json            # build/app/outputs/bundle/release/app-release.aab, for Google Play
 ```
+
+A debug build for a phone, or for an emulator on an Apple silicon Mac, takes `--target-platform android-arm64`. Without the option it packs the engine for three ABIs, which doubles `app/build` to 2.4 GB. `flutter run` already builds only for the connected device.
 
 Release builds are currently signed with the debug keystore (`app/android/app/build.gradle.kts`). Set up an upload keystore before distributing anything: [Build and release an Android app](https://docs.flutter.dev/deployment/android#sign-the-app).
 

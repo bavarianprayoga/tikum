@@ -2,15 +2,16 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../auth/auth_state.dart' show authProvider;
+import '../auth/auth_state.dart' show Ready, authProvider;
 import '../clock.dart';
+import '../local_store.dart';
 import '../models/json.dart';
 import '../models/session_summary.dart' show attendanceWindow;
 import '../permission_turn.dart';
-import '../providers.dart' show meProvider;
+import '../providers.dart' show localStoreProvider, meProvider;
 import 'tikum_api.dart';
 
 /// Whether this build can receive push: Android only for now. Web push
@@ -66,7 +67,8 @@ abstract interface class PushService {
   /// Once the user has a profile: asks for permission, registers the token
   /// and listens. [open] goes to an in-app location (a tapped push);
   /// [show] gets a push that arrived in the foreground. Calling it again
-  /// while started only registers the token if that failed before.
+  /// while started only registers the token if that failed before or its
+  /// last registration is a day old by now.
   Future<void> start({
     required void Function(String location) open,
     required void Function(PushMessage message) show,
@@ -110,14 +112,34 @@ class FcmPushService implements PushService {
 
   // Once per app run, so the scope [TikumRoot] starts after a sign-out
   // (a new service) doesn't open the launching push again or ask again.
-  static bool _initialHandled = false;
+  @visibleForTesting
+  static bool initialHandled = false;
+
+  /// The ids of the tapped pushes so far: the plugin can give one again
+  /// (as an event, from memory and from the activity's intent).
+  static final _tappedIds = <String?>{};
+
+  /// A tapped push that waits for Me. A [start] that gave up leaves it to
+  /// the next one.
+  RemoteMessage? _tapped;
 
   /// Set once onboarding's Notifications step has asked (or was skipped).
   static bool _permissionAsked = false;
   String? _token;
 
-  /// Whether the last registration failed: the next [start] tries again.
-  bool _failed = false;
+  /// Whether this run hasn't registered the token, as that failed or it was
+  /// [_noted]: the next [start] looks again.
+  bool _due = false;
+
+  /// The note of the last registration, `{token, at}`, in the account's
+  /// [LocalStore].
+  static const _noteKey = 'device_token';
+
+  /// Whether [stop] ran. This service keeps no note from then on, so a
+  /// DELETE that reaches the API late can't leave one behind.
+  bool _stopped = false;
+
+  LocalStore? get _notes => _stopped ? null : _ref.read(localStoreProvider);
 
   /// The last registration, for [stop] to wait for. Never fails.
   Future<void> _registering = Future.value();
@@ -135,34 +157,60 @@ class FcmPushService implements PushService {
     required void Function(String location) open,
     required void Function(PushMessage message) show,
   }) async {
+    // Suspending the account deleted its tokens at the API.
+    if (_ref.read(authProvider).suspended) {
+      unawaited(_notes?.delete(_noteKey));
+    }
     if (_started) {
-      if (_failed) await _registerToken();
+      if (_due) await _registerToken();
       return;
     }
     _started = true;
     _userId = _ref.read(authProvider).userId;
     // Signed in again: this run registers whichever token FCM has now.
     _retireRetry?.cancel();
+    // A tapped push opens once Me shows a profile; its device copy will do.
+    void openTapped([RemoteMessage? tapped]) {
+      if (tapped != null && _tappedIds.add(tapped.messageId) && _started) {
+        _tapped = tapped;
+      }
+      final message = _tapped;
+      if (message == null ||
+          _ref.read(authProvider) is! Ready ||
+          !_ref.container.read(meProvider).hasValue) {
+        return;
+      }
+      _tapped = null;
+      final route = pushRoute(message.data);
+      if (route != null) open(route);
+    }
+
+    // Before Me answers: the plugin drops a tap nobody listens to.
+    final taps = FirebaseMessaging.onMessageOpenedApp.listen(openTapped);
+    _subscriptions.add(taps);
+    final launched = initialHandled
+        ? null
+        : _messaging.getInitialMessage().then(openTapped, onError: (_) {});
     // Listened to, as Riverpod retries a failed load only then (readAnswer).
     // By the container: what a provider nobody listens to listens to is
     // paused.
-    final me = _ref.container.listen(meProvider.future, (_, _) {});
+    final me = _ref.container.listen(meProvider, (_, _) => openTapped());
     try {
       // No profile yet (PROFILE_REQUIRED): onboarding first, then start
       // runs again (and on resume, main.dart).
-      await me.read();
+      await _ref.container.read(meProvider.future);
     } on Object catch (_) {
+      await launched;
+      _subscriptions.remove(taps);
+      await taps.cancel();
       _started = false;
       return;
     } finally {
       me.close();
     }
     if (!_started) return;
-
-    void openMessage(RemoteMessage message) {
-      final route = pushRoute(message.data);
-      if (route != null) open(route);
-    }
+    initialHandled = true;
+    openTapped();
 
     _subscriptions.addAll([
       // ignore: deprecated_member_use
@@ -176,7 +224,6 @@ class FcmPushService implements PushService {
           ),
         ),
       ),
-      FirebaseMessaging.onMessageOpenedApp.listen(openMessage),
     ]);
     try {
       // Onboarding asks on its Notifications step; an account made before
@@ -188,15 +235,6 @@ class FcmPushService implements PushService {
       // No Play services: the app works without push.
     }
     await _registerToken();
-    if (!_initialHandled) {
-      _initialHandled = true;
-      try {
-        final initial = await _messaging.getInitialMessage();
-        if (initial != null && _started) openMessage(initial);
-      } on Object catch (_) {
-        // Opened without a tapped push.
-      }
-    }
   }
 
   @override
@@ -222,16 +260,36 @@ class FcmPushService implements PushService {
     }
   }
 
-  /// Registers the token FCM has now, unless the user signed out meanwhile.
+  /// Registers the token FCM has now, unless it's [_noted] or the user
+  /// signed out meanwhile.
   Future<void> _registerToken() async {
     try {
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
-      if (token != null && _started) await _register(token);
+      if (token == null) return;
+      final noted = await _noted(token);
+      if (!_started) return;
+      if (noted) {
+        _token = token;
+        _due = true;
+      } else {
+        await _register(token);
+      }
     } on Object catch (_) {
       // No connection or no Play services.
-      _failed = true;
+      _due = true;
     }
+  }
+
+  /// Whether the account registered [token] less than a day ago. A note from
+  /// the future (the clock was set back) doesn't count.
+  Future<bool> _noted(String token) async {
+    final note = await _notes?.read(_noteKey);
+    if (note is! Map || note['token'] != token) return false;
+    final at = DateTime.tryParse('${note['at']}');
+    if (at == null) return false;
+    final age = tikumNow().difference(at);
+    return !age.isNegative && age < const Duration(days: 1);
   }
 
   Future<void> _register(String token) {
@@ -239,25 +297,33 @@ class FcmPushService implements PushService {
     return _registering = _send(token);
   }
 
-  /// PUT /me/device-token {token}.
+  /// PUT /me/device-token {token}, noted once the API has it.
   Future<void> _send(String token) async {
+    final at = tikumNow().toIso8601String();
     try {
       await _ref
           .read(apiProvider)
           .put('/me/device-token', body: {'token': token});
-      _failed = false;
+      _due = false;
+      await _notes?.write(_noteKey, {'token': token, 'at': at});
     } on Object catch (_) {
-      _failed = true;
+      _due = true;
     }
   }
 
   @override
   Future<void> stop() async {
+    // Another account doesn't open it.
+    _tapped = null;
     if (!_started) return;
     _started = false;
     final subscriptions = [..._subscriptions];
     _subscriptions.clear();
+    _stopped = true;
     try {
+      // First: my own reset link keeps the store, and the app can close
+      // before a sign-out empties it.
+      await _ref.read(localStoreProvider)?.delete(_noteKey);
       for (final subscription in subscriptions) {
         await subscription.cancel();
       }

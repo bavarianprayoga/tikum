@@ -92,7 +92,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   /// that shows on both pages and goes with the old one. Asked after the
   /// first frame: in it Flutter may lay the page out offstage to measure its
   /// heroes, and the entrance then reads as over. That is so when the session
-  /// is there at once, as a published draft's is.
+  /// is there at once, as it is from Create.
   void _waitToToast(Duration _) {
     if (!mounted) return;
     final entrance = ModalRoute.of(context)?.animation;
@@ -328,7 +328,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   }
 
   Widget _actionBar(BuildContext context, WidgetRef ref, Session s) {
-    void chat() => openSessionChat(context, ref, s.id);
+    void chat() => openSessionChat(context, ref, s);
 
     if (s.isInactive) {
       return TikumActionBar(primaryLabel: 'View chat', onPrimary: chat);

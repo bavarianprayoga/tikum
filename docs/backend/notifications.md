@@ -161,7 +161,7 @@ Feed-only types get no job ([How a notification is created](#how-a-notification-
 
 In the code, `NotificationsService.deliver` is the handler and `NotificationsService.push` does steps 2–4 for both delivery jobs. The messages are built in `src/notifications/domain/push.ts` and sent through the `PushSender` port, whose adapter `FirebasePushSender` (`src/notifications/infra/`) creates the Firebase app from `FIREBASE_SERVICE_ACCOUNT` on the first send, so the API starts with any non-empty value ([architecture.md § Configuration](architecture.md#configuration)). Tests replace the port with a fake. A recipient without a `notification_settings` row for the settings type gets no push.
 
-FCM expires the tokens of devices that have been inactive for 270 days. The app re-registers its token on every start ([me.md](api/me.md#put-medevice-token)), so `updated_at` is the last time the device used Tikum.
+FCM expires the tokens of devices that have been inactive for 270 days. The app re-registers its token on a start 24 hours or more after the last time ([me.md](api/me.md#put-medevice-token)), so `updated_at` is at most a day before the device's last start.
 
 ### Message format
 
