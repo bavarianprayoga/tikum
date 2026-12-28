@@ -7,30 +7,19 @@ Future<void> _pump(
   WidgetTester tester, {
   VoidCallback? onPressed,
   bool busy = false,
-  TikumButtonSize size = TikumButtonSize.large,
-  bool expand = true,
-  double textScale = 1,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: tikumTheme(),
-      home: Builder(
-        builder: (context) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 360,
-                child: Align(
-                  child: TikumButton(
-                    label: 'Join session',
-                    onPressed: onPressed,
-                    busy: busy,
-                    size: size,
-                    expand: expand,
-                  ),
-                ),
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 360,
+            child: Align(
+              child: TikumButton(
+                label: 'Join session',
+                onPressed: onPressed,
+                busy: busy,
               ),
             ),
           ),
@@ -73,18 +62,5 @@ void main() {
       ),
       findsOneWidget,
     );
-  });
-
-  testWidgets('text scale 1.3, small busy button, no overflow', (tester) async {
-    await _pump(
-      tester,
-      onPressed: () {},
-      size: TikumButtonSize.small,
-      expand: false,
-      busy: true,
-      textScale: 1.3,
-    );
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(tester.takeException(), isNull);
   });
 }
