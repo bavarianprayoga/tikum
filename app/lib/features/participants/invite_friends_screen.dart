@@ -38,11 +38,23 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
   /// Invitations sent from this screen (shown as Invited right away).
   final Set<String> _invited = {};
   final Set<String> _sending = {};
+  bool _closed = false;
+
+  /// The page under this one keeps the participants, so without this the
+  /// next visit would offer Invite again.
+  void _onClosed() {
+    _closed = true;
+    if (_invited.isEmpty) return;
+    ref.read(hostActionsProvider).reloadParticipants(widget.sessionId);
+  }
 
   Future<void> _invite(FriendEntry friend) async {
+    final actions = ref.read(hostActionsProvider);
     setState(() => _sending.add(friend.id));
     try {
-      await ref.read(hostActionsProvider).invite(widget.sessionId, friend.id);
+      await actions.invite(widget.sessionId, friend.id);
+      // Too late for [_onClosed].
+      if (_closed) actions.reloadParticipants(widget.sessionId);
       if (!mounted) return;
       setState(() {
         _sending.remove(friend.id);
@@ -125,36 +137,41 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
       );
     }
 
-    return Scaffold(
-      appBar: TikumPageHeader(
-        title: 'Invite friends',
-        subtitle: _headerSubtitle(session),
-      ),
-      body: SingleChildScrollView(
-        padding: link == null ? TikumInsets.page : TikumInsets.pageAboveBar,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TikumSearchField(
-              hint: 'Search friends',
-              onChanged: (value) => setState(() => _query = value),
-            ),
-            if (link != null) ...[
-              const SizedBox(height: TikumSpace.lg),
-              _InviteLinkBox(
-                link: link,
-                requestPrivacy: session!.isRequestPrivacy,
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _onClosed();
+      },
+      child: Scaffold(
+        appBar: TikumPageHeader(
+          title: 'Invite friends',
+          subtitle: _headerSubtitle(session),
+        ),
+        body: SingleChildScrollView(
+          padding: link == null ? TikumInsets.page : TikumInsets.pageAboveBar,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TikumSearchField(
+                hint: 'Search friends',
+                onChanged: (value) => setState(() => _query = value),
+              ),
+              if (link != null) ...[
+                const SizedBox(height: TikumSpace.lg),
+                _InviteLinkBox(
+                  link: link,
+                  requestPrivacy: session!.isRequestPrivacy,
+                ),
+              ],
+              const TikumSectionTitle('Friends you can invite'),
+              TikumHandoff(
+                skeleton: const TikumRowsSkeleton(TikumRowKind.person),
+                child: list,
               ),
             ],
-            const TikumSectionTitle('Friends you can invite'),
-            TikumHandoff(
-              skeleton: const TikumRowsSkeleton(TikumRowKind.person),
-              child: list,
-            ),
-          ],
+          ),
         ),
+        bottomNavigationBar: link == null ? null : _CopyLinkBar(link: link),
       ),
-      bottomNavigationBar: link == null ? null : _CopyLinkBar(link: link),
     );
   }
 }

@@ -34,6 +34,7 @@ import 'create_widgets.dart';
 import 'host_pickers.dart'
     show deadlineHourOptions, deadlineLabel, pickDeadlineHours;
 import 'location_screens.dart';
+import 'session_detail_screen.dart' show SessionRouteExtra;
 
 const List<String> _feeTypes = ['free', 'per_person', 'split_total'];
 const List<String> _privacies = ['open', 'request', 'friend_only'];
@@ -549,8 +550,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       if (!mounted) return;
       ref.read(newSessionProvider.notifier).remember(session.id);
       // The host view plays the published moment and its toast offers
-      // Share or Invite friends.
-      context.go('/session/${session.id}?created=1');
+      // Share or Invite friends. It draws the API's answer until the session
+      // has loaded.
+      context.go(
+        '/session/${session.id}?created=1',
+        extra: SessionRouteExtra(session: session),
+      );
     } on SessionAlreadyCreated catch (e) {
       _openCreated(e.id, 'Created earlier without your last changes');
     } on TikumApiException catch (e) {

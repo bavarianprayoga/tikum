@@ -1,0 +1,4 @@
+# Every `flutter test` run also writes its failures, in full, to this file. Read
+# it when the output scrolled away or went through a filter: no second run.
+file_reporters:
+  failures-only: build/test-failures.txt

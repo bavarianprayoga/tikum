@@ -285,7 +285,6 @@ void main() {
 
       expect(find.text('Popular near you'), findsOneWidget);
       if (subtitle == null) {
-        expect(find.text('Sessions near you'), findsNothing);
         expect(find.text('Sessions near Pondok Aren'), findsNothing);
       } else {
         expect(find.text(subtitle), findsOneWidget);

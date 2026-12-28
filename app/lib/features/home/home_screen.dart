@@ -188,7 +188,7 @@ class _HappeningNow extends ConsumerWidget {
           max: s.maxParticipants,
           hostLabel: hostedByLabel(s),
           actionLabel: 'Open chat',
-          onAction: () => openSessionChat(context, ref, s.id),
+          onAction: () => openSessionChat(context, ref, s),
           heroTag: heroTag,
           onTap: () => openSession(context, s, heroTag: heroTag),
         ),

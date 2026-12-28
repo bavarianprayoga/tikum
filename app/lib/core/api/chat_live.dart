@@ -14,14 +14,15 @@ abstract interface class ChatLive {
   /// [chatRoomId], mine too. Calls [onRoomChange] for everything else: an
   /// edit or unsend, a system message (which changes the room), a change
   /// signal (a reaction, a pin or someone's read), and each time the channel
-  /// (re)subscribes, since missed events aren't replayed.
+  /// (re)subscribes, since missed events aren't replayed. Only a change
+  /// signal has a `changedAt`: a read's is the reader's new `last_read_at`.
   /// Calls [onTyping] for every typing event another member broadcasts;
   /// [meId] goes into the ones this device sends. Returns the channel.
   ChatChannel watch(
     String chatRoomId, {
     required String meId,
     required void Function(String messageId) onMessage,
-    required void Function() onRoomChange,
+    required void Function([DateTime? changedAt]) onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   });
 }
@@ -66,7 +67,7 @@ class SupabaseChatLive implements ChatLive {
     String chatRoomId, {
     required String meId,
     required void Function(String messageId) onMessage,
-    required void Function() onRoomChange,
+    required void Function([DateTime? changedAt]) onRoomChange,
     required void Function(String userId, bool typing) onTyping,
   }) {
     final watcher = _Watcher(onMessage, onRoomChange, onTyping);
@@ -93,7 +94,8 @@ class SupabaseChatLive implements ChatLive {
   }
 
   RealtimeChannel _open(String chatRoomId) {
-    void onRoomChange() => _each(chatRoomId, (w) => w.onRoomChange());
+    void onRoomChange([DateTime? changedAt]) =>
+        _each(chatRoomId, (w) => w.onRoomChange(changedAt));
     final inRoom = PostgresChangeFilter(
       type: PostgresChangeFilterType.eq,
       column: 'chat_room_id',
@@ -130,7 +132,9 @@ class SupabaseChatLive implements ChatLive {
           schema: 'public',
           table: 'chat_room_changes',
           filter: inRoom,
-          callback: (_) => onRoomChange(),
+          callback: (change) => onRoomChange(
+            DateTime.tryParse('${change.newRecord['changed_at']}'),
+          ),
         )
         .onBroadcast(
           event: 'typing',
@@ -166,7 +170,7 @@ class _Watcher {
   _Watcher(this.onMessage, this.onRoomChange, this.onTyping);
 
   final void Function(String messageId) onMessage;
-  final void Function() onRoomChange;
+  final void Function([DateTime? changedAt]) onRoomChange;
   final void Function(String userId, bool typing) onTyping;
 }
 

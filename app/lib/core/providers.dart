@@ -101,6 +101,12 @@ final localStoreProvider = Provider<LocalStore?>((ref) => null);
 /// that one is.
 final unsentStoreProvider = Provider<LocalStore?>((ref) => null);
 
+/// The signed-in user's store of the session covers and profile photos the
+/// app downloaded (`TikumNetworkImage.store`). In a folder of its own: a store
+/// looks at every file it has before its first read, and the photos would hold
+/// up the answers of [localStoreProvider]. Overridden and null as that one is.
+final photoStoreProvider = Provider<LocalStore?>((ref) => null);
+
 /// An [AsyncNotifier] whose API answer is kept on the device
 /// ([localStoreProvider]): the app opens on the last answer while it loads
 /// the current one (architecture.md § Data freshness).
@@ -527,18 +533,18 @@ final sessionProvider =
       ),
     );
 
-/// GET /me/sessions with `scope=upcoming` and `scope=past`, each followed
-/// through `next_cursor`: sessions I joined, requested or host (also ended,
-/// cancelled and rescheduled ones), in one list sorted by start time. Kept
-/// on the device.
+/// GET /me/sessions with `scope=upcoming` and `scope=past` at the same time,
+/// each followed through `next_cursor`: sessions I joined, requested or host
+/// (also ended, cancelled and rescheduled ones), in one list sorted by start
+/// time. Kept on the device.
 final mySessionsProvider = _kept<List<Session>>(
   'my_sessions',
   (ref) async {
     final api = ref.watch(apiProvider);
-    final upcoming = await _allPages(api, '/me/sessions', {
-      'scope': 'upcoming',
-    });
-    final past = await _allPages(api, '/me/sessions', {'scope': 'past'});
+    final [upcoming, past] = await Future.wait([
+      _allPages(api, '/me/sessions', {'scope': 'upcoming'}),
+      _allPages(api, '/me/sessions', {'scope': 'past'}),
+    ]);
     return [...past, ...upcoming];
   },
   (json, _) =>
@@ -686,15 +692,31 @@ final draftsProvider = FutureProvider<List<Session>>((ref) async {
 /// [sessionId] only those not in the session (joined, host included, or
 /// requested), each with `invited` for a pending friend invitation, both
 /// from GET /sessions/{id}/participants. An empty [sessionId] lists all
-/// friends (New message). Dropped with its screen, so it doesn't keep
+/// friends (New message). The friends kept on the device show while the
+/// current ones load; the participants are always the API's answer, since
+/// they say who is invited. Dropped with its screen, so it doesn't keep
 /// [participantsProvider] alive.
 final friendsProvider = FutureProvider.autoDispose
     .family<List<FriendEntry>, String>((ref, sessionId) async {
-      final friends = await ref.watch(friendsListProvider.future);
-      if (sessionId.isEmpty) {
+      // Watched before any wait, so both load at the same time.
+      final answer = sessionId.isEmpty
+          ? null
+          : ref.watch(participantsProvider(sessionId).future);
+      // What the list shows without a current answer: null once it has one,
+      // so a first load without a copy doesn't build this twice.
+      final kept = ref.watch(
+        friendsListProvider.select(
+          (list) => list.isLoading || list.hasError ? list.value : null,
+        ),
+      );
+      // An empty copy may be out of date, so "No friends yet" waits.
+      final friends = kept == null || kept.isEmpty
+          ? await ref.watch(friendsListProvider.future)
+          : kept;
+      if (answer == null) {
         return [for (final f in friends) FriendEntry.fromFriendship(f)];
       }
-      final people = await ref.watch(participantsProvider(sessionId).future);
+      final people = await answer;
       final inSession = {
         for (final p in people.joined) p.id,
         for (final p in people.requests) p.id,
@@ -784,9 +806,10 @@ class SessionAlreadyCreated implements Exception {
 /// Host actions: create, drafts, edit, reschedule, cancel, requests,
 /// attendance and invitations. Each call goes through [TikumApi] and then
 /// refreshes the providers that show the session; a call on an existing
-/// session refreshes them also when the API refuses it. Errors are thrown as
-/// [TikumApiException] (422 with a message to show for invalid input, 409
-/// for a state conflict such as a full session).
+/// session refreshes them also when the API refuses it, and an invitation
+/// only then. Errors are thrown as [TikumApiException] (422 with a message
+/// to show for invalid input, 409 for a state conflict such as a full
+/// session).
 ///
 /// Bodies use the `sessions` column names: category_id, custom_category,
 /// area_id, name, description, cover_photo_path, start_time, end_time,
@@ -985,7 +1008,9 @@ class HostActions {
   }
 
   /// POST /sessions/{id}/invitations {user_ids} (source friend); people
-  /// already in the session or invited are skipped.
+  /// already in the session or invited are skipped. It changes nothing but
+  /// the participants' `invited`, so only a failure refreshes: the caller
+  /// ends its invitations with [reloadParticipants].
   Future<void> invite(String sessionId, String userId) async {
     try {
       await _api.post(
@@ -994,10 +1019,14 @@ class HostActions {
           'user_ids': [userId],
         },
       );
-    } finally {
+    } catch (_) {
       _refresh(sessionId);
+      rethrow;
     }
   }
+
+  void reloadParticipants(String sessionId) =>
+      _ref.invalidate(participantsProvider(sessionId));
 
   /// [DateTime] values become ISO 8601 strings with +07:00.
   Map<String, Object?> _encode(Map<String, Object?> body) => {
@@ -1038,15 +1067,18 @@ List<ChatRoom> _chatRooms(Object? json, String? meId) => [
   for (final j in asJsonList(json)) ChatRoom.fromJson(j, meId: meId),
 ];
 
-/// GET /chats `active` then `archived`: my chats, last message first, with
-/// the archived session chats after them. Message requests to me are in
-/// [chatRequestsProvider]. Kept on the device.
+/// GET /chats `active` and `archived` at the same time: my chats, last
+/// message first, with the archived session chats after them. Message
+/// requests to me are in [chatRequestsProvider]. Kept on the device.
 final chatsProvider = _kept<List<ChatRoom>>(
   'chats',
-  (ref) async => [
-    ...await _chatPages(ref, 'active'),
-    ...await _chatPages(ref, 'archived'),
-  ],
+  (ref) async {
+    final [active, archived] = await Future.wait([
+      _chatPages(ref, 'active'),
+      _chatPages(ref, 'archived'),
+    ]);
+    return [...active, ...archived];
+  },
   _chatRooms,
   mine: true,
 );
@@ -1128,6 +1160,17 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
   /// `before` for the next older page; null once the first message is here.
   String? _older;
 
+  /// When [_items] were asked for; null while they load, or couldn't.
+  DateTime? _loadedAt;
+
+  /// Whether the messages are here, with signed URLs that still work: those
+  /// last an hour (storage.md § Reading files).
+  bool get isFresh {
+    final at = _loadedAt;
+    return at != null &&
+        tikumNow().difference(at) < const Duration(minutes: 50);
+  }
+
   /// Keeps the latest page on the device ([KeepsCopy.showCopy]).
   late void Function(Object? json) _keep;
 
@@ -1140,6 +1183,8 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
   @override
   Future<List<ChatMessage>> build() async {
     final r = ref;
+    final askedAt = tikumNow();
+    _loadedAt = null;
     _api = r.watch(apiProvider);
     // A room that loaded again brings others' reads: only the statuses
     // change. While the messages load too, they take the room at the end.
@@ -1177,6 +1222,7 @@ class ChatMessagesNotifier extends AsyncNotifier<List<ChatMessage>>
     final room = await r.read(chatProvider(chatId).future);
     if (!r.mounted) return const [];
     _items = items;
+    _loadedAt = askedAt;
     _older = older;
     _meId = meId;
     _keep = keep;
@@ -1437,19 +1483,50 @@ class ChatActions {
   /// doesn't: my read changes nothing in it.
   Future<void> markRead(String chatId, {required bool counted}) async {
     await _api.post('/chats/$chatId/read');
-    _refreshLists();
+    refreshLists();
     if (counted) _ref.invalidate(meProvider);
   }
 
   /// Loads the room and its loaded messages again, without marking it read
-  /// (realtime.md § Handling events). Done once both are in, or failed.
+  /// (realtime.md § Handling events). Done once both are in, or failed. The
+  /// lists are left to the chat screen, which knows when ([refreshLists]).
   Future<void> reload(String chatId) async {
-    _refresh(chatId);
+    _ref.invalidate(chatProvider(chatId));
+    _ref.invalidate(chatMessagesProvider(chatId));
     void failed(Object _) {}
     await _ref.read(chatProvider(chatId).future).then((_) {}, onError: failed);
     await _ref
         .read(chatMessagesProvider(chatId).future)
         .then((_) {}, onError: failed);
+  }
+
+  /// [reload] for change signals, by their times [changedAt]: when all were
+  /// reads, the room alone, which has all a read changes. The API stores a
+  /// read's time as the reader's `last_read_at` too, in one transaction, and
+  /// answers it to the millisecond. A time no member has (a reaction, a pin,
+  /// a read that a newer one replaced) loads the messages as well. The lists
+  /// are left to the chat screen.
+  Future<void> reloadChanged(
+    String chatId,
+    Iterable<DateTime> changedAt,
+  ) async {
+    final messages = chatMessagesProvider(chatId);
+    _ref.invalidate(chatProvider(chatId));
+    try {
+      final room = await _ref.read(chatProvider(chatId).future);
+      final reads = {
+        for (final m in room.memberRows) m.lastReadAt?.millisecondsSinceEpoch,
+      };
+      if (changedAt.every((t) => reads.contains(t.millisecondsSinceEpoch)) &&
+          _ref.read(messages.notifier).isFresh) {
+        return;
+      }
+    } on Object catch (_) {
+      // Without the room, nobody knows what changed.
+    }
+    if (!_ref.mounted) return; // signed out meanwhile
+    _ref.invalidate(messages);
+    await _ref.read(messages.future).then((_) {}, onError: (Object _) {});
   }
 
   /// DELETE /chats/{id}/messages/{message_id} (own text messages; final).
@@ -1482,15 +1559,34 @@ class ChatActions {
     _refresh(chatId);
   }
 
-  /// POST /chats {type: direct, user_id}: the existing direct chat or a new
-  /// one (a message request when we are not friends). Returns its id.
+  /// The id of the direct chat with [userId]: a friend's from the loaded
+  /// chats, else from POST /chats {type: direct, user_id}, which finds it or
+  /// makes a new one (a message request when we are not friends).
   Future<String> openDirect(String userId) async {
+    final known = _friendChat(userId);
+    if (known != null) return known;
     final json = await _api.post(
       '/chats',
       body: {'type': 'direct', 'user_id': userId},
     );
-    _refreshLists();
+    refreshLists();
     return asJson(json)['id'] as String;
+  }
+
+  /// The direct chat with [userId] in the loaded chats, never loading them
+  /// for it. Only a friend's: the API refuses a chat once either of us
+  /// blocked the other, which ends the friendship. The device copy may be
+  /// from before that.
+  String? _friendChat(String userId) {
+    if (!_ref.read(chatsProvider.exists)) return null;
+    final chats = _ref.read(chatsProvider).value;
+    if (chats == null || _ref.read(chatsProvider.notifier).showsCopy) {
+      return null;
+    }
+    for (final ChatRoom(:id, :otherUser) in chats) {
+      if (otherUser?.id == userId && otherUser!.isFriend) return id;
+    }
+    return null;
   }
 
   /// POST /chats {type: group, name, member_ids} (friends only). Returns
@@ -1500,7 +1596,7 @@ class ChatActions {
       '/chats',
       body: {'type': 'group', 'name': name, 'member_ids': memberIds},
     );
-    _refreshLists();
+    refreshLists();
     return asJson(json)['id'] as String;
   }
 
@@ -1570,7 +1666,7 @@ class ChatActions {
       asJson(json),
       meId: _ref.read(meProvider).value?.id,
     );
-    _refreshLists();
+    refreshLists();
     _ref.invalidate(chatProvider(chatId));
     // Answering a request, archiving and pinning (which unarchives) change
     // Me's unread_chat_count and message_request_count: the Social tab dot.
@@ -1579,7 +1675,7 @@ class ChatActions {
   }
 
   /// The lists load again once they're on screen.
-  void _refreshLists() {
+  void refreshLists() {
     if (!_ref.mounted) return; // signed out meanwhile
     _ref.invalidate(chatsProvider);
     _ref.invalidate(chatRequestsProvider);
@@ -1587,7 +1683,7 @@ class ChatActions {
 
   void _refresh(String chatId) {
     if (!_ref.mounted) return;
-    _refreshLists();
+    refreshLists();
     _ref.invalidate(chatProvider(chatId));
     _ref.invalidate(chatMessagesProvider(chatId));
   }
@@ -1597,7 +1693,7 @@ class ChatActions {
   /// send shows the room has, and a reply accepts a message request.
   void _afterSends(String chatId, {String? sent, required bool changed}) {
     if (changed) return _refresh(chatId);
-    _refreshLists();
+    refreshLists();
     // Not for a chat that isn't loaded (a forward).
     if (sent != null && _ref.read(chatMessagesProvider(chatId).exists)) {
       unawaited(
@@ -2442,9 +2538,9 @@ Map<String, String> notificationsQuery(
 }) => {'tab': tab, 'needs_action': '$needsAction', 'cursor': ?cursor};
 
 /// One tab of the Notifications screen, as the screen loads it with two
-/// calls: `needs_action=true` (every page) for "Waiting for you", then the
-/// first page of `needs_action=false`; [loadMore] appends the next page.
-/// What the two calls load is kept on the device.
+/// calls at the same time: `needs_action=true` (every page) for "Waiting for
+/// you", and the first page of `needs_action=false`; [loadMore] appends the
+/// next page. What the two calls load is kept on the device.
 class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     with KeepsCopy<NotificationsTab> {
   NotificationsNotifier(this.tab);
@@ -2464,17 +2560,15 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     final key = 'notifications/$tab';
     final keep = await showCopy(key, (json, _) => _decode(json));
     final api = ref.watch(apiProvider);
-    final needsAction = <Json>[];
-    String? cursor;
-    do {
-      final page = await _page(api, needsAction: true, cursor: cursor);
-      needsAction.addAll(asItems(page));
-      cursor = nextCursorOf(page);
-    } while (cursor != null);
-    final json = {
-      'needs_action': needsAction,
-      'rest': await _page(api, needsAction: false),
-    };
+    final [needsAction, rest] = await Future.wait([
+      _allPages(
+        api,
+        '/notifications',
+        notificationsQuery(tab, needsAction: true),
+      ),
+      _page(api),
+    ]);
+    final json = {'needs_action': needsAction, 'rest': rest};
     final value = _decode(json);
     keep(json);
     return value;
@@ -2494,13 +2588,10 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     );
   }
 
-  Future<Object?> _page(
-    TikumApi api, {
-    required bool needsAction,
-    String? cursor,
-  }) => api.get(
+  /// One page of the other notifications, the first without a [cursor].
+  Future<Object?> _page(TikumApi api, {String? cursor}) => api.get(
     '/notifications',
-    query: notificationsQuery(tab, needsAction: needsAction, cursor: cursor),
+    query: notificationsQuery(tab, needsAction: false, cursor: cursor),
   );
 
   /// Appends the next page of the other notifications, if there is one.
@@ -2518,13 +2609,7 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     _loadingMore = true;
     try {
       final page = NotificationsPage.fromJson(
-        asJson(
-          await _page(
-            ref.read(apiProvider),
-            needsAction: false,
-            cursor: cursor,
-          ),
-        ),
+        asJson(await _page(ref.read(apiProvider), cursor: cursor)),
       );
       // Loaded again meanwhile: the page belongs to the list before that.
       if (!ref.mounted || state.isLoading || !identical(state.value, current)) {

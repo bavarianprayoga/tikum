@@ -42,6 +42,7 @@ import 'core/providers.dart'
         mySessionsProvider,
         notificationsProvider,
         participantsProvider,
+        photoStoreProvider,
         sessionProvider,
         sessionSearchProvider,
         textScaleProvider,
@@ -52,6 +53,7 @@ import 'core/providers.dart'
 import 'core/theme.dart';
 import 'core/widgets/feedback.dart' show showTikumBanner;
 import 'core/widgets/icon.dart' show TikumIcons;
+import 'core/widgets/image.dart' show TikumNetworkImage;
 import 'core/widgets/theme_spread.dart';
 import 'firebase_options.dart';
 import 'router.dart';
@@ -64,7 +66,7 @@ import 'router.dart';
 /// Sample data only, unless `env.json` sets the API and Supabase
 /// (core/config.dart): then sign-in goes through Supabase Auth and the
 /// routes in `liveRoutes` to the API, and on Android the signed-in user's
-/// answers are kept on the device ([LocalStore]).
+/// answers and photos are kept on the device ([LocalStore]).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _logErrors();
@@ -81,7 +83,7 @@ Future<void> main() async {
   // Web: the Maps JavaScript API must be on the page before a GoogleMap.
   if (Env.hasMaps) await loadGoogleMaps(Env.mapsApiKey);
   SupabaseAuthGateway? gateway;
-  Directory? storeRoot, unsentRoot;
+  Directory? storeRoot, photoRoot, unsentRoot;
   var push = false;
   if (Env.live) {
     await Supabase.initialize(
@@ -92,6 +94,7 @@ Future<void> main() async {
     if (!kIsWeb) {
       final cache = await getApplicationCacheDirectory();
       storeRoot = Directory('${cache.path}/local_store');
+      photoRoot = Directory('${cache.path}/photos');
       // Not in the cache, which Android empties when storage runs low.
       final files = await getApplicationSupportDirectory();
       unsentRoot = Directory('${files.path}/unsent');
@@ -137,6 +140,8 @@ Future<void> main() async {
           mediaUploaderProvider.overrideWith(LiveMediaUploader.new),
           if (push) pushServiceProvider.overrideWith(FcmPushService.new),
           if (storeRoot case final root?) userStore(localStoreProvider, root),
+          if (photoRoot case final root?)
+            userStore(photoStoreProvider, root, maxBytes: 100 * 1024 * 1024),
           if (unsentRoot case final root?)
             userStore(unsentStoreProvider, root, keeps: true),
         ],
@@ -146,11 +151,12 @@ Future<void> main() async {
 }
 
 /// [provider] as the account's store under [root]; signing out deletes
-/// everything in it. [keeps]: [LocalStore.keeps].
+/// everything in it. [keeps] and [maxBytes]: as in [LocalStore].
 Override userStore(
   Provider<LocalStore?> provider,
   Directory root, {
   bool keeps = false,
+  int? maxBytes,
 }) {
   // The last store's writes under way, which deleting the copies waits for.
   var closed = Future<void>.value();
@@ -160,7 +166,7 @@ Override userStore(
       unawaited(closed.then((_) => LocalStore.clear(root)));
       return null;
     }
-    final store = LocalStore(root, userId, keeps: keeps);
+    final store = LocalStore(root, userId, keeps: keeps, maxBytes: maxBytes);
     ref.onDispose(() => closed = store.close());
     return store;
   });
@@ -326,6 +332,11 @@ class _TikumAppState extends ConsumerState<TikumApp> {
     // state, even while no screen reads it.
     ref.listenManual(localStoreProvider, (_, _) {});
     ref.listenManual(unsentStoreProvider, (_, _) {});
+    ref.listenManual(
+      photoStoreProvider,
+      (_, store) => TikumNetworkImage.store = store,
+      fireImmediately: true,
+    );
     _auth = ValueNotifier(ref.read(authProvider));
     ref.listenManual<AuthState>(authProvider, (previous, next) {
       _auth.value = next;
