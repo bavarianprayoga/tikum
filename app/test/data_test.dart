@@ -192,7 +192,6 @@ void main() {
         'name': 'Pondok Karya',
         'district': 'Pondok Aren',
         'district_code': '36.74.03',
-        'city': 'Tangerang Selatan',
         'city_label': 'South Tangerang',
       },
       'fee_type': 'split_total',
@@ -788,6 +787,10 @@ void main() {
       expect(
         preview('u-raka', 'member_added', sender: raka, subject: 'Sari W'),
         'Raka added Sari to the group',
+      );
+      expect(
+        preview('u-raka', 'left_group', sender: raka),
+        'Raka left the group',
       );
       expect(preview('u-raka', 'cancelled', sender: raka), 'Session cancelled');
       const deleted = 'Deleted user';

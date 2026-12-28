@@ -444,7 +444,6 @@ class _SocialStore {
       'friendship': f == null ? null : _friendshipJson(f),
       'can_see_friends': _canSeeFriends(id),
       'hosting_soon': hosting.take(5).map(_b._sessionSummaryJson).toList(),
-      'created_at': p['created_at'] ?? '2025-08-01T10:00:00+07:00',
     };
   }
 
@@ -795,8 +794,8 @@ class _SocialStore {
     };
   }
 
-  /// PATCH /notifications/{id} {is_read}.
-  _Row patchNotification(String id, _Row body) {
+  /// PATCH /notifications/{id} {is_read}: `204`.
+  Object? patchNotification(String id, _Row body) {
     _onlyKeys(body.keys, const {'is_read'});
     final isRead = body['is_read'];
     if (isRead is! bool) throw _invalid('is_read must be true or false.');
@@ -804,7 +803,7 @@ class _SocialStore {
         _visible().where((x) => x['id'] == id).firstOrNull ??
         (throw _notFound('/notifications/$id'));
     n['is_read'] = isRead;
-    return _notificationJson(n);
+    return null;
   }
 
   /// POST /notifications/read {tab?}: marks a tab (or every tab) read.
@@ -924,10 +923,10 @@ class _SocialStore {
   // ------------------------------------------------------------ reports
 
   /// POST /reports {message_id | session_id | user_id, reason, details,
-  /// hide_session, block_user} (social.md § POST /reports): `{id, status,
-  /// created_at}`. A repeat while the first is pending returns it, but can
-  /// still hide the session.
-  _Row createReport(_Row body) {
+  /// hide_session, block_user} (social.md § POST /reports): `204`. A repeat
+  /// while the first is pending changes nothing, but can still hide the
+  /// session.
+  Object? createReport(_Row body) {
     _onlyKeys(body.keys, const {
       'message_id',
       'session_id',
@@ -986,34 +985,25 @@ class _SocialStore {
     if (!_reportReasons[key]!.contains(body['reason'])) {
       throw _invalid('Choose a reason.');
     }
-    final existing = reports
-        .where(
-          (r) =>
-              r['reporter_id'] == _me &&
-              r[key] == id &&
-              r['status'] == 'pending',
-        )
-        .firstOrNull;
-    final row =
-        existing ??
-        <String, Object?>{
-          'id': 'r-new-${_b._nextId++}',
-          'reporter_id': _me,
-          'message_id': key == 'message_id' ? id : null,
-          'session_id': key == 'session_id' ? id : null,
-          'user_id': key == 'user_id' ? id : null,
-          'reason': body['reason'],
-          'details': details,
-          'status': 'pending',
-          'created_at': _nowIso(),
-        };
-    if (existing == null) reports.add(row);
+    final repeated = reports.any(
+      (r) =>
+          r['reporter_id'] == _me && r[key] == id && r['status'] == 'pending',
+    );
+    if (!repeated) {
+      reports.add({
+        'id': 'r-new-${_b._nextId++}',
+        'reporter_id': _me,
+        'message_id': key == 'message_id' ? id : null,
+        'session_id': key == 'session_id' ? id : null,
+        'user_id': key == 'user_id' ? id : null,
+        'reason': body['reason'],
+        'details': details,
+        'status': 'pending',
+        'created_at': _nowIso(),
+      });
+    }
     if (hide == true) hiddenSessionIds.add(id);
     if (blockUser == true) block({'user_id': id});
-    return {
-      'id': row['id'],
-      'status': row['status'],
-      'created_at': row['created_at'],
-    };
+    return null;
   }
 }

@@ -50,7 +50,6 @@ class PlaceDetails {
     required this.name,
     required this.address,
     required this.location,
-    this.googleMapsUri,
     this.area,
     this.nearbyAreas = const [],
   });
@@ -60,7 +59,6 @@ class PlaceDetails {
     name: json['name'] as String? ?? '',
     address: json['address'] as String? ?? '',
     location: geoPointFromJson(asJson(json['location'])),
-    googleMapsUri: json['google_maps_uri'] as String?,
     area: json['area'] == null ? null : Area.fromJson(asJson(json['area'])),
     nearbyAreas: _areas(json['nearby_areas']),
   );
@@ -69,7 +67,6 @@ class PlaceDetails {
   final String name;
   final String address;
   final GeoPoint location;
-  final String? googleMapsUri;
 
   /// The kelurahan the place lies in, or null outside every one: the host
   /// then picks one of [nearbyAreas].

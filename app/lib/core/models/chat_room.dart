@@ -74,6 +74,8 @@ class MessagePreview {
         return added == null
             ? '$who added someone'
             : '$who added $added to the group';
+      case 'left_group':
+        return '$who left the group';
       case 'joined_session':
         return '$who joined the session';
       case 'left_session':
@@ -93,6 +95,7 @@ class MessagePreview {
   String? get myEventText => switch (event) {
     'group_created' => 'You created the group',
     'member_added' => 'You added ${_firstName(subjectName) ?? 'someone'}',
+    'left_group' => 'You left the group',
     'joined_session' => 'You joined the session',
     'left_session' => 'You left the session',
     'rescheduled' => 'You rescheduled the session',
@@ -121,18 +124,16 @@ class MessagePreview {
   };
 }
 
-/// A member of a room in GET /chats/{id}: `{user, joined_at, last_read_at}`.
+/// A member of a room in GET /chats/{id}: `{user, last_read_at}`.
 class ChatMember {
-  const ChatMember({required this.user, this.joinedAt, this.lastReadAt});
+  const ChatMember({required this.user, this.lastReadAt});
 
   factory ChatMember.fromJson(Json json) => ChatMember(
     user: ProfileSummary.fromJson(asJson(json['user'])),
-    joinedAt: parseTimeOrNull(json['joined_at']),
     lastReadAt: parseTimeOrNull(json['last_read_at']),
   );
 
   final ProfileSummary user;
-  final DateTime? joinedAt;
 
   /// Drives read receipts; null for the recipient of a pending request.
   final DateTime? lastReadAt;

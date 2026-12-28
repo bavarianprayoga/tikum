@@ -967,9 +967,8 @@ class HostActions {
   }
 
   /// PATCH /sessions/{id}/participants/{user_id} {status: joined|rejected}.
-  /// Approving fails with 409 when the session is full. The answer (one
-  /// Participant) isn't used: the participants list reloads. A rejection
-  /// can't be undone (participation.md).
+  /// Approving fails with 409 when the session is full. The participants
+  /// list reloads. A rejection can't be undone (participation.md).
   Future<void> respondToRequest(
     String sessionId,
     String userId,
@@ -987,7 +986,7 @@ class HostActions {
 
   /// PUT /sessions/{id}/attendance {attendance: [{user_id, attended}]}
   /// (participation.md); allowed from the start until 48 hours after the
-  /// end. The answer lists the updated entries; the list reloads.
+  /// end. The list reloads.
   Future<void> saveAttendance(
     String sessionId,
     Map<String, bool?> attended,
@@ -2648,13 +2647,12 @@ class NotificationActions {
   final Ref _ref;
 
   /// PATCH /notifications/{id} {is_read}.
-  Future<TikumNotification> markRead(String id, {bool isRead = true}) async {
-    final json = await _ref
+  Future<void> markRead(String id, {bool isRead = true}) async {
+    await _ref
         .read(apiProvider)
         .patch('/notifications/$id', body: {'is_read': isRead});
     _ref.invalidate(notificationsProvider);
     _ref.invalidate(meProvider);
-    return TikumNotification.fromJson(asJson(json));
   }
 
   /// POST /notifications/read {tab}: marks every unread notification in
