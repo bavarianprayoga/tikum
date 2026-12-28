@@ -21,12 +21,7 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "201"
-    - expression: res.body.id
-      operator: isString
-    - expression: res.body.status
-      operator: eq
-      value: "'pending'"
+      value: "204"
 
 settings:
   encodeUrl: true
@@ -40,7 +35,6 @@ docs: |
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 201 | | `{ id, status: "pending", created_at }` |
-  | 200 | | The caller's `pending` report of the same target, unchanged |
+  | 204 | | Reported; a `pending` report of the same target by the caller stays as it is |
   | 400 | `VALIDATION_FAILED` | Not exactly one target, a `reason` of another target type, `details` over 500 characters, `hide_session` off a session or `block_user` off a user, or the caller's own id or message |
   | 404 | `NOT_FOUND` | The target doesn't exist or the caller may not see it |

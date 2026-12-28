@@ -7,8 +7,6 @@ import { participantSchema } from './participant.presenter.js';
 // docs/backend/api/participation.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const userIdParamSchema = uuidSchema;
-
 /**
  * `POST /sessions/{id}/leave`: `reason` is required to leave a joined
  * session and not needed to withdraw a request, so the body is optional.
@@ -66,16 +64,6 @@ export const participantsResponseSchema = z.strictObject({
   reserved_slots: z.int(),
   max_participants: z.int().nullable(),
   joined_count: z.int(),
-});
-
-/** `PUT /sessions/{id}/attendance`: the updated entries. */
-export const attendanceResponseSchema = z.strictObject({
-  items: z.array(participantSchema),
-});
-
-/** `POST /sessions/{id}/invitations`: the invitations created. */
-export const invitationsResponseSchema = z.strictObject({
-  items: z.array(invitationSchema),
 });
 
 export type DecideRequestBody = z.infer<typeof decideRequestSchema>;

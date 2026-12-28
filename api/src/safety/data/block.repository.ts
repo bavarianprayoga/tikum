@@ -48,20 +48,12 @@ export class BlockRepository {
   }
 
   /**
-   * The session effects of a new block, silently (no notifications): pending
-   * and declined invitations between the two to sessions one of them hosts
-   * expire (a declined one could still be accepted after an unblock), the
-   * blocked user's pending requests for the blocker's sessions are rejected,
-   * and the blocker's pending requests for the blocked user's sessions are
-   * withdrawn (the row is deleted, as leave does). Participations and
-   * chats stay. Every `open` or `confirmed` session either of them hosts is
-   * locked first, in id order (lock order session → participations,
-   * conventions.md § Concurrency): those are the sessions a join, invitation,
-   * approval or acceptance can still change, and each of those locks the
-   * session first. One that holds the lock commits before the updates below
-   * read; one that waits for it reads the block after. Locking only the
-   * sessions with a pending row between the two would miss one whose request or
-   * invitation isn't committed yet.
+   * The session effects of a new block (social.md § POST /blocks), without
+   * notifications. Declined invitations expire too: they could still be
+   * accepted after an unblock. Every `open` or `confirmed` session either of
+   * them hosts is locked first, in id order (conventions.md § Concurrency),
+   * not only those with a pending row: a request or invitation that isn't
+   * committed yet would be missed.
    */
   async releaseSessions(db: Executor, blockerId: string, blockedId: string) {
     const hostedBy = (hostId: string) =>

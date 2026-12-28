@@ -28,8 +28,9 @@ import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'host_session_view.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
-/// What `openSession` passes to `/session/:id`: the session as the list
-/// showed it, so the details draw at once, and the ticket's [Hero] tag prefix.
+/// What `openSession` and Create pass to `/session/:id`: the session as the
+/// list showed it or the API answered it, so the details draw at once, and
+/// from a list the ticket's [Hero] tag prefix.
 class SessionRouteExtra {
   const SessionRouteExtra({required this.session, this.heroTag});
 
@@ -40,9 +41,9 @@ class SessionRouteExtra {
 /// Session details, participant view (Figma 9a-9ab). A host sees
 /// [HostSessionView] ("Your session", milestone 3) instead.
 ///
-/// [initial] (the list's copy of the session) is shown until the session
-/// loads, so each [Hero] with prefix [heroTag] has somewhere to land. A
-/// link opens without it and shows the skeleton.
+/// [initial] (the list's copy of the session, or Create's) is shown until
+/// the session loads, so each [Hero] with prefix [heroTag] has somewhere to
+/// land. A link opens without it and shows the skeleton.
 class SessionDetailScreen extends ConsumerStatefulWidget {
   const SessionDetailScreen({
     super.key,
@@ -52,7 +53,7 @@ class SessionDetailScreen extends ConsumerStatefulWidget {
   });
 
   /// The details for `/session/:id`; [extra] is the route's extra (a
-  /// [SessionRouteExtra] from `openSession`, or null from a link).
+  /// [SessionRouteExtra] from `openSession` or Create, or null from a link).
   factory SessionDetailScreen.route(String sessionId, Object? extra) {
     final from = extra is SessionRouteExtra && extra.session.id == sessionId
         ? extra
@@ -324,8 +325,9 @@ Color _avatarColor(String userId) {
 void _toast(BuildContext context, String message) =>
     showTikumToast(context, message);
 
-/// Waits for the session's refetch after an action, so the page never shows
-/// the state from before it. A failed refetch keeps the old data.
+/// Waits until the session has the state from after an action. The action's
+/// answer brings it; the session loads again only when the API refused, or
+/// when a load was under way. A failed load keeps the old data.
 Future<void> _settled(WidgetRef ref, String sessionId) async {
   try {
     await readAnswer(ref, sessionProvider(sessionId).future);
@@ -974,8 +976,8 @@ class _NoticeSlot extends StatelessWidget {
 
 // ---------------------------------------------------------------- action bar
 
-/// The bottom bar. An action keeps its button busy until the session's
-/// refetch arrives, then the bar for the new state crossfades in. Join and
+/// The bottom bar. An action keeps its button busy until its answer
+/// arrives, then the bar for the new state crossfades in. Join and
 /// Accept & join show their check instead, and then the same bar morphs into
 /// the joined one: the button becomes Chat and Leave grows in beside it.
 class _SessionActionBar extends ConsumerStatefulWidget {
@@ -1008,8 +1010,8 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   static bool _morphs(_View from, _View to) =>
       to == _View.joined && (from == _View.canJoin || from == _View.invited);
 
-  /// Runs [action], waits for the refetch, then toasts [message] (or the API
-  /// error). [haptic]: a light tap once the user has joined. [hold]: the bar
+  /// Runs [action], waits for the new state, then toasts [message] (or the
+  /// API error). [haptic]: a light tap once the user has joined. [hold]: the bar
   /// keeps the tapped state and shows the primary button's check for
   /// [TikumMotion.doneHold] before it moves on.
   Future<void> _act(
@@ -1169,7 +1171,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
     required bool primaryDone,
   }) {
     final actions = ref.read(sessionActionsProvider);
-    void chat() => openSessionChat(context, ref, s.id);
+    void chat() => openSessionChat(context, ref, s);
     void contactHost() => openDirectChat(context, ref, s.host.id);
 
     switch (view) {

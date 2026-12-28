@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { Executor } from '../../database/executor.js';
+import { cursorKey } from '../../database/cursor-key.js';
 
 /** The `created_at` of the last item of a page and its id (keyset pagination). */
 export type BlockCursor = [createdAt: string, id: string];
@@ -42,10 +43,7 @@ export class BlockQuery {
       .select([
         'b.id',
         'b.created_at',
-        // Cursor key with the column's full microsecond precision.
-        sql<string>`to_char(b.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-          'created_at_key',
-        ),
+        cursorKey('b.created_at').as('created_at_key'),
         'u.id as user_id',
         'u.username',
         'u.name',

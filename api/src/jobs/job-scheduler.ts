@@ -48,13 +48,28 @@ export interface SessionJobData {
   expected_at: string;
 }
 
+/** When the jobs of a newly published session run. */
+export interface PublishedSessionJobs {
+  deadline: Date;
+  start: Date;
+  end: Date;
+  reminders: readonly { kind: string; at: Date }[];
+}
+
 /**
  * Port to the job queue (docs/backend/architecture.md § Layers). Every call
  * runs in `db`'s transaction, so the job commits or rolls back with the
  * change that needs it (jobs.md § Scheduling inside a transaction). The
- * session calls create the job for its key or move the queued one to `at`.
+ * `schedule` calls create the job for its key or move the queued one to `at`.
  */
 export abstract class JobScheduler {
+  /** Every job of a session being published, which has none yet. */
+  abstract schedulePublished(
+    db: Executor,
+    sessionId: string,
+    jobs: PublishedSessionJobs,
+  ): Promise<void>;
+
   /** The deadline, start or end job, keyed by the session. */
   abstract schedule(
     db: Executor,

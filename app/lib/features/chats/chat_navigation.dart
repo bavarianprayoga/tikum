@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/models/models.dart' show Session;
 import '../../core/providers.dart';
 import '../../core/widgets/feedback.dart';
 
@@ -18,18 +19,29 @@ void retryFailed(
   }
 }
 
-/// Opens the chat of a session ("Chat", "Open chat", "View chat
-/// (read-only)") from the Session's `chat_room_id`, which is set only for
-/// the host and joined participants. A second tap while it loads is
-/// ignored, so the chat opens once.
+/// Opens the page of [chatId] and waits for the frame that shows it: until
+/// then the button still takes taps, and each would open the chat again.
+Future<void> _push(BuildContext context, String chatId) {
+  context.push('/chat/$chatId');
+  return WidgetsBinding.instance.endOfFrame;
+}
+
+/// Opens the chat of [shown], the session on screen ("Chat", "Open chat",
+/// "View chat (read-only)"), from its `chat_room_id`, which is set only for
+/// the host and joined participants. Without one it asks the API, in case I
+/// joined since. A second tap while it loads is ignored, so the chat opens
+/// once.
 Future<void> openSessionChat(
   BuildContext context,
   WidgetRef ref,
-  String sessionId,
+  Session shown,
 ) => runOnce(() async {
+  if (shown.chatRoomId case final chatId?) {
+    return _push(context, chatId);
+  }
   final router = GoRouter.maybeOf(context);
   final origin = router?.routerDelegate.currentConfiguration;
-  final provider = sessionProvider(sessionId);
+  final provider = sessionProvider(shown.id);
   try {
     // A failed load is kept like an answer: ask again.
     retryFailed(ref, [provider]);
@@ -44,11 +56,11 @@ Future<void> openSessionChat(
       showTikumToast(context, 'Join the session to see its chat');
       return;
     }
-    context.push('/chat/$chatId');
+    await _push(context, chatId);
   } on TikumApiException catch (e) {
     if (context.mounted) showTikumToast(context, e.message);
   }
-}, key: ('session chat', sessionId));
+}, key: ('session chat', shown.id));
 
 /// Opens (or creates) the direct chat with [userId] ("Contact host", the
 /// chat icon on a person row), once per tap burst like [openSessionChat].
@@ -66,7 +78,7 @@ Future<void> openDirectChat(
         ModalRoute.isCurrentOf(context) == false) {
       return;
     }
-    context.push('/chat/$chatId');
+    await _push(context, chatId);
   } on TikumApiException catch (e) {
     if (context.mounted) showTikumToast(context, e.message);
   }

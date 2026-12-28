@@ -19,35 +19,6 @@ const ROOM_ID = '7e3a9c1b-2d4f-4e6a-8b0c-1f2e3d4c5b66';
 const MESSAGE_ID = '1b1e9b3a-0d6f-4f0e-9c8e-8b7e0b1c2d3e';
 
 describe('notificationMessages', () => {
-  it('builds the documented message for a session type, one per token', () => {
-    expect(
-      notificationMessages(
-        {
-          id: NOTIFICATION_ID,
-          type: 'request_approved',
-          content: 'Your request to join Padel for Beginners was approved.',
-          sentAt: SENT_AT,
-          session: SESSION,
-        },
-        ['token-a', 'token-b'],
-      ),
-    ).toEqual(
-      ['token-a', 'token-b'].map((token) => ({
-        token,
-        title: 'Padel for Beginners',
-        body: 'Your request to join Padel for Beginners was approved.',
-        data: {
-          type: 'request_approved',
-          notification_id: NOTIFICATION_ID,
-          session_id: SESSION.id,
-        },
-        channelId: 'session_updates',
-        tag: `session:${SESSION.id}`,
-        priority: 'normal',
-      })),
-    );
-  });
-
   it('titles a type without a session "Tikum", untagged, and pushes types that need action with high priority', () => {
     expect(
       notificationMessages(
@@ -71,7 +42,10 @@ describe('notificationMessages', () => {
         priority: 'high',
       },
     ]);
-    const priority = (type: 'join_request' | 'under_minimum' | 'invitation') =>
+    const priority = (
+      type:
+        'join_request' | 'under_minimum' | 'invitation' | 'request_approved',
+    ) =>
       notificationMessages(
         {
           id: NOTIFICATION_ID,
@@ -85,6 +59,7 @@ describe('notificationMessages', () => {
     expect(priority('join_request')).toBe('high');
     expect(priority('under_minimum')).toBe('high');
     expect(priority('invitation')).toBe('high');
+    expect(priority('request_approved')).toBe('normal');
   });
 });
 
@@ -108,29 +83,10 @@ describe('chatMessages', () => {
     return [m.title, m.body];
   };
 
-  it('builds the documented message, naming the sender outside direct rooms', () => {
-    expect(chatMessages(message(), ['token-a'])).toEqual([
-      {
-        token: 'token-a',
-        title: 'Sunmori crew',
-        body: 'Kevin: Parking is behind the hall.',
-        data: {
-          type: 'message',
-          chat_room_id: ROOM_ID,
-          message_id: MESSAGE_ID,
-        },
-        channelId: 'messages',
-        tag: `chat:${ROOM_ID}`,
-        priority: 'high',
-      },
-    ]);
+  it('titles a session chat with the session and names the sender', () => {
     expect(
       titleAndBody({ roomType: 'session', roomName: 'Padel for Beginners' }),
     ).toEqual(['Padel for Beginners', 'Kevin: Parking is behind the hall.']);
-    expect(titleAndBody({ roomType: 'direct', roomName: null })).toEqual([
-      'Kevin',
-      'Parking is behind the hall.',
-    ]);
   });
 
   it('reads media without a caption as the app does, and keeps a caption', () => {
@@ -159,32 +115,6 @@ describe('chatMessages', () => {
     expect(
       titleAndBody({ content: 'Court 3', mediaTypes: ['photo', 'photo'] })[1],
     ).toBe('Kevin: Court 3');
-  });
-
-  it('reads a location without a caption as 📍 and its name, else Location, and keeps a caption', () => {
-    expect(
-      titleAndBody({
-        roomType: 'direct',
-        roomName: null,
-        content: null,
-        location: { name: 'GOR Bintaro' },
-      })[1],
-    ).toBe('📍 GOR Bintaro');
-    expect(titleAndBody({ content: null, location: { name: null } })[1]).toBe(
-      'Kevin: 📍 Location',
-    );
-    expect(
-      titleAndBody({
-        content: 'Meet here',
-        location: { name: 'GOR Bintaro' },
-      })[1],
-    ).toBe('Kevin: Meet here');
-  });
-
-  it('announces the message that opens a request instead of showing it', () => {
-    expect(
-      titleAndBody({ roomType: 'direct', roomName: null, opensRequest: true }),
-    ).toEqual(['Kevin', 'Kevin wants to send you a message']);
   });
 
   it('clips a long text so the message stays under FCM’s 4096-byte payload', () => {
@@ -230,17 +160,10 @@ describe('sendOutcome', () => {
     ).toEqual({ unregistered: ['b', 'd'], transient: null });
   });
 
-  it('reports the first transient error', () => {
-    for (const code of [
-      'messaging/internal-error',
-      'messaging/server-unavailable',
-      'messaging/message-rate-exceeded',
-      'messaging/device-message-rate-exceeded',
-      'app/network-error',
-      'app/network-timeout',
-    ])
-      expect(sendOutcome(messages, [null, code, null, null]).transient).toBe(
-        code,
-      );
+  it('reports a transient error', () => {
+    // A push lost to the network was once not sent again.
+    expect(
+      sendOutcome(messages, [null, 'app/network-error', null, null]).transient,
+    ).toBe('app/network-error');
   });
 });

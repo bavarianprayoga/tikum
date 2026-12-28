@@ -1,40 +1,17 @@
-import { DomainError } from '../../common/domain-error.js';
-
 /** The Storage buckets (docs/backend/storage.md § Buckets). */
 export const BUCKETS = ['avatars', 'session-covers', 'chat-media'] as const;
 
 export type Bucket = (typeof BUCKETS)[number];
 
-export interface SignedUpload {
-  signedUrl: string;
-  token: string;
-}
-
-/**
- * `502 UPSTREAM_UNAVAILABLE` (conventions.md § Error codes): the object store
- * timed out or couldn't be reached. An error it answers is not this.
- */
-export class StorageUnavailable extends DomainError {
-  constructor() {
-    super(
-      502,
-      'UPSTREAM_UNAVAILABLE',
-      'Supabase Storage timed out or could not be reached',
-    );
-  }
-}
-
 /**
  * Port to the object store (docs/backend/architecture.md § Layers). An
  * abstract class so it doubles as the injection token. Every operation
- * throws `StorageUnavailable` when the store times out or can't be reached.
+ * throws `UpstreamUnavailable` when the store times out or can't be reached; an
+ * error it answers is not that.
  */
 export abstract class ObjectStorage {
-  /** A URL that authorises one upload to `path`; `upsert` is off. Valid 2 hours. */
-  abstract createSignedUploadUrl(
-    bucket: Bucket,
-    path: string,
-  ): Promise<SignedUpload>;
+  /** The token of a signed upload URL: it authorises one upload to `path`; `upsert` is off. Valid 2 hours. */
+  abstract createUploadToken(bucket: Bucket, path: string): Promise<string>;
 
   abstract exists(bucket: Bucket, path: string): Promise<boolean>;
 

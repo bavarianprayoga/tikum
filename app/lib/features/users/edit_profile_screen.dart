@@ -192,6 +192,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       context,
       uploader,
       camera: choice == PhotoChoice.camera,
+      maxWidth: profilePhotoMaxWidth,
     );
     if (image == null || !mounted) return;
     // The picked photo shows at once under a dim layer with the upload's

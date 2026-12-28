@@ -31,7 +31,7 @@ settings:
   forwardAuthorizationHeader: true
 
 docs: |
-  Onboarding: creates the caller's profile, interests and default notification settings: [`POST /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#post-me), response object [Me](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#me). Run **Supabase Auth → Sign in** first. The body is the contract example; `36.74.03` (Pondok Aren) is in the seed. The first run answers `201`, every later one `409 PROFILE_EXISTS`.
+  Onboarding: creates the caller's profile, interests and default notification settings: [`POST /me`](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/me.md#post-me), response object [Me](https://github.com/bavarianprayoga/tikum/blob/main/docs/backend/api/objects.md#me). Run **Supabase Auth → Sign in** first. The body is the contract example; `36.74.03` is Pondok Aren. The first run answers `201`, every later one `409 PROFILE_EXISTS`.
 
   | Status | `code` | When |
   | --- | --- | --- |

@@ -13,6 +13,7 @@ import {
 import { NotificationRepository } from './data/notification.repository.js';
 import { NotificationNotFound, type Tab } from './domain/notification.js';
 import {
+  AFTER_ACTOR,
   NotificationFactory,
   type Notice,
 } from './domain/notification-factory.js';
@@ -23,12 +24,6 @@ import {
   sendOutcome,
   type PushMessage,
 } from './domain/push.js';
-
-/**
- * The recipients per `recipients` query and multi-row insert in `notify`,
- * well under Postgres's 65,535 bind parameters per statement.
- */
-const NOTIFY_CHUNK = 500;
 
 /**
  * Creates notifications in the caller's transaction
@@ -57,29 +52,25 @@ export class NotificationsService implements OnApplicationBootstrap {
 
   /**
    * One row per recipient. The actor is never notified; their name is read
-   * with the recipients, for the templates that name them. The recipients
-   * are read and inserted in chunks of `NOTIFY_CHUNK`, so a fan-out of any
-   * size stays within the statement limits.
+   * only for the types whose template starts with it.
    */
   async notify(
     db: Executor,
     notice: Notice,
     userIds: readonly string[],
   ): Promise<void> {
-    const ids = userIds.filter((id) => id !== notice.actorId);
-    for (let i = 0; i < ids.length; i += NOTIFY_CHUNK) {
-      const chunk = ids.slice(i, i + NOTIFY_CHUNK);
-      const profiles = await this.notifications.recipients(
-        db,
-        notice.actorId === null ? chunk : [...chunk, notice.actorId],
-      );
-      const actor = profiles.find((p) => p.id === notice.actorId);
-      const recipients = profiles.filter((p) => p !== actor);
-      await this.notifications.insert(
-        db,
-        this.factory.build(notice, recipients, actor ? actor.name : null),
-      );
-    }
+    const { actorId } = notice;
+    const recipients = userIds.filter((id) => id !== actorId);
+    if (recipients.length === 0) return;
+    const actorName =
+      actorId !== null && notice.type in AFTER_ACTOR
+        ? await this.notifications.nameOf(db, actorId)
+        : null;
+    await this.notifications.insert(
+      db,
+      this.factory.build(notice, actorName),
+      recipients,
+    );
   }
 
   /** A deleted account's new `name` in the notifications it caused (me.md § DELETE /me). */
@@ -185,14 +176,9 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   /** `PATCH /notifications/{id}`: recipient only. */
-  async markRead(
-    userId: string,
-    id: string,
-    isRead: boolean,
-  ): Promise<NotificationView> {
+  async markRead(userId: string, id: string, isRead: boolean): Promise<void> {
     if (!(await this.notifications.markRead(this.db, userId, id, isRead)))
       throw new NotificationNotFound();
-    return (await this.query.find(this.db, userId, id))!;
   }
 
   /** `POST /notifications/read`: the tab, or every tab without one. */

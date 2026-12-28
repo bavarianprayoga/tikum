@@ -13,8 +13,10 @@ import 'package:tikum/core/api/tikum_api.dart'
 import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/inputs.dart' show TikumTextField;
+import 'package:tikum/core/widgets/skeleton.dart' show TikumSessionSkeleton;
 import 'package:tikum/features/sessions/create_session_screen.dart';
 import 'package:tikum/features/sessions/create_widgets.dart';
+import 'package:tikum/features/sessions/host_session_view.dart';
 import 'package:tikum/main.dart';
 
 import 'test_app.dart';
@@ -25,19 +27,23 @@ import 'test_app.dart';
 /// [loseAnswer] the first one is stored but its answer never arrives, and
 /// the next ones get the API's answer to a repeat (sessions.md § Repeating
 /// a create). With [refuseCover] it no longer finds the uploaded cover
-/// (uploads.md § Referencing an uploaded file).
+/// (uploads.md § Referencing an uploaded file). GET of the created session
+/// waits for [answerGet], then has another distance than the POST's answer:
+/// only the GET sends the location.
 class _Transport implements ApiTransport {
   _Transport(
     this._backend, {
     this.refuse,
     this.loseAnswer = false,
     this.refuseCover = false,
+    this.answerGet,
   });
 
   final SampleBackend _backend;
   final String? refuse;
   final bool loseAnswer;
   final bool refuseCover;
+  final Completer<void>? answerGet;
   final posts = <Object?>[];
   final patches = <(String, Object?)>[];
 
@@ -88,6 +94,14 @@ class _Transport implements ApiTransport {
         );
       }
     }
+    if (answerGet case final answer?
+        when method == 'GET' &&
+            posts.isNotEmpty &&
+            path == '/sessions/${(posts.first! as Map)['id']}') {
+      await answer.future;
+      final session = await _backend.handle(method, path, query: query);
+      return {...session! as Map<String, Object?>, 'distance_km': 3.2};
+    }
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -102,7 +116,10 @@ class _OfflineUploader implements MediaUploader {
   int uploads = 0;
 
   @override
-  Future<PickedImage?> pickImage() async => PickedImage(
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
+  }) async => PickedImage(
     File('assets/images/sessions/board-game-night.jpg').readAsBytesSync(),
     'image/jpeg',
   );
@@ -265,6 +282,79 @@ void main() {
       }
     });
   }
+
+  testWidgets("the new session's page shows what Create answered while it "
+      'loads, and the loaded session changes nothing on it', (tester) async {
+    final answerGet = Completer<void>();
+    await _open(
+      tester,
+      '/create/new?hostAgain=s1',
+      (backend) => _Transport(backend, answerGet: answerGet),
+    );
+    final page = find.byType(HostSessionView);
+    final toast = find.text('Session created');
+    final ticket = find.byKey(const ValueKey('host-ticket-print'));
+
+    // How far the ticket is out, and each time the toast comes or goes.
+    final out = <double>[];
+    final toasts = <bool>[];
+    Future<void> frames(int count) async {
+      for (var i = 0; i < count; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (ticket.evaluate().isNotEmpty) {
+          out.add(tester.widget<Align>(ticket).heightFactor!);
+        }
+        final shown = toast.evaluate().isNotEmpty;
+        if (toasts.isEmpty || toasts.last != shown) toasts.add(shown);
+      }
+    }
+
+    // Every text and picture on the page, and where it is.
+    List<(String, Rect)> look() => [
+      for (final element
+          in find
+              .descendant(
+                of: page,
+                matching: find.byWidgetPredicate(
+                  (w) => w is RichText || w is Image,
+                ),
+              )
+              .evaluate())
+        (
+          switch (element.widget) {
+            RichText(:final text) => text.toPlainText(),
+            Image(:final image) => '$image',
+            _ => '',
+          },
+          tester.getRect(find.byElementPredicate((e) => e == element)),
+        ),
+    ];
+
+    await tester.tap(find.text('Create session').last);
+    await frames(120);
+    expect(find.byType(CreateSessionScreen), findsNothing);
+    expect(page, findsOneWidget);
+    expect(find.byType(TikumSessionSkeleton), findsNothing);
+    expect(tester.widget<HostSessionView>(page).session.distanceKm, isNull);
+    expect(toasts, [false, true]);
+    expect(out.last, 1);
+    final before = look();
+    expect(
+      before.map((e) => e.$1),
+      containsAll([
+        'Board Game Night',
+        contains('board-game-night.jpg'),
+        'Edit',
+      ]),
+    );
+
+    answerGet.complete();
+    await frames(30);
+    expect(tester.widget<HostSessionView>(page).session.distanceKm, 3.2);
+    expect(look(), before);
+    expect(toasts, [false, true]);
+    expect(out, [...out]..sort(), reason: 'the ticket prints once');
+  });
 
   // sessions.md § Repeating a create.
   for (final edited in [false, true]) {

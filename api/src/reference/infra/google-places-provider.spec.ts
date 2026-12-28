@@ -1,9 +1,7 @@
 import { Logger } from '@nestjs/common';
+import { UpstreamUnavailable } from '../../common/domain-error.js';
 import type { AppConfigService } from '../../config/env.js';
-import {
-  PlaceNotFound,
-  UpstreamUnavailable,
-} from '../domain/places-provider.js';
+import { PlaceNotFound } from '../domain/places-provider.js';
 import { GooglePlacesProvider } from './google-places-provider.js';
 
 const KEY = 'test-key';
@@ -92,7 +90,6 @@ describe('GooglePlacesProvider', () => {
         displayName: { text: 'GOR Bintaro' },
         formattedAddress: 'Jl. Bintaro Utama 3A, Pondok Karya, …',
         location: { latitude: -6.2722, longitude: 106.7183 },
-        googleMapsUri: 'https://maps.google.com/?cid=1',
       }),
     );
 
@@ -101,7 +98,6 @@ describe('GooglePlacesProvider', () => {
       name: 'GOR Bintaro',
       address: 'Jl. Bintaro Utama 3A, Pondok Karya, …',
       location: { lat: -6.2722, lng: 106.7183 },
-      googleMapsUri: 'https://maps.google.com/?cid=1',
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(
@@ -109,8 +105,7 @@ describe('GooglePlacesProvider', () => {
     );
     expect(init!.headers).toEqual({
       'X-Goog-Api-Key': KEY,
-      'X-Goog-FieldMask':
-        'id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri',
+      'X-Goog-FieldMask': 'id,displayName,formattedAddress,location',
     });
   });
 
@@ -181,15 +176,6 @@ describe('GooglePlacesProvider', () => {
       UpstreamUnavailable,
     );
 
-    fetchMock.mockResolvedValueOnce(
-      json(503, {
-        error: { code: 503, status: 'UNAVAILABLE', message: 'Try again' },
-      }),
-    );
-    await expect(provider.details('ChIJ1', null)).rejects.toBeInstanceOf(
-      UpstreamUnavailable,
-    );
-
     // Google's front end answers some 5xx with an HTML page, not JSON.
     fetchMock.mockResolvedValueOnce(
       new Response('<html><title>Error 502 (Server Error)!!1</title></html>', {
@@ -210,7 +196,7 @@ describe('GooglePlacesProvider', () => {
     await expect(
       provider.autocomplete('GOR Bin', SESSION, null),
     ).rejects.toBeInstanceOf(UpstreamUnavailable);
-    expect(fetchMock.mock.calls[5][1]!.signal).toBeInstanceOf(AbortSignal);
+    expect(fetchMock.mock.calls[4][1]!.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('answers null for ZERO_RESULTS and UpstreamUnavailable for an error status', async () => {

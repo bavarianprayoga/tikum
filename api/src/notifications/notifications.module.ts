@@ -14,8 +14,8 @@ import { NotificationsService } from './notifications.service.js';
  * Module layout).
  */
 @Module({
-  // Never a feature module: sessions, participants, friends and chats import
-  // this one. JobsModule enqueues delivery and runs its worker.
+  // Never a feature module: those import this one. JobsModule enqueues
+  // delivery and runs its worker.
   imports: [UploadsModule, JobsModule],
   controllers: [NotificationsController],
   providers: [
@@ -25,8 +25,8 @@ import { NotificationsService } from './notifications.service.js';
     NotificationFactory,
     { provide: PushSender, useClass: FirebasePushSender },
   ],
-  // Sessions, participants and friends notify in their own transactions;
-  // chats send their messages' pushes through `push`.
+  // Feature modules notify in their own transactions; chats send their
+  // messages' pushes through `push`.
   exports: [NotificationsService],
 })
 export class NotificationsModule {}

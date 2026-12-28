@@ -2,10 +2,8 @@ import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  resolve: { tsconfigPaths: true },
   test: {
     globals: true,
-    root: './',
     include: ['**/*.e2e-spec.ts'],
     // Each file boots the API with two pools of up to 10 connections (the
     // pg-boss workers poll every queue, 5 per delivery queue, so both fill).

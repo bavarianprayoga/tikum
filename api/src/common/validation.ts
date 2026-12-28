@@ -79,3 +79,7 @@ export const userQueryTextSchema = z
   .trim()
   .transform((q) => q.replace(/^@/, ''))
   .pipe(z.string().min(2));
+
+/** A number in a query string. An empty value fails instead of becoming 0 (`z.coerce.number()` alone turns '' into 0). */
+export const queryNumber = (number: z.ZodType<number, number>) =>
+  z.string().trim().min(1).pipe(z.coerce.number<string>().pipe(number));

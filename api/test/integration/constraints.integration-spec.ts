@@ -1,59 +1,12 @@
-import { sql, type InsertObject, type Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { Database } from '../../src/database/executor.js';
-import { createUser, db, rolledBack } from './database.js';
-
-/** A district and one of its kelurahan in province 99, which doesn't exist, so they can't collide with seeded rows; returns the area id. */
-async function createArea(trx: Transaction<Database>): Promise<number> {
-  const center = sql<string>`extensions.st_point(106.72, -6.27, 4326)::extensions.geography`;
-  await trx
-    .insertInto('districts')
-    .values({
-      code: '99.90.01',
-      name: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      city_type: 'kota',
-      city_label: 'Test City',
-      center,
-    })
-    .execute();
-  const { id } = await trx
-    .insertInto('areas')
-    .values({
-      code: '99.90.01.1001',
-      district_code: '99.90.01',
-      name: 'Kelurahan Uji',
-      district: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      boundary: sql<string>`extensions.st_multi(extensions.st_expand(${center}::extensions.geometry, 0.01))`,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return id;
-}
-
-/** Every column a published session needs. */
-async function openSession(
-  trx: Transaction<Database>,
-): Promise<InsertObject<Database, 'sessions'>> {
-  const host_id = await createUser(trx, 'raka');
-  return {
-    host_id,
-    status: 'open',
-    name: 'Padel for Beginners',
-    category_id: 1,
-    area_id: await createArea(trx),
-    start_time: '2026-12-06T09:00:00Z',
-    end_time: '2026-12-06T11:00:00Z',
-    confirmation_deadline: '2026-12-05T09:00:00Z',
-    place_name: 'Padel Point',
-    address: 'Jl. Pondok Karya 1',
-    location: sql<string>`extensions.st_point(106.72, -6.27, 4326)::extensions.geography`,
-    fee_type: 'free',
-    min_participants: 2,
-    max_participants: 4,
-    privacy: 'open',
-  };
-}
+import {
+  createUser,
+  db,
+  fixtureArea,
+  insertSession,
+  rolledBack,
+} from './database.js';
 
 describe('schema constraints', () => {
   afterAll(() => db.destroy());
@@ -61,9 +14,10 @@ describe('schema constraints', () => {
   describe('sessions completeness', () => {
     it('rejects an open session without an address', () =>
       rolledBack(async (trx) => {
-        const session = { ...(await openSession(trx)), address: null };
+        const host = await createUser(trx, 'raka');
+        const area = await fixtureArea(trx);
         await expect(
-          trx.insertInto('sessions').values(session).execute(),
+          insertSession(trx, host, area, { address: null }),
         ).rejects.toMatchObject({ constraint: 'sessions_complete_check' });
       }));
   });
@@ -87,11 +41,8 @@ describe('schema constraints', () => {
 
   it('allows one pending invitation per session and user, beside declined ones', () =>
     rolledBack(async (trx) => {
-      const { id: session_id } = await trx
-        .insertInto('sessions')
-        .values(await openSession(trx))
-        .returning('id')
-        .executeTakeFirstOrThrow();
+      const host = await createUser(trx, 'raka');
+      const session_id = await insertSession(trx, host, await fixtureArea(trx));
       const user_id = await createUser(trx, 'bima');
       const invitation = { session_id, user_id, source: 'friend' } as const;
       await trx

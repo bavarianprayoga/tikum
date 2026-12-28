@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
-import 'package:tikum/core/models/models.dart' show Json;
+import 'package:tikum/core/models/models.dart' show Json, Session, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/pull_to_refresh.dart';
 import 'package:tikum/features/chats/chat_navigation.dart';
@@ -160,7 +160,10 @@ void main() {
   ) async {
     final network = await _pump(tester, down: {'/sessions/s19'});
     final home = tester.element(find.byType(HomeScreen));
-    void open() => unawaited(openSessionChat(home, home as WidgetRef, 's19'));
+    // Shown without its chat, so opening that asks for the session.
+    final json = await fileBackedApi().get('/sessions/s19');
+    final shown = Session.fromJson({...asJson(json), 'chat_room_id': null});
+    void open() => unawaited(openSessionChat(home, home as WidgetRef, shown));
     open();
     await _settle(tester);
     expect(find.text(connectionErrorMessage), findsOneWidget);

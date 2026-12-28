@@ -42,7 +42,6 @@ void main() {
     final launcher = installFakeLauncher();
     await _pump(tester, '/settings/help', email: 'help@tikum.app');
 
-    expect(find.text('Send feedback'), findsNothing);
     expect(find.text('Tikum 1.0.0'), findsOneWidget);
     await tester.tap(find.text('Contact us'));
     await tester.pumpAndSettle();

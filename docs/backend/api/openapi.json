@@ -257,22 +257,12 @@
                     },
                     "token": {
                       "type": "string"
-                    },
-                    "signed_url": {
-                      "type": "string"
-                    },
-                    "expires_at": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                     }
                   },
                   "required": [
                     "bucket",
                     "path",
-                    "token",
-                    "signed_url",
-                    "expires_at"
+                    "token"
                   ],
                   "additionalProperties": false
                 }
@@ -798,15 +788,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Notification"
-                }
-              }
-            }
+          "204": {
+            "description": ""
           }
         },
         "tags": [
@@ -1861,15 +1844,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Participant"
-                }
-              }
-            }
+          "204": {
+            "description": ""
           }
         },
         "tags": [
@@ -1932,27 +1908,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Participant"
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
+          "204": {
+            "description": ""
           }
         },
         "tags": [
@@ -2002,27 +1959,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Invitation"
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
+          "204": {
+            "description": ""
           }
         },
         "tags": [
@@ -3120,17 +3058,7 @@
     "/v1/areas/districts": {
       "get": {
         "operationId": "AreasController_listDistricts",
-        "parameters": [
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "",
@@ -3181,16 +3109,6 @@
               "type": "string",
               "minLength": 1
             }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 6,
-              "type": "string",
-              "minLength": 1
-            }
           }
         ],
         "responses": {
@@ -3204,42 +3122,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "integer",
-                            "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "district": {
-                            "type": "string"
-                          },
-                          "district_code": {
-                            "type": "string"
-                          },
-                          "city": {
-                            "type": "string"
-                          },
-                          "city_label": {
-                            "type": "string"
-                          },
-                          "distance_km": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "district",
-                          "district_code",
-                          "city",
-                          "city_label",
-                          "distance_km"
-                        ],
-                        "additionalProperties": false
+                        "$ref": "#/components/schemas/Area"
                       }
                     }
                   },
@@ -3329,17 +3212,10 @@
                         ],
                         "additionalProperties": false
                       }
-                    },
-                    "attribution": {
-                      "type": "string",
-                      "enum": [
-                        "powered_by_google"
-                      ]
                     }
                   },
                   "required": [
-                    "items",
-                    "attribution"
+                    "items"
                   ],
                   "additionalProperties": false
                 }
@@ -3398,42 +3274,7 @@
                     "nearby_areas": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "integer",
-                            "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "district": {
-                            "type": "string"
-                          },
-                          "district_code": {
-                            "type": "string"
-                          },
-                          "city": {
-                            "type": "string"
-                          },
-                          "city_label": {
-                            "type": "string"
-                          },
-                          "distance_km": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "district",
-                          "district_code",
-                          "city",
-                          "city_label",
-                          "distance_km"
-                        ],
-                        "additionalProperties": false
+                        "$ref": "#/components/schemas/Area"
                       }
                     }
                   },
@@ -3510,9 +3351,6 @@
                       ],
                       "additionalProperties": false
                     },
-                    "google_maps_uri": {
-                      "type": "string"
-                    },
                     "area": {
                       "nullable": true,
                       "allOf": [
@@ -3524,42 +3362,7 @@
                     "nearby_areas": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "integer",
-                            "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "district": {
-                            "type": "string"
-                          },
-                          "district_code": {
-                            "type": "string"
-                          },
-                          "city": {
-                            "type": "string"
-                          },
-                          "city_label": {
-                            "type": "string"
-                          },
-                          "distance_km": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "district",
-                          "district_code",
-                          "city",
-                          "city_label",
-                          "distance_km"
-                        ],
-                        "additionalProperties": false
+                        "$ref": "#/components/schemas/Area"
                       }
                     }
                   },
@@ -3568,7 +3371,6 @@
                     "name",
                     "address",
                     "location",
-                    "google_maps_uri",
                     "area",
                     "nearby_areas"
                   ],
@@ -3904,73 +3706,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "pending"
-                      ]
-                    },
-                    "created_at": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "status",
-                    "created_at"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "pending"
-                      ]
-                    },
-                    "created_at": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "status",
-                    "created_at"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
+          "204": {
+            "description": ""
           }
         },
         "tags": [
@@ -4348,11 +4085,6 @@
                           "user": {
                             "$ref": "#/components/schemas/ProfileSummary"
                           },
-                          "joined_at": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-                          },
                           "last_read_at": {
                             "nullable": true,
                             "type": "string",
@@ -4362,7 +4094,6 @@
                         },
                         "required": [
                           "user",
-                          "joined_at",
                           "last_read_at"
                         ],
                         "additionalProperties": false
@@ -4426,11 +4157,6 @@
                               "video"
                             ]
                           }
-                        },
-                        "sent_at": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                         }
                       },
                       "required": [
@@ -4438,8 +4164,7 @@
                         "sender",
                         "content",
                         "location",
-                        "media_types",
-                        "sent_at"
+                        "media_types"
                       ],
                       "additionalProperties": false
                     },
@@ -4776,11 +4501,6 @@
                           "user": {
                             "$ref": "#/components/schemas/ProfileSummary"
                           },
-                          "joined_at": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-                          },
                           "last_read_at": {
                             "nullable": true,
                             "type": "string",
@@ -4790,7 +4510,6 @@
                         },
                         "required": [
                           "user",
-                          "joined_at",
                           "last_read_at"
                         ],
                         "additionalProperties": false
@@ -4854,11 +4573,6 @@
                               "video"
                             ]
                           }
-                        },
-                        "sent_at": {
-                          "type": "string",
-                          "format": "date-time",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
                         }
                       },
                       "required": [
@@ -4866,8 +4580,7 @@
                         "sender",
                         "content",
                         "location",
-                        "media_types",
-                        "sent_at"
+                        "media_types"
                       ],
                       "additionalProperties": false
                     },
@@ -5291,11 +5004,6 @@
                               "url": {
                                 "type": "string"
                               },
-                              "url_expires_at": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-                              },
                               "thumbnail_path": {
                                 "nullable": true,
                                 "type": "string"
@@ -5328,7 +5036,6 @@
                               "media_type",
                               "file_path",
                               "url",
-                              "url_expires_at",
                               "thumbnail_path",
                               "thumbnail_url",
                               "duration_seconds",
@@ -5898,9 +5605,6 @@
           "district_code": {
             "type": "string"
           },
-          "city": {
-            "type": "string"
-          },
           "city_label": {
             "type": "string"
           }
@@ -5910,7 +5614,6 @@
           "name",
           "district",
           "district_code",
-          "city",
           "city_label"
         ],
         "additionalProperties": false
@@ -6103,11 +5806,6 @@
               "$ref": "#/components/schemas/Category"
             }
           },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-          },
           "hosted_count": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -6156,7 +5854,6 @@
           "friends_visibility",
           "last_seen_visibility",
           "interests",
-          "created_at",
           "hosted_count",
           "attended_count",
           "attendance_recorded_count",
@@ -6176,9 +5873,6 @@
           "name": {
             "type": "string"
           },
-          "city": {
-            "type": "string"
-          },
           "city_label": {
             "type": "string"
           }
@@ -6186,7 +5880,6 @@
         "required": [
           "code",
           "name",
-          "city",
           "city_label"
         ],
         "additionalProperties": false
@@ -6282,11 +5975,6 @@
             "items": {
               "$ref": "#/components/schemas/SessionSummary"
             }
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
           }
         },
         "required": [
@@ -6307,8 +5995,7 @@
           "friendship",
           "is_blocked",
           "can_see_friends",
-          "hosting_soon",
-          "created_at"
+          "hosting_soon"
         ],
         "additionalProperties": false
       },
@@ -7326,11 +7013,6 @@
                 "url": {
                   "type": "string"
                 },
-                "url_expires_at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
-                },
                 "thumbnail_path": {
                   "nullable": true,
                   "type": "string"
@@ -7363,7 +7045,6 @@
                 "media_type",
                 "file_path",
                 "url",
-                "url_expires_at",
                 "thumbnail_path",
                 "thumbnail_url",
                 "duration_seconds",
