@@ -313,11 +313,12 @@ Node loads `api/.env` (`nest start --env-file .env`; the end-to-end Vitest confi
 With `SENTRY_DSN` set, the API sends unexpected errors to [Sentry](https://docs.sentry.io/platforms/javascript/guides/nestjs/) (`common/error-tracking.ts`), under the commit it runs (`SENTRY_RELEASE` in `compose.yaml`):
 
 - what the exception filter answers with `500 INTERNAL_ERROR`, tagged with the route's pattern and the request id;
+- what it answers with `502 UPSTREAM_UNAVAILABLE` (Google, Storage or the Auth key set failed), with the same tags and at most one a minute per service, because every request fails while the service is down;
 - every failed attempt of a job, tagged with its queue and job id;
 - pg-boss's `error` events, at most one a minute, because every worker's poll fails while the database is down;
 - an uncaught exception or unhandled rejection, before the process exits.
 
-`DomainError`s and Nest's `HttpException`s are answers, not failures, and aren't sent. That's why the filter calls `captureException` itself: Sentry's `@SentryExceptionCaptured()` decorator would send every `DomainError`.
+Every other `DomainError` and Nest's `HttpException`s are answers, not failures, and aren't sent. That's why the filter calls `captureException` itself: Sentry's `@SentryExceptionCaptured()` decorator would send every `DomainError`.
 
 An event holds the stack trace and its tags, and no personal data beyond what an error's message contains: the SDK's default integrations, which add request bodies, headers, IP addresses, query strings and local variables, are off. The request id finds the user and the path in the [request log](#request-lifecycle). Tracing and log forwarding are off.
 
