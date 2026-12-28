@@ -134,7 +134,6 @@ describe('Notifications (e2e)', () => {
             photo_path: null,
             photo_url: null,
             relationship: 'none',
-            is_friend: false,
           },
           needs_action: true,
           refs: { requester_id: guest.id },
@@ -173,7 +172,7 @@ describe('Notifications (e2e)', () => {
       await as(guest).post(`/v1/sessions/${session.id}/join`).expect(200);
       expect(await itemOf(host, 'join_request')).toMatchObject({
         needs_action: true,
-        actor: { id: guest.id, is_friend: true },
+        actor: { id: guest.id, relationship: 'friends' },
       });
 
       await setSession(session.id, {
@@ -195,7 +194,7 @@ describe('Notifications (e2e)', () => {
         tab: 'sessions',
         content: 'Test invited you to Badminton Doubles.',
         session: { id: session.id },
-        actor: { id: host.id, is_friend: true },
+        actor: { id: host.id, relationship: 'friends' },
         needs_action: true,
         refs: { invitation_id: invitationId },
       });
@@ -291,7 +290,7 @@ describe('Notifications (e2e)', () => {
         {
           id: accepted,
           tab: 'friends',
-          actor: { id: stranger.id, is_friend: false },
+          actor: { id: stranger.id, relationship: 'none' },
           needs_action: false,
           refs: {},
         },
@@ -299,7 +298,7 @@ describe('Notifications (e2e)', () => {
           id: request,
           tab: 'friends',
           session: null,
-          actor: { id: requester.id, is_friend: false },
+          actor: { id: requester.id, relationship: 'request_received' },
           needs_action: true,
           refs: { friendship_id: friendshipId },
         },
@@ -329,7 +328,7 @@ describe('Notifications (e2e)', () => {
         await itemOf(user, 'friend_request', '?tab=friends'),
       ).toMatchObject({
         needs_action: false,
-        actor: { is_friend: true },
+        actor: { relationship: 'friends' },
         refs: { friendship_id: friendshipId },
       });
     });

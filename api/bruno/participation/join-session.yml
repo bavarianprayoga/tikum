@@ -40,6 +40,7 @@ runtime:
         // A request session hosted by the signed-in user, three days ahead.
         const start = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
         start.setUTCHours(12, 0, 0, 0);
+        const { v4: uuidv4 } = require("uuid");
         const session = await bru.sendRequest({
           method: "POST",
           url: bru.interpolate("{{baseUrl}}/sessions"),
@@ -48,6 +49,7 @@ runtime:
             "Content-Type": "application/json",
           },
           data: {
+            id: uuidv4(),
             status: "open",
             name: "Padel for Beginners",
             category_id: 1,

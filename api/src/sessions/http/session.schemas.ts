@@ -69,7 +69,7 @@ const coverPhotoPath = z.string().trim().min(1).nullable().optional();
 
 /** `POST /sessions`. A cover is uploaded before it, for the session's `id`. */
 export const createSessionSchema = z.strictObject({
-  id: uuidV4Schema.optional(),
+  id: uuidV4Schema,
   status: z.enum(['open', 'draft']),
   ...sessionFields,
   cover_photo_path: coverPhotoPath,

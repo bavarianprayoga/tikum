@@ -23,9 +23,9 @@ runtime:
     - expression: res.body.items[0].id
       operator: eq
       value: "{{friendGuestId}}"
-    - expression: res.body.items[0].is_friend
+    - expression: res.body.items[0].relationship
       operator: eq
-      value: "true"
+      value: "'friends'"
     - expression: res.body.items[0].mutual_friends_count
       operator: eq
       value: "0"

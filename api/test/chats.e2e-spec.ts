@@ -180,7 +180,6 @@ describe('Chats (e2e)', () => {
     photo_path: null,
     photo_url: null,
     relationship: isFriend ? 'friends' : 'none',
-    is_friend: isFriend,
   });
 
   beforeAll(async () => {
@@ -2176,7 +2175,7 @@ describe('Chats (e2e)', () => {
       await as(raka).put(url, { emoji: '👍' }).expect(204);
       await as(caller).put(url, { emoji: '👍' }).expect(204);
       // As Sari sees them: the most chosen first, users in the order they
-      // reacted, is_friend relative to her.
+      // reacted, relationship relative to her.
       expect((await messageOf(sari, crew.id, message.id))!.reactions).toEqual([
         {
           emoji: '👍',

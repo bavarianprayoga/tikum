@@ -281,6 +281,7 @@ export function times(ahead: number, hours = 2) {
 
 /** A complete `POST /sessions` body: an open, free session starting in 3 days. */
 export const sessionBody = (overrides: object = {}) => ({
+  id: randomUUID(),
   status: 'open',
   name: 'Badminton Doubles',
   category_id: 1,

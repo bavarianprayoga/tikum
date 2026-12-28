@@ -71,9 +71,9 @@ runtime:
     - expression: res.body.other_user.id
       operator: eq
       value: "{{chatGuestId}}"
-    - expression: res.body.other_user.is_friend
+    - expression: res.body.other_user.relationship
       operator: eq
-      value: "true"
+      value: "'friends'"
     - expression: res.body.request_status
       operator: isNull
     - expression: res.body.last_message

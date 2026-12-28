@@ -75,7 +75,7 @@ export class SessionsService {
    */
   async create(
     hostId: string,
-    id: string | undefined,
+    id: string,
     status: 'draft' | 'open',
     fields: SessionPatch,
   ): Promise<{ session: SessionView; created: boolean }> {
@@ -87,8 +87,7 @@ export class SessionsService {
         created: false,
       };
     };
-    const stored =
-      id === undefined ? null : await this.sessions.find(this.db, id);
+    const stored = await this.sessions.find(this.db, id);
     if (stored) return retried(this.db, stored);
 
     // Storage is asked before the transaction, which never waits on HTTP.
@@ -98,13 +97,7 @@ export class SessionsService {
       now: new Date(),
       categories: await this.reference.listCategories(),
     };
-    const session = Session.create(
-      id ?? randomUUID(),
-      hostId,
-      status,
-      fields,
-      rules,
-    );
+    const session = Session.create(id, hostId, status, fields, rules);
     return this.db.transaction().execute(async (trx) => {
       await this.checkAreaNearPin(trx, session);
       if (!(await this.sessions.insert(trx, session)))

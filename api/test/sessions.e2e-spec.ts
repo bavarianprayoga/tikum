@@ -123,7 +123,7 @@ describe('Sessions (e2e)', () => {
         cover_photo_path: null,
         cover_photo_url: null,
         cancel_reason: null,
-        host: { id: host.id, is_friend: false },
+        host: { id: host.id, relationship: 'none' },
         joined_count: 1,
         available_slots: 9,
         fee_per_person: { min: 50000, max: 100000, current: 100000 },
@@ -239,6 +239,7 @@ describe('Sessions (e2e)', () => {
       // Drafts are checked when both the pin and the area are set.
       await as(host)
         .post('/v1/sessions', {
+          id: randomUUID(),
           status: 'draft',
           location: PIN,
           area_id: farArea,
@@ -275,7 +276,11 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const other = await onboarded();
       const { body: draft } = await as(host)
-        .post('/v1/sessions', { status: 'draft', name: 'Someday' })
+        .post('/v1/sessions', {
+          id: randomUUID(),
+          status: 'draft',
+          name: 'Someday',
+        })
         .expect(201);
       expect(draft).toMatchObject({
         status: 'draft',
@@ -310,7 +315,7 @@ describe('Sessions (e2e)', () => {
         await call.expect(404).expect(code('NOT_FOUND'));
     });
 
-    describe('with a client id', () => {
+    describe('sent again', () => {
       /** Everything creating the session wrote. */
       const written = async (id: string) => ({
         sessions: await db
@@ -352,10 +357,10 @@ describe('Sessions (e2e)', () => {
           .values({ user_id: neighbour.id, category_id: 3 })
           .execute();
 
-        const id = randomUUID();
         const input = body({ category_id: 3 });
+        const { id } = input;
         const { body: session } = await as(host)
-          .post('/v1/sessions', { ...input, id })
+          .post('/v1/sessions', input)
           .expect(201);
         expect(session.id).toBe(id);
         const before = await written(id);
@@ -384,7 +389,7 @@ describe('Sessions (e2e)', () => {
       it('answers 409 SESSION_ID_CONFLICT for another body or host and leaves the session as it was', async () => {
         const host = await onboarded();
         const other = await onboarded();
-        const input = { ...body(), id: randomUUID() };
+        const input = body();
         await as(host).post('/v1/sessions', input).expect(201);
         const before = await written(input.id);
 
@@ -401,7 +406,7 @@ describe('Sessions (e2e)', () => {
 
       it('answers a repeat that the clock would refuse by now', async () => {
         const host = await onboarded();
-        const input = { ...body(), id: randomUUID() };
+        const input = body();
         await as(host).post('/v1/sessions', input).expect(201);
 
         // Half an hour before the start.
@@ -434,7 +439,7 @@ describe('Sessions (e2e)', () => {
             await bothArrived;
             return nearby(...args);
           });
-        const input = { ...body(), id: randomUUID() };
+        const input = body();
         const responses = await Promise.all([
           as(host).post('/v1/sessions', input),
           as(host).post('/v1/sessions', input),
@@ -1310,7 +1315,7 @@ describe('Sessions (e2e)', () => {
         .expect(code('NOT_A_DRAFT'));
 
       const { body: draft } = await as(host)
-        .post('/v1/sessions', { status: 'draft' })
+        .post('/v1/sessions', { id: randomUUID(), status: 'draft' })
         .expect(201);
       await as(host).delete(`/v1/sessions/${draft.id}`).expect(204);
       await as(host).get(`/v1/sessions/${draft.id}`).expect(404);
@@ -1346,12 +1351,11 @@ describe('Sessions (e2e)', () => {
         .expect(({ body }) => expect(body.cover_photo_path).toBe(another));
       await expect(coverExists(cover)).resolves.toBe(false);
 
-      // The cover of another session, one never uploaded, and no `id`.
+      // The cover of another session, and one never uploaded.
       const newId = randomUUID();
       for (const sent of [
         { id: newId, cover_photo_path: another },
         { id: newId, cover_photo_path: `${newId}/${randomUUID()}.png` },
-        { cover_photo_path: another },
       ])
         await as(host)
           .post('/v1/sessions', { ...body(), ...sent })
@@ -1364,7 +1368,7 @@ describe('Sessions (e2e)', () => {
       const host = await onboarded();
       const other = await onboarded();
       const { body: draft } = await as(host)
-        .post('/v1/sessions', { status: 'draft' })
+        .post('/v1/sessions', { id: randomUUID(), status: 'draft' })
         .expect(201);
       const first = await uploadCover(host, draft.id);
 
@@ -1388,7 +1392,7 @@ describe('Sessions (e2e)', () => {
 
       // Another session's folder, a missing object, a path outside the folder.
       const { body: otherDraft } = await as(other)
-        .post('/v1/sessions', { status: 'draft' })
+        .post('/v1/sessions', { id: randomUUID(), status: 'draft' })
         .expect(201);
       const foreign = await uploadCover(other, otherDraft.id);
       const session = await create(host);
@@ -1414,7 +1418,7 @@ describe('Sessions (e2e)', () => {
         drafts.unshift(
           (
             await as(host)
-              .post('/v1/sessions', { status: 'draft', name })
+              .post('/v1/sessions', { id: randomUUID(), status: 'draft', name })
               .expect(201)
           ).body.id,
         );
@@ -1576,7 +1580,11 @@ describe('Sessions (e2e)', () => {
         const host = await onboarded();
         const guest = await onboarded();
         const { body: draft } = await as(host)
-          .post('/v1/sessions', { status: 'draft', name: 'Later' })
+          .post('/v1/sessions', {
+            id: randomUUID(),
+            status: 'draft',
+            name: 'Later',
+          })
           .expect(201);
         await join(guest, draft.id).expect(404).expect(code('NOT_FOUND'));
         await join(guest, randomUUID()).expect(404);
@@ -1930,7 +1938,10 @@ describe('Sessions (e2e)', () => {
         });
         expect(body.joined).toEqual([
           {
-            user: expect.objectContaining({ id: host.id, is_friend: false }),
+            user: expect.objectContaining({
+              id: host.id,
+              relationship: 'none',
+            }),
             status: 'joined',
             joined_at: expect.any(String),
             attended: null,
@@ -1965,7 +1976,10 @@ describe('Sessions (e2e)', () => {
               valid_until: session.confirmation_deadline,
               invited_by: expect.objectContaining({ id: host.id }),
             },
-            user: expect.objectContaining({ id: invitee.id, is_friend: true }),
+            user: expect.objectContaining({
+              id: invitee.id,
+              relationship: 'friends',
+            }),
           },
         ]);
 
@@ -1976,7 +1990,11 @@ describe('Sessions (e2e)', () => {
         expect(asGuest.joined).toHaveLength(2);
 
         const { body: draft } = await as(host)
-          .post('/v1/sessions', { status: 'draft', name: 'Later' })
+          .post('/v1/sessions', {
+            id: randomUUID(),
+            status: 'draft',
+            name: 'Later',
+          })
           .expect(201);
         await as(guest)
           .get(`/v1/sessions/${draft.id}/participants`)
@@ -2049,7 +2067,6 @@ describe('Sessions (e2e)', () => {
           photo_path: null,
           photo_url: null,
           relationship: 'none',
-          is_friend: false,
           ...record,
         });
         // Mutations return the same Session.
