@@ -11,7 +11,7 @@ import 'package:tikum/core/api/media_uploader.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 
-/// Signs every upload.
+/// Signs every upload, for the bucket of its purpose (uploads.md).
 class _Transport implements ApiTransport {
   @override
   Future<Object?> request(
@@ -19,7 +19,15 @@ class _Transport implements ApiTransport {
     String path, {
     Map<String, String>? query,
     Object? body,
-  }) async => {'bucket': 'covers', 'path': 's1/cover.jpg', 'token': 'token'};
+  }) async => {
+    'bucket': switch ((body! as Map)['purpose']) {
+      'avatar' => 'avatars',
+      'session_cover' => 'session-covers',
+      _ => 'chat-media',
+    },
+    'path': 'folder/file',
+    'token': 'token',
+  };
 }
 
 void main() {
@@ -108,5 +116,53 @@ void main() {
       upload.timeout(const Duration(seconds: 10)),
       isConnectionError,
     );
+  });
+
+  // Storage keeps a raw PUT without the header as no-cache, so its CDN asks
+  // for the file again on every download.
+  test('covers and profile photos may be cached, chat media not', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final puts = <(String bucket, String? cacheControl)>[];
+    server.listen((request) async {
+      await request.drain<void>();
+      puts.add((
+        request.uri.pathSegments.reversed.elementAt(2),
+        request.headers.value('cache-control'),
+      ));
+      await request.response.close();
+    });
+    final uploader = await connect(server.port);
+    final folder = await Directory.systemTemp.createTemp('tikum_upload');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = await File('${folder.path}/video.mp4').writeAsBytes([1, 2]);
+    final video = PickedVideo(
+      path: file.path,
+      thumbnail: photo,
+      durationMs: 1000,
+      width: 720,
+      height: 1280,
+      sizeBytes: 2,
+    );
+
+    for (final (media, purpose) in [
+      (photo, 'session_cover'),
+      (photo, 'avatar'),
+      (photo, 'chat_media'),
+      (video, 'chat_media'),
+    ]) {
+      await uploader.uploadWithProgress(
+        media,
+        purpose: purpose,
+        onProgress: (_, _) {},
+      );
+    }
+
+    expect(puts, [
+      ('session-covers', 'max-age=3600'),
+      ('avatars', 'max-age=3600'),
+      ('chat-media', null),
+      ('chat-media', null),
+    ]);
   });
 }
