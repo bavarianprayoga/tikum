@@ -46,16 +46,24 @@ const sentAt = new Map<string, number>();
 
 /**
  * `captureException`, at most once a minute per error message: during an
- * outage every request fails the same way, which would use up Sentry's
+ * outage every request or job fails the same way, which would use up Sentry's
  * monthly quota. `dedupeIntegration` drops a repeat only when it follows the
- * same error with the same stack. For errors with a fixed set of messages,
- * since each one is remembered.
+ * same error with the same stack.
+ *
+ * Each message is its own issue. Sentry groups by stack trace and mails only
+ * about a new issue, so without that a second FCM code, thrown from the same
+ * line, would join the first one's issue unnoticed (Sentry: SDK
+ * fingerprinting).
  */
 export function captureOncePerMinute(
-  error: Error,
-  context?: Parameters<typeof captureException>[1],
+  error: unknown,
+  tags?: Record<string, string>,
 ): void {
-  if (Date.now() - (sentAt.get(error.message) ?? 0) < 60_000) return;
-  sentAt.set(error.message, Date.now());
-  captureException(error, context);
+  const message = String(error);
+  if (Date.now() - (sentAt.get(message) ?? 0) < 60_000) return;
+  sentAt.set(message, Date.now());
+  captureException(error, {
+    tags,
+    fingerprint: ['{{ default }}', message],
+  });
 }
