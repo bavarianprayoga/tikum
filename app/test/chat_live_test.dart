@@ -5,11 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tikum/core/api/chat_live.dart';
 
+import 'real_http.dart';
+
 void main() {
   // supabase_flutter gives Realtime the token of a sign-in and of a refresh,
   // not of a reset link: chats stayed silent until the next refresh, up to
   // an hour later.
   test('Realtime gets the token of a reset link', () async {
+    useRealHttp();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     server.listen((request) async {
