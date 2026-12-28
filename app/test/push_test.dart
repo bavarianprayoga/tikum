@@ -1,7 +1,11 @@
 import 'dart:async' show Completer;
+import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart'
-    show FirebaseMessaging;
+    show FirebaseMessaging, RemoteMessage;
+// ignore: depend_on_referenced_packages
+import 'package:firebase_messaging_platform_interface/firebase_messaging_platform_interface.dart'
+    show FirebaseMessagingPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/api/push.dart';
@@ -9,6 +13,7 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/clock.dart';
+import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/providers.dart';
 
 import 'auth_state_test.dart' show FakeGateway;
@@ -37,12 +42,17 @@ class _Messaging extends Fake implements FirebaseMessaging {
   @override
   Future<void> deleteToken() async => retired++;
 
+  /// The push that launched the app. The plugin can give it twice: from
+  /// memory, then from the activity's intent.
+  RemoteMessage? launching;
+
   @override
-  Future<Null> getInitialMessage() async => null;
+  Future<RemoteMessage?> getInitialMessage() async => launching;
 }
 
 /// Records the device-token requests as the API gets them. A PUT waits for
-/// [held] first, and fails while [down].
+/// [held] first, and fails while [down]. GET /me runs [me] first, which can
+/// wait or throw.
 class _TokenApi implements ApiTransport {
   _TokenApi(this._backend);
 
@@ -50,6 +60,7 @@ class _TokenApi implements ApiTransport {
   final methods = <String>[];
   Future<void>? held;
   bool down = false;
+  Future<void> Function()? me;
 
   @override
   Future<Object?> request(
@@ -58,6 +69,7 @@ class _TokenApi implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
+    if (path == '/me') await me?.call();
     if (!path.startsWith('/me/device-token')) {
       return _backend.handle(method, path, query: query, body: body);
     }
@@ -70,20 +82,26 @@ class _TokenApi implements ApiTransport {
   }
 }
 
-/// A signed-in [FcmPushService] on [messaging] and [api].
+/// The container of each service, to reload Me as main.dart does.
+final _containers = Expando<ProviderContainer>();
+
+/// A signed-in [FcmPushService] on [messaging] and [api], with [store] for
+/// the device copies.
 Future<PushService> _service(
   _Messaging messaging,
-  _TokenApi api, [
+  _TokenApi api, {
   FakeGateway? gateway,
-]) async {
+  LocalStore? store,
+  AuthState auth = const Ready(sampleUserId),
+}) async {
   final container = ProviderContainer(
+    retry: (_, _) => null,
     overrides: [
+      localStoreProvider.overrideWithValue(store),
       apiProvider.overrideWithValue(
         TikumApi(backend: fileBackedBackend(), live: api),
       ),
-      authProvider.overrideWith(
-        () => AuthNotifier(const Ready(sampleUserId), gateway),
-      ),
+      authProvider.overrideWith(() => AuthNotifier(auth, gateway)),
       pushServiceProvider.overrideWith(
         (ref) => FcmPushService(ref, messaging: messaging),
       ),
@@ -91,12 +109,16 @@ Future<PushService> _service(
   );
   addTearDown(container.dispose);
   final push = container.read(pushServiceProvider)!;
+  // As signing out does: it stops listening to taps.
+  addTearDown(push.stop);
+  _containers[push] = container;
   // Onboarding has asked, so start doesn't.
   await push.askPermissionInOnboarding(ask: false);
   return push;
 }
 
-Future<void> _start(PushService push) => push.start(open: (_) {}, show: (_) {});
+Future<void> _start(PushService push, [void Function(String)? open]) =>
+    push.start(open: open ?? (_) {}, show: (_) {});
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -153,7 +175,7 @@ void main() {
         final messaging = _Messaging();
         final api = _TokenApi(fileBackedBackend());
         final gateway = FakeGateway()..userId = sampleUserId;
-        final push = await _service(messaging, api, gateway);
+        final push = await _service(messaging, api, gateway: gateway);
         await _start(push);
 
         gateway.userId = id;
@@ -165,6 +187,185 @@ void main() {
         expect(messaging.retired, retired);
       });
     }
+  });
+
+  group('a tapped push', () {
+    late Directory root;
+    late _TokenApi api;
+    late _Messaging messaging;
+    late List<String> opened;
+    var pushes = 0;
+
+    /// A push about session [id]. Each has its own id, as FCM gives it.
+    RemoteMessage about(String id) => RemoteMessage(
+      messageId: 'push-${pushes++}',
+      data: {'type': 'request_approved', 'session_id': id},
+    );
+
+    /// The plugin's event for a tap while the app runs. It keeps the push
+    /// for getInitialMessage too.
+    Future<void> tap(RemoteMessage message) {
+      messaging.launching = message;
+      FirebaseMessagingPlatform.onMessageOpenedApp.add(message);
+      return pumpEventQueue();
+    }
+
+    /// A store with a device copy of Me.
+    Future<LocalStore> keptMe() async {
+      final store = LocalStore(root, sampleUserId);
+      await store.write('me', await fileBackedBackend().handle('GET', '/me'));
+      return store;
+    }
+
+    Future<void> offline() async =>
+        throw const TikumApiException(0, connectionErrorMessage);
+
+    setUp(() {
+      FcmPushService.initialHandled = false;
+      root = Directory.systemTemp.createTempSync('tikum_push');
+      api = _TokenApi(fileBackedBackend());
+      messaging = _Messaging()..launching = about('s1');
+      opened = [];
+    });
+    tearDown(() => root.deleteSync(recursive: true));
+
+    test('opens before the token is there and registered', () async {
+      final ready = Completer<void>();
+      messaging = _Messaging(ready.future)..launching = about('s1');
+      final push = await _service(messaging, api);
+      final started = _start(push, opened.add);
+      await pumpEventQueue();
+      expect(opened, ['/session/s1']);
+      expect(api.methods, isEmpty);
+
+      ready.complete();
+      await started;
+      expect(api.methods, ['PUT']);
+      expect(opened, ['/session/s1']);
+    });
+
+    test('opens on the device copy of Me, before its answer', () async {
+      final answer = Completer<void>();
+      api.me = () => answer.future;
+      final push = await _service(messaging, api, store: await keptMe());
+      final shown = Completer<String>();
+      final started = _start(push, (location) {
+        opened.add(location);
+        if (!shown.isCompleted) shown.complete(location);
+      });
+      await shown.future.timeout(const Duration(seconds: 5));
+      expect(api.methods, isEmpty);
+
+      answer.complete();
+      await started;
+      expect(opened, ['/session/s1']);
+      expect(api.methods, ['PUT']);
+    });
+
+    test('waits for Me without a copy', () async {
+      final answer = Completer<void>();
+      api.me = () => answer.future;
+      final push = await _service(messaging, api);
+      final started = _start(push, opened.add);
+      await pumpEventQueue();
+      expect(opened, isEmpty);
+
+      answer.complete();
+      await started;
+      expect(opened, ['/session/s1']);
+    });
+
+    test('opens once on the next start after Me failed', () async {
+      api.me = offline;
+      final push = await _service(messaging, api);
+      await _start(push, opened.add);
+      expect(opened, isEmpty);
+
+      api.me = null;
+      final container = _containers[push]!..invalidate(meProvider);
+      await container.read(meProvider.future);
+      await _start(push, opened.add);
+      await _start(push, opened.add);
+      await pumpEventQueue();
+      expect(opened, ['/session/s1']);
+
+      // Listened to once, also after the start that gave up.
+      await tap(about('s2'));
+      expect(opened, ['/session/s1', '/session/s2']);
+    });
+
+    // The plugin drops the event then, and keeps the push.
+    test('opens when tapped between a failed start and the next', () async {
+      api.me = offline;
+      final push = await _service(messaging, api, store: await keptMe());
+      await _start(push, opened.add);
+      expect(opened, ['/session/s1']);
+
+      await tap(about('s2'));
+      expect(opened, ['/session/s1']);
+      await _start(push, opened.add);
+      await pumpEventQueue();
+      expect(opened, ['/session/s1', '/session/s2']);
+    });
+
+    test('opens once when tapped while Me loads', () async {
+      final answer = Completer<void>();
+      api.me = () => answer.future;
+      messaging.launching = null;
+      final push = await _service(messaging, api);
+      final started = _start(push, opened.add);
+      await tap(about('s2'));
+      expect(opened, isEmpty);
+
+      answer.complete();
+      await started;
+      await pumpEventQueue();
+      expect(opened, ['/session/s2']);
+    });
+
+    test('never opens after a sign-out while Me loads', () async {
+      final answer = Completer<void>();
+      api.me = () => answer.future;
+      final push = await _service(messaging, api);
+      final started = _start(push, opened.add);
+      await pumpEventQueue();
+      await push.stop();
+      answer.complete();
+      await started;
+      await _start(push, opened.add);
+      await pumpEventQueue();
+      expect(opened, isEmpty);
+    });
+
+    test("doesn't open without a profile", () async {
+      api.me = () async => throw const TikumApiException(
+        403,
+        'Finish setting up your profile first',
+        code: 'PROFILE_REQUIRED',
+      );
+      final push = await _service(messaging, api);
+      await _start(push, opened.add);
+      await pumpEventQueue();
+      expect(opened, isEmpty);
+    });
+
+    // Its device copy of Me is still there.
+    test("doesn't open for a suspended account", () async {
+      api.me = () async => throw const TikumApiException(
+        403,
+        'Your account is suspended',
+        code: 'ACCOUNT_SUSPENDED',
+      );
+      final push = await _service(
+        messaging,
+        api,
+        store: await keptMe(),
+        auth: Suspended(sampleUserId, tikumNow().add(const Duration(days: 1))),
+      );
+      await _start(push, opened.add);
+      await pumpEventQueue();
+      expect(opened, isEmpty);
+    });
   });
 
   group('pushRoute', () {
