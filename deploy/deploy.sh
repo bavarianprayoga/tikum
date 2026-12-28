@@ -12,6 +12,10 @@
 #
 # A commit whose migrations or health check failed is listed in
 # $state/failed and skipped from then on; a newer commit replaces it.
+#
+# Sentry gets one event per commit that doesn't deploy: at once when the commit
+# is listed, and otherwise when two runs in a row fail on it, since most other
+# failures (GitHub, a download) are gone two minutes later.
 set -euo pipefail
 
 repo=bavarianprayoga/tikum
@@ -24,6 +28,43 @@ mkdir -p "$state"
 exec 9>"$state/lock"
 flock --nonblock 9 || exit 0
 
+listed() { grep --quiet --line-regexp "$1" "$state/failed" 2>/dev/null; }
+
+# Sends "Deploy of $1 failed" to the API's Sentry project, once per $1. When
+# Sentry can't be reached, the next run tries again. Each message is its own
+# issue, because Sentry mails only about new ones (Sentry: envelopes).
+report() {
+  [[ $1 != "$(cat "$state/reported" 2>/dev/null)" ]] || return 0
+  local dsn
+  dsn=$(sed -n 's/^SENTRY_DSN=//p' "$dir/api/.env.production")
+  [[ $dsn =~ ^https://.+@(.+)/(.+)$ ]]
+  jq --null-input --compact-output --arg dsn "$dsn" --arg message "Deploy of $1 failed" \
+    --arg id "$(tr -d - </proc/sys/kernel/random/uuid)" '
+    {event_id: $id, dsn: $dsn},
+    {type: "event"},
+    {event_id: $id, timestamp: now, platform: "other", level: "error",
+     environment: "production", message: $message, fingerprint: [$message],
+     extra: {log: "journalctl --user -u tikum-deploy"}}' |
+    curl --fail --silent --show-error --output /dev/null --max-time 30 \
+      --header 'Content-Type: application/x-sentry-envelope' --data-binary @- \
+      "https://${BASH_REMATCH[1]}/api/${BASH_REMATCH[2]}/envelope/"
+  echo "$1" >"$state/reported"
+}
+
+# $state/failing: what the last run failed on, if it failed. Without a commit
+# it's GitHub that didn't answer, reported at most once a day.
+finish() {
+  local status=$? what=${sha:-"the newest commit ($(date +%F))"}
+  if ((status == 0)); then
+    rm -f "$state/failing"
+  elif listed "$what" || [[ $what == "$(cat "$state/failing" 2>/dev/null)" ]]; then
+    report "$what"
+  else
+    echo "$what" >"$state/failing"
+  fi
+}
+trap finish EXIT
+
 # Unauthenticated: 60 requests an hour, the timer makes 30.
 sha=$(curl --fail --silent --show-error \
   "https://api.github.com/repos/$repo/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" |
@@ -32,7 +73,10 @@ sha=$(curl --fail --silent --show-error \
 
 running=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container" 2>/dev/null || true)
 [[ $sha != "$running" ]] || exit 0
-if grep --quiet --line-regexp "$sha" "$state/failed" 2>/dev/null; then exit 0; fi
+if listed "$sha"; then
+  report "$sha"
+  exit 0
+fi
 
 echo "Deploying $sha (running: ${running:-unknown})"
 
