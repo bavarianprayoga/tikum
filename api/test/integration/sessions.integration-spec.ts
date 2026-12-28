@@ -10,6 +10,7 @@ import {
   type MySessionsScope,
   type Viewer,
 } from '../../src/sessions/data/session.query.js';
+import { SessionRepository } from '../../src/sessions/data/session.repository.js';
 import { mySessionsQuerySchema } from '../../src/sessions/http/session.schemas.js';
 import { ParticipantQuery } from '../../src/participants/data/participant.query.js';
 import {
@@ -489,6 +490,39 @@ describe('ParticipantQuery', () => {
     }));
 });
 
+describe('SessionRepository', () => {
+  // A session without its end job stayed `open` for good, and nobody was told.
+  it('lists the sessions past their end that no job finished, the latest first', () =>
+    rolledBack(async (trx) => {
+      const area = await fixtureArea(trx);
+      const host = await createUser(trx, 'host');
+      const ended = (end: string, status: SessionOverrides['status']) => {
+        const at = new Date(end).getTime();
+        return insertSession(trx, host, area, {
+          status,
+          start_time: new Date(at - 2 * 3600e3),
+          end_time: new Date(at),
+          ...(status === 'cancelled' && { cancel_reason: 'host' }),
+        });
+      };
+      const open = await ended('2026-12-20T09:00:00Z', 'open');
+      const confirmed = await ended('2026-12-20T10:00:00Z', 'confirmed');
+      const others = [
+        await ended('2026-12-20T09:00:00Z', 'finished'),
+        await ended('2026-12-20T09:00:00Z', 'cancelled'),
+        await ended('2026-12-20T11:00:00Z', 'confirmed'),
+      ];
+
+      const ids = await new SessionRepository().unfinishedSince(
+        trx,
+        new Date('2026-12-20T11:00:00Z'),
+      );
+      // The local database can hold other sessions.
+      const mine = [open, confirmed, ...others];
+      expect(ids.filter((id) => mine.includes(id))).toEqual([confirmed, open]);
+    }));
+});
+
 describe('PgBossJobScheduler', () => {
   const boss = new PgBoss({
     connectionString: process.env.DATABASE_URL!,
@@ -568,6 +602,7 @@ describe('PgBossJobScheduler', () => {
       'auth-user-delete',
       'chat-message-push',
       'notification-delivery',
+      'session-overdue',
       'storage-orphans',
     ]);
     // A delivery job that expires while firebase-admin is still retrying, for

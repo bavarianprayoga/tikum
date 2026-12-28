@@ -284,6 +284,18 @@ export class SessionRepository {
     return row !== undefined;
   }
 
+  /** Ids of the sessions that ended before `before` but are still `open` or `confirmed`, the latest first. */
+  async unfinishedSince(db: Executor, before: Date): Promise<string[]> {
+    const rows = await db
+      .selectFrom('sessions')
+      .select('id')
+      .where('status', 'in', ['open', 'confirmed'])
+      .where('end_time', '<', before)
+      .orderBy('end_time', 'desc')
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
   /** User ids of the session's joined participants, the host included. */
   async participantIds(db: Executor, sessionId: string): Promise<string[]> {
     const rows = await db

@@ -35,25 +35,25 @@ await boss.work('notification-delivery', { batchSize: 1, pollingIntervalSeconds:
 
 Every worker takes one job per fetch, so each job retries on its own. A worker polls every 2 s by default, which would deliver one push per queue every 2 s. The two delivery queues therefore run 5 workers per process ([pg-boss: workers](https://pgboss.io/api/workers)). After a job, a worker of any queue fetches again at once instead of at its next poll, until a fetch finds nothing: `JobsService` calls `notifyWorker(id)` with the worker's own id when the handler ends. Without that, a burst drains one job per worker and poll, because a transaction that creates many jobs sends one NOTIFY: 25 pushes for a cancelled session took about 2 minutes. `localConcurrency` returns only the first worker's id, so each of the 5 is its own `work()`.
 
-The delivery queues, `auth-user-delete` and `storage-orphans` are `notify` queues. Their jobs are runnable when created, so the insert also runs `pg_notify` in the same transaction. The notification is delivered at commit and wakes that queue's workers at once. pg-boss's listener (`useListenNotify`) holds one dedicated connection outside the pool for this. It needs a session-pinned connection, which the session pooler on port 5432 provides; the transaction pooler doesn't. While the listener is up, these workers poll only every 30 s as a backstop (pg-boss's `notifyPollingIntervalSeconds` default). While it's down, the delivery workers fall back to every 0.5 s, pg-boss's minimum. `createQueue` leaves a queue that already exists unchanged, so `JobsService` also calls `updateQueue` with every queue's options. That is how a changed policy reaches queues that already exist, but only for the jobs created after it ([§ Retry policy](#retry-policy)). `updateQueue` changes only the options it's given, so an option taken out of a policy keeps its old value. The session queues can't use NOTIFY: their jobs are created with a future `startAfter`, and pg-boss sends no NOTIFY for those. Their workers poll every 30 s instead of pg-boss's default 2 s. A transition or reminder can therefore run up to 30 s after its instant, and the handlers allow for that: each one compares against `expected_at`, not the time it runs ([§ Idempotency](#idempotency)).
+The delivery queues, `auth-user-delete` and the daily queues are `notify` queues. Their jobs are runnable when created, so the insert also runs `pg_notify` in the same transaction. The notification is delivered at commit and wakes that queue's workers at once. pg-boss's listener (`useListenNotify`) holds one dedicated connection outside the pool for this. It needs a session-pinned connection, which the session pooler on port 5432 provides; the transaction pooler doesn't. While the listener is up, these workers poll only every 30 s as a backstop (pg-boss's `notifyPollingIntervalSeconds` default), and `session-overdue`'s once an hour, since it runs once a day. While it's down, the delivery workers fall back to every 0.5 s, pg-boss's minimum. `createQueue` leaves a queue that already exists unchanged, so `JobsService` also calls `updateQueue` with every queue's options. That is how a changed policy reaches queues that already exist, but only for the jobs created after it ([§ Retry policy](#retry-policy)). `updateQueue` changes only the options it's given, so an option taken out of a policy keeps its old value. The session queues can't use NOTIFY: their jobs are created with a future `startAfter`, and pg-boss sends no NOTIFY for those. Their workers poll every 30 s instead of pg-boss's default 2 s. A transition or reminder can therefore run up to 30 s after its instant, and the handlers allow for that: each one compares against `expected_at`, not the time it runs ([§ Idempotency](#idempotency)).
 
-pg-boss is the API's main database traffic when nobody uses the app, so it decides the hosted project's idle egress. With NOTIFY the workers make about 0.5 fetches/s: 10 delivery workers, `auth-user-delete`, `storage-orphans` and 4 session workers, each fetching every 30 s. Without it the delivery queues would need the 0.5 s poll, about 22 fetches/s in all and 500 MB/day of shared-pooler egress. Draining a queue adds one empty fetch per wake-up and nothing at rest.
+pg-boss is the API's main database traffic when nobody uses the app, so it decides the hosted project's idle egress. With NOTIFY the workers make about 0.5 fetches/s: 10 delivery workers, `auth-user-delete`, `storage-orphans` and 4 session workers, each fetching every 30 s (`session-overdue` adds one an hour). Without it the delivery queues would need the 0.5 s poll, about 22 fetches/s in all and 500 MB/day of shared-pooler egress. Draining a queue adds one empty fetch per wake-up and nothing at rest.
 
 `JobsModule` also runs three of pg-boss's housekeeping loops less often than their defaults ([pg-boss: constructor](https://pgboss.io/api/constructor)):
 
 | Setting | Default | Tikum | Why |
 | --- | --- | --- | --- |
 | `flowIntervalSeconds` | 5 | 3600 | The flow resolver reads every queue's settings on each pass, only to unblock jobs created with `dependsOn`. Tikum creates none. Lower it before using flows: a dependent job could wait an hour or more after its parent completes. |
-| `cronWorkerIntervalSeconds` | 5 | 45 (the maximum) | The only schedule is `storage-orphans`, which may start up to 40 s later. |
+| `cronWorkerIntervalSeconds` | 5 | 45 (the maximum) | The two schedules are daily, and may start up to 40 s later. |
 | `queueCacheIntervalSeconds` | 60 | 3600 | Queue options change only at startup, and `updateQueue` refreshes the queue's cache entry itself. |
 
 Measured idle for 5 minutes against a local Postgres 17 (26 Dec 2026), the API receives about 745 MB a month in 84,000 statements a day, down from 2,830 MB and 152,000 with the defaults. TLS and the pooler add to that on hosted. Just over half of what remains is the workers' fetches. The rest is supervision, the cron check every 30 s and the heartbeats.
 
 A handler's error is logged as a warning with the queue and job id, then rethrown: pg-boss records failures in `pgboss.job.output` but doesn't log them.
 
-`JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it, creates the queues and registers the `storage-orphans` cron schedule; `schedule()` keeps one schedule per queue name, so each start rewrites the same row. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). `compose.yaml` gives the container a `stop_grace_period` of 40 s, so Docker doesn't kill the process during that wait. Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
+`JobsModule` owns the `PgBoss` instance. `JobsService.onModuleInit` starts it, creates the queues and registers the cron schedules of `storage-orphans` and `session-overdue`; `schedule()` keeps one schedule per queue name, so each start rewrites the same row. `beforeApplicationShutdown` calls `stop({ graceful: true })`, which waits up to 30 s for running handlers. It runs before `onApplicationShutdown`, where `DatabaseModule` ends the Kysely pool the handlers write with ([NestJS: lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events)). `compose.yaml` gives the container a `stop_grace_period` of 40 s, so Docker doesn't kill the process during that wait. Application services schedule jobs through the `JobScheduler` port (`src/jobs/job-scheduler.ts`, adapter `PgBossJobScheduler`), so domain code doesn't import pg-boss.
 
-The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers its four workers with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`), and so are `auth-user-delete`, by `UsersService`, and `storage-orphans`, by `UploadsService`.
+The handlers live in the module that owns the data they change, not in `jobs/`. `SessionJobsService` (`src/sessions/session-jobs.service.ts`) registers the workers of the four session queues and `session-overdue` with `JobsService.work()` from `onApplicationBootstrap`, which Nest calls after every module's `onModuleInit`, so pg-boss has started by then. `SessionsModule` imports `JobsModule` both to schedule and to register workers, and `JobsModule` imports no feature module, so the graph stays acyclic ([architecture.md § Module layout](architecture.md#module-layout)). The delivery workers are registered the same way, by `NotificationsService` (`notification-delivery`) and `ChatsService` (`chat-message-push`), and so are `auth-user-delete`, by `UsersService`, and `storage-orphans`, by `UploadsService`.
 
 ### Scheduling inside a transaction
 
@@ -94,6 +94,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted or archived |
 | [`auth-user-delete`](#auth-user-delete) | `DELETE /me` | Immediately | Soft-delete the Auth user |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
+| [`session-overdue`](#session-overdue) | `boss.schedule` (cron) | Daily, 09:00 Asia/Jakarta | Tell Sentry about sessions that no job finished |
 
 All session jobs carry `{ session_id, expected_at }`, where `expected_at` is the instant the job was scheduled for. Their `singletonKey` is `{session_id}` (reminders: `{session_id}:{kind}`), with at most one queued job per session and purpose. Publishing creates them with `insert()`, one statement per queue: a session is published once, under its row lock or in the transaction that creates it, and has no jobs before that. A deadline edit upserts the same key with the new `startAfter`, which moves the job instead of adding a second one. On a `standard` queue `singletonKey` alone doesn't deduplicate `send()`; `upsert()` does ([pg-boss: jobs](https://pgboss.io/api/jobs)).
 
@@ -104,7 +105,7 @@ All session jobs carry `{ session_id, expected_at }`, where `expected_at` is the
 | Session jobs | 5 | 30 s | yes | none | 300 |
 | `notification-delivery`, `chat-message-push` | 3 | 10 s | yes | none | 360 |
 | `auth-user-delete` | 18 | 30 s | yes | 3600 s | 60 |
-| `storage-orphans` | 1 | 600 s | no | none | 1800 |
+| `storage-orphans`, `session-overdue` | 1 | 600 s | no | none | 1800 |
 
 A handler throws only for transient failures (database or network errors). A business precondition that no longer holds is a normal, successful no-op. Finished jobs, failed ones included, are kept 7 days for inspection (`deleteAfterSeconds`, the default). Queued jobs are deleted 14 days after they become due without running (`retentionSeconds`, the default), which only matters after a long outage.
 
@@ -204,9 +205,20 @@ Daily. Lists objects older than 24 hours in each bucket and removes those whose 
 
 Each bucket is checked against its own columns: `avatars` against `profiles.photo_path`, `session-covers` against `sessions.cover_photo_path`, `chat-media` against both `message_attachments` columns. The candidates are read in one query per bucket from `storage.objects` (`created_at`), which the API's `postgres` role can read; Storage's `list()` works one folder at a time. They're removed through Storage, never as rows, in requests of at most 1,000 paths, Storage's per-request limit. A failed removal fails the run, and the retry lists what is left.
 
+### `session-overdue`
+
+Daily. Sends one event to Sentry ([architecture.md § Error tracking](architecture.md#error-tracking)) while any session is still `open` or `confirmed` an hour or more after its `end_time`. The three transition jobs make up for each other ([§ session-end](#session-end)), so that happens only when they used up their retries, or never existed, as for rows inserted by SQL. The app hides such a session or shows it as ended, but its host can't mark attendance, and a pending request on it never expires.
+
+The event has the number of sessions and the id of the one that ended last. That id is also the event's fingerprint: Sentry mails only about a new issue, so the next stuck session opens its own. The job changes nothing, because finishing a session late notifies its participants. This lists them all:
+
+```sql
+select id, status, end_time from sessions
+where status in ('open', 'confirmed') and end_time < now() - interval '1 hour' order by end_time desc;
+```
+
 ## Time zone
 
-pg-boss compares `startAfter` instants in UTC, so session jobs need no time zone. Cron schedules take a `tz` option. `storage-orphans` uses `tz: 'Asia/Jakarta'` ([conventions.md § Time](api/conventions.md#time)).
+pg-boss compares `startAfter` instants in UTC, so session jobs need no time zone. Cron schedules take a `tz` option. Both schedules use `tz: 'Asia/Jakarta'` ([conventions.md § Time](api/conventions.md#time)).
 
 ## References
 

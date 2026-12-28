@@ -1,4 +1,5 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
 import { Kysely } from 'kysely';
 import type { Database, Executor } from '../database/executor.js';
 import type { SessionJobData } from '../jobs/job-scheduler.js';
@@ -7,6 +8,12 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SessionRepository } from './data/session.repository.js';
 import type { ReminderKind, Session } from './domain/session.js';
 import { SessionsService } from './sessions.service.js';
+
+/**
+ * `session-overdue` reports a session this long after its end: `session-end`
+ * runs within half a minute of it, and its retries take up to 31 minutes.
+ */
+const OVERDUE_AFTER_MS = 60 * 60 * 1000;
 
 export type ReminderJobData = SessionJobData & { kind: ReminderKind };
 
@@ -42,6 +49,7 @@ export class SessionJobsService implements OnApplicationBootstrap {
     await this.jobs.work<ReminderJobData>('session-reminder', (data) =>
       this.reminder(data, new Date()),
     );
+    await this.jobs.work('session-overdue', () => this.reportOverdue());
   }
 
   /**
@@ -147,6 +155,23 @@ export class SessionJobsService implements OnApplicationBootstrap {
           : await this.sessions.participantIds(trx, session.id),
       );
     });
+  }
+
+  /**
+   * `session-overdue`: one Sentry event while any session should have ended
+   * but hasn't. Sentry mails only about a new issue, so the latest session
+   * names the issue, and another stuck one opens the next.
+   */
+  async reportOverdue(): Promise<void> {
+    const ids = await this.sessions.unfinishedSince(
+      this.db,
+      new Date(Date.now() - OVERDUE_AFTER_MS),
+    );
+    if (ids.length === 0) return;
+    captureException(
+      new Error(`${ids.length} sessions are past their end, latest ${ids[0]}`),
+      { fingerprint: ['session-overdue', ids[0]] },
+    );
   }
 
   /** Runs a handler in a transaction that has locked the job's session. */

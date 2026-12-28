@@ -9,6 +9,7 @@ import { PgBoss } from 'pg-boss';
 import { captureOncePerMinute } from '../common/error-tracking.js';
 import {
   DELIVERY_QUEUES,
+  MAINTENANCE_QUEUES,
   SESSION_QUEUES,
   type AccountQueue,
   type DeliveryQueue,
@@ -45,7 +46,7 @@ const AUTH_USER_DELETE_QUEUE_OPTIONS = {
   expireInSeconds: 60,
   notify: true,
 };
-const STORAGE_ORPHANS_QUEUE_OPTIONS = {
+const MAINTENANCE_QUEUE_OPTIONS = {
   retryLimit: 1,
   retryDelay: 600,
   retryBackoff: false,
@@ -71,6 +72,13 @@ const DELIVERY_WORK_OPTIONS = { pollingIntervalSeconds: 0.5 };
 const SESSION_WORK_OPTIONS = { pollingIntervalSeconds: 30 };
 
 /**
+ * `session-overdue` runs once a day and its NOTIFY wakes the worker, so the
+ * backstop poll is hourly: every 30 s it would add to the hosted project's
+ * egress (jobs.md § Setup).
+ */
+const SESSION_OVERDUE_WORK_OPTIONS = { notifyPollingIntervalSeconds: 3600 };
+
+/**
  * Owns the `PgBoss` lifecycle and its workers. Modules that own a queue's
  * data register their handler with `work()` from `onApplicationBootstrap`,
  * which Nest calls after every `onModuleInit`, so pg-boss has started by then
@@ -84,7 +92,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
 
   constructor(private readonly boss: PgBoss) {}
 
-  /** Creates or migrates the `pgboss` schema, then the queues and the `storage-orphans` schedule. */
+  /** Creates or migrates the `pgboss` schema, then the queues and the schedules. */
   async onModuleInit(): Promise<void> {
     // Without a listener an 'error' event crashes the process.
     this.boss.on('error', (error) => {
@@ -112,19 +120,19 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
       [SESSION_QUEUES, SESSION_QUEUE_OPTIONS],
       [DELIVERY_QUEUES, DELIVERY_QUEUE_OPTIONS],
       [['auth-user-delete'], AUTH_USER_DELETE_QUEUE_OPTIONS],
-      [['storage-orphans'], STORAGE_ORPHANS_QUEUE_OPTIONS],
+      [MAINTENANCE_QUEUES, MAINTENANCE_QUEUE_OPTIONS],
     ] as const)
       for (const name of names) {
         await this.boss.createQueue(name, options);
         await this.boss.updateQueue(name, options);
       }
-    // Daily at 03:00 WIB (jobs.md § Time zone). One schedule per queue name:
-    // every start rewrites the same row instead of adding one (pg-boss: scheduling).
-    await this.boss.schedule('storage-orphans', '0 3 * * *', null, {
-      tz: 'Asia/Jakarta',
-    });
+    // Daily, in WIB (jobs.md § Time zone). One schedule per queue name: every
+    // start rewrites the same row instead of adding one (pg-boss: scheduling).
+    const tz = 'Asia/Jakarta';
+    await this.boss.schedule('storage-orphans', '0 3 * * *', null, { tz });
+    await this.boss.schedule('session-overdue', '0 9 * * *', null, { tz });
     this.logger.log(
-      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES, 'auth-user-delete', 'storage-orphans'].join(', ')}`,
+      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES, 'auth-user-delete', ...MAINTENANCE_QUEUES].join(', ')}`,
     );
   }
 
@@ -153,6 +161,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
           batchSize: 1,
           ...(delivery && DELIVERY_WORK_OPTIONS),
           ...(session && SESSION_WORK_OPTIONS),
+          ...(queue === 'session-overdue' && SESSION_OVERDUE_WORK_OPTIONS),
         },
         async ([job]) => {
           try {

@@ -31,7 +31,7 @@ import { JobsService } from './jobs.service.js';
           // which nothing here uses. Lower this if something does: such a job
           // could wait an hour or more after its parent completes.
           flowIntervalSeconds: 3600,
-          // The maximum. The one schedule may start up to 40 s later.
+          // The maximum. The daily jobs may start up to 40 s later.
           cronWorkerIntervalSeconds: 45,
           // Queue options change only at startup, through `updateQueue`,
           // which refreshes the queue's cache entry itself.
