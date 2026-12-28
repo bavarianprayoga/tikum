@@ -7,10 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_state.dart' show Ready, authProvider;
 import '../clock.dart';
+import '../local_store.dart';
 import '../models/json.dart';
 import '../models/session_summary.dart' show attendanceWindow;
 import '../permission_turn.dart';
-import '../providers.dart' show meProvider;
+import '../providers.dart' show localStoreProvider, meProvider;
 import 'tikum_api.dart';
 
 /// Whether this build can receive push: Android only for now. Web push
@@ -66,7 +67,8 @@ abstract interface class PushService {
   /// Once the user has a profile: asks for permission, registers the token
   /// and listens. [open] goes to an in-app location (a tapped push);
   /// [show] gets a push that arrived in the foreground. Calling it again
-  /// while started only registers the token if that failed before.
+  /// while started only registers the token if that failed before or its
+  /// last registration is a day old by now.
   Future<void> start({
     required void Function(String location) open,
     required void Function(PushMessage message) show,
@@ -125,8 +127,19 @@ class FcmPushService implements PushService {
   static bool _permissionAsked = false;
   String? _token;
 
-  /// Whether the last registration failed: the next [start] tries again.
-  bool _failed = false;
+  /// Whether this run hasn't registered the token, as that failed or it was
+  /// [_noted]: the next [start] looks again.
+  bool _due = false;
+
+  /// The note of the last registration, `{token, at}`, in the account's
+  /// [LocalStore].
+  static const _noteKey = 'device_token';
+
+  /// Whether [stop] ran. This service keeps no note from then on, so a
+  /// DELETE that reaches the API late can't leave one behind.
+  bool _stopped = false;
+
+  LocalStore? get _notes => _stopped ? null : _ref.read(localStoreProvider);
 
   /// The last registration, for [stop] to wait for. Never fails.
   Future<void> _registering = Future.value();
@@ -144,8 +157,12 @@ class FcmPushService implements PushService {
     required void Function(String location) open,
     required void Function(PushMessage message) show,
   }) async {
+    // Suspending the account deleted its tokens at the API.
+    if (_ref.read(authProvider).suspended) {
+      unawaited(_notes?.delete(_noteKey));
+    }
     if (_started) {
-      if (_failed) await _registerToken();
+      if (_due) await _registerToken();
       return;
     }
     _started = true;
@@ -243,16 +260,36 @@ class FcmPushService implements PushService {
     }
   }
 
-  /// Registers the token FCM has now, unless the user signed out meanwhile.
+  /// Registers the token FCM has now, unless it's [_noted] or the user
+  /// signed out meanwhile.
   Future<void> _registerToken() async {
     try {
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
-      if (token != null && _started) await _register(token);
+      if (token == null) return;
+      final noted = await _noted(token);
+      if (!_started) return;
+      if (noted) {
+        _token = token;
+        _due = true;
+      } else {
+        await _register(token);
+      }
     } on Object catch (_) {
       // No connection or no Play services.
-      _failed = true;
+      _due = true;
     }
+  }
+
+  /// Whether the account registered [token] less than a day ago. A note from
+  /// the future (the clock was set back) doesn't count.
+  Future<bool> _noted(String token) async {
+    final note = await _notes?.read(_noteKey);
+    if (note is! Map || note['token'] != token) return false;
+    final at = DateTime.tryParse('${note['at']}');
+    if (at == null) return false;
+    final age = tikumNow().difference(at);
+    return !age.isNegative && age < const Duration(days: 1);
   }
 
   Future<void> _register(String token) {
@@ -260,15 +297,17 @@ class FcmPushService implements PushService {
     return _registering = _send(token);
   }
 
-  /// PUT /me/device-token {token}.
+  /// PUT /me/device-token {token}, noted once the API has it.
   Future<void> _send(String token) async {
+    final at = tikumNow().toIso8601String();
     try {
       await _ref
           .read(apiProvider)
           .put('/me/device-token', body: {'token': token});
-      _failed = false;
+      _due = false;
+      await _notes?.write(_noteKey, {'token': token, 'at': at});
     } on Object catch (_) {
-      _failed = true;
+      _due = true;
     }
   }
 
@@ -280,7 +319,11 @@ class FcmPushService implements PushService {
     _started = false;
     final subscriptions = [..._subscriptions];
     _subscriptions.clear();
+    _stopped = true;
     try {
+      // First: my own reset link keeps the store, and the app can close
+      // before a sign-out empties it.
+      await _ref.read(localStoreProvider)?.delete(_noteKey);
       for (final subscription in subscriptions) {
         await subscription.cancel();
       }

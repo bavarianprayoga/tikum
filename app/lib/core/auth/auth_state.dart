@@ -22,6 +22,8 @@ sealed class AuthState {
     NeedsProfile() || Suspended() || Ready() => true,
   };
 
+  bool get suspended => this is Suspended;
+
   @override
   bool operator ==(Object other) =>
       other is AuthState &&
