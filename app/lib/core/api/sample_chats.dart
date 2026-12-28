@@ -305,7 +305,6 @@ class _ChatStore {
       'media_type': a['media_type'],
       'file_path': a['file_path'],
       'url': a['file_path'],
-      'url_expires_at': null,
       'thumbnail_path': isVideo ? a['thumbnail_path'] ?? a['file_path'] : null,
       'thumbnail_url': isVideo ? a['thumbnail_path'] ?? a['file_path'] : null,
       'duration_seconds': isVideo ? a['duration_seconds'] : null,
@@ -419,7 +418,6 @@ class _ChatStore {
           a['media_type'] as String,
       ],
       'location': m['location'],
-      'sent_at': m['sent_at'],
     };
   }
 
@@ -484,8 +482,10 @@ class _ChatStore {
       'unread_count': _unread(room),
       'last_message': last == null ? null : _previewJson(last),
       'created_at': room['created_at'],
-      if (withMembers && otherId != null)
-        'other_last_seen_at': _otherLastSeen(room, otherId),
+      if (withMembers)
+        'other_last_seen_at': otherId == null
+            ? null
+            : _otherLastSeen(room, otherId),
       if (withMembers) 'pinned_message': _pinnedJson(room),
       if (withMembers) 'is_host': session?['host_id'] == _me,
       if (withMembers)
@@ -493,7 +493,6 @@ class _ChatStore {
           for (final m in roomMembers)
             {
               'user': _b._summaryJson(m['user_id'] as String),
-              'joined_at': m['joined_at'],
               'last_read_at': m['last_read_at'],
             },
         ],

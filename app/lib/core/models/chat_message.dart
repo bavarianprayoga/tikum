@@ -244,8 +244,9 @@ class ChatMessage {
   /// `text` or `system`.
   final String kind;
 
-  /// System messages: `group_created`, `member_added`, `joined_session`,
-  /// `left_session`, `rescheduled` or `cancelled`.
+  /// System messages: `group_created`, `member_added`, `left_group`,
+  /// `joined_session`, `left_session`, `rescheduled`, `cancelled` or
+  /// `message_pinned`.
   final String? event;
 
   /// The added person of a `member_added` event.
@@ -319,6 +320,7 @@ class ChatMessage {
       'group_created' => '$who created the group',
       'member_added' =>
         '$who added ${subject?.firstName ?? 'someone'} to the group',
+      'left_group' => '$who left the group',
       'joined_session' => '$who joined the session',
       'left_session' => '$who left the session',
       'rescheduled' => '$who rescheduled the session',

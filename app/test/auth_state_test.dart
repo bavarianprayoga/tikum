@@ -11,6 +11,7 @@ import 'package:tikum/core/api/tikum_api.dart'
         TikumApiException,
         apiTransportProvider,
         connectionErrorMessage;
+import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/auth/auth_gateway.dart';
 import 'package:tikum/core/auth/auth_state.dart';
 
@@ -150,14 +151,48 @@ class _StubAuth extends supabase.GoTrueClient {
     String? emailRedirectTo,
   }) async {
     calls.add('updateUser ${attributes.password}');
+    current = attributes.currentPassword;
     return supabase.UserResponse.fromJson({});
   }
+
+  /// The current password the last [updateUser] sent along.
+  String? current;
+
+  @override
+  supabase.User? get currentUser => const supabase.User(
+    id: sampleUserId,
+    appMetadata: {},
+    userMetadata: {},
+    aud: 'authenticated',
+    email: 'dio@example.com',
+    createdAt: '2025-11-01T00:00:00Z',
+  );
+
+  @override
+  Future<supabase.AuthResponse> signInWithPassword({
+    String? email,
+    String? phone,
+    required String password,
+    String? captchaToken,
+  }) async {
+    calls.add('signIn $email $password');
+    return supabase.AuthResponse();
+  }
+}
+
+/// A phone with the push token `this-phone`.
+class _Push extends Fake implements PushService {
+  @override
+  Future<String?> tokenToKeep() async => 'this-phone';
 }
 
 /// The API stand-in: records each request, throws [failure] when set.
 class FakeTransport implements ApiTransport {
   Object? failure;
   final requests = <String>[];
+
+  /// The body of the last request.
+  Object? body;
 
   @override
   Future<Object?> request(
@@ -167,6 +202,7 @@ class FakeTransport implements ApiTransport {
     Object? body,
   }) async {
     requests.add('$method $path');
+    this.body = body;
     final f = failure;
     if (f != null) throw f;
     return null;
@@ -353,6 +389,26 @@ void main() {
       expect(gateway.calls, ['changePassword', 'changePassword']);
     });
 
+    // Without the token, the account's other phones would keep its push.
+    for (final (push, token) in [(_Push(), 'this-phone'), (null, null)]) {
+      test('a changed password leaves push on $token only', () async {
+        final transport = FakeTransport();
+        container = ProviderContainer(
+          overrides: [
+            authProvider.overrideWith(
+              () => AuthNotifier(const Ready(sampleUserId), gateway),
+            ),
+            apiTransportProvider.overrideWithValue(transport),
+            pushServiceProvider.overrideWithValue(push),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await notifier().changePassword('oldpass12', 'newpass12');
+        expect(transport.body, {'device_token': token});
+      });
+    }
+
     test('a changed password posts the System tab notice', () async {
       final transport = FakeTransport();
       container = ProviderContainer(
@@ -529,6 +585,20 @@ void main() {
         'reset dio@example.com tikum://auth-callback',
         'updateUser newpass12',
       ]);
+    });
+
+    // "Require current password" refuses a change without it.
+    test('sends the current password with the new one', () async {
+      final auth = _StubAuth();
+      await SupabaseAuthGateway(
+        auth,
+      ).changePassword(currentPassword: 'oldpass12', newPassword: 'newpass12');
+
+      expect(auth.calls, [
+        'signIn dio@example.com oldpass12',
+        'updateUser newpass12',
+      ]);
+      expect(auth.current, 'oldpass12');
     });
 
     test('an expired link on the auth stream is dropped, a valid one '

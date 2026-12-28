@@ -20,7 +20,6 @@ class UserProfile {
     this.mutualFriends = const [],
     this.friendsCount = 0,
     this.canSeeFriends = true,
-    this.createdAt,
   });
 
   /// The JSON is flat: ProfileSummary fields (with the flat
@@ -43,7 +42,6 @@ class UserProfile {
         .toList(),
     friendsCount: intOrNull(json['friends_count']) ?? 0,
     canSeeFriends: json['can_see_friends'] as bool? ?? true,
-    createdAt: parseTimeOrNull(json['created_at']),
   );
 
   final ProfileSummary user;
@@ -69,7 +67,6 @@ class UserProfile {
   /// Their `friends_visibility` lets me open their friends list (always
   /// on my own profile). The count shows either way.
   final bool canSeeFriends;
-  final DateTime? createdAt;
 
   String get id => user.id;
   String get name => user.name;
@@ -119,7 +116,6 @@ class UserProfile {
     'friendship': friendship?.toJson(),
     'can_see_friends': canSeeFriends,
     'hosting_soon': hostingSoon.map((s) => s.toJson()).toList(),
-    'created_at': timeToJson(createdAt),
   };
 }
 

@@ -5,13 +5,12 @@
   "email": "alvin@mail.com",
   "photo_path": null,
   "photo_url": null,
-  "home_district": {"code": "36.74.03", "name": "Pondok Aren", "city": "Tangerang Selatan", "city_label": "South Tangerang"},
+  "home_district": {"code": "36.74.03", "name": "Pondok Aren", "city_label": "South Tangerang"},
   "message_permission": "everyone",
   "interests": [
     {"id": 1, "name": "Sports", "slug": "sports"},
     {"id": 2, "name": "Games", "slug": "games"}
   ],
-  "created_at": "2025-09-01T10:00:00+07:00",
   "hosted_count": 3,
   "attended_count": 24,
   "attendance_recorded_count": 24,

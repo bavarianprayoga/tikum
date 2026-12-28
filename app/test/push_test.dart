@@ -562,6 +562,18 @@ void main() {
       expect(api.methods, ['PUT', 'PUT']);
     });
 
+    // Another phone's password change may have deleted this one's token.
+    test('is gone after a password change', () async {
+      final container = await open(store);
+      final push = container.read(pushServiceProvider)!;
+      expect(await push.tokenToKeep(), 'token');
+      expect(store.kept, isNot(contains('device_token')));
+
+      await _start(push);
+      await _start(push);
+      expect(api.methods, ['PUT', 'PUT']);
+    });
+
     // My own reset link keeps the store, and the app can close before a
     // sign-out empties it.
     test('is gone before the token is deleted', () async {

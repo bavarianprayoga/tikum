@@ -78,6 +78,12 @@ abstract interface class PushService {
   /// throws, so it can't block signing out.
   Future<void> stop();
 
+  /// After a password change, which leaves the account's push only on this
+  /// phone (me.md § POST /me/password-changed): its token, null without one.
+  /// The next [start] registers it again, as the API may not have it. Never
+  /// throws.
+  Future<String?> tokenToKeep();
+
   /// Whether Android lets Tikum show notifications already: always below
   /// Android 13, where the permission comes with the install. Onboarding
   /// leaves out its Notifications step then. Never throws.
@@ -235,6 +241,20 @@ class FcmPushService implements PushService {
       // No Play services: the app works without push.
     }
     await _registerToken();
+  }
+
+  @override
+  Future<String?> tokenToKeep() async {
+    _due = true;
+    try {
+      await _notes?.delete(_noteKey);
+      return _token ??
+          // ignore: deprecated_member_use
+          await _messaging.getToken().timeout(const Duration(seconds: 5));
+    } on Object catch (_) {
+      // No connection or no Play services.
+      return null;
+    }
   }
 
   @override

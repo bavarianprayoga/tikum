@@ -207,7 +207,7 @@ const List<String> _sessionColumns = [
 ///
 /// Loads the thesis-shaped fixtures in `assets/sample/` once, answers the
 /// routes of Tabel 3.38 that the app needs, computes the derived fields
-/// (joined_count, my_participation_status, friends_going, is_friend, ...)
+/// (joined_count, my_participation_status, friends_going, ...)
 /// from the rows, and applies join / leave / invitation and host mutations
 /// (create, edit, reschedule, cancel, approve, attendance, invite, drafts)
 /// in memory.
@@ -268,7 +268,6 @@ class SampleBackend {
       'photo_path': me['photo_path'],
       'home_district_code': home?['code'],
       'message_permission': me['message_permission'],
-      'created_at': me['created_at'],
       'attended_count': me['attended_count'],
       'joined_count': me['attendance_recorded_count'],
       'hosted_count': me['hosted_count'],
@@ -351,7 +350,7 @@ class SampleBackend {
           'items': _categories.map(_categoryJson).toList(),
         };
       case ('GET', ['areas', 'districts']):
-        return <String, Object?>{'items': _districtList(params)};
+        return <String, Object?>{'items': _districtList()};
       case ('GET', ['home']):
         return _home(params);
       case ('GET', ['sessions']):
@@ -430,7 +429,9 @@ class SampleBackend {
       case ('GET', ['places', final placeId]):
         return _placeDetails(placeId);
       case ('GET', ['areas', 'nearby']):
-        return {'items': _nearbyAreas(_pointParam(params), params['limit'])};
+        return {
+          'items': _nearestAreas(_pointParam(params)).map(_areaJson).toList(),
+        };
     }
     throw TikumApiException(404, 'Not found: $path');
   }
@@ -531,7 +532,6 @@ class SampleBackend {
     'name': a['name'],
     'district': a['district'],
     'district_code': a['district_code'],
-    'city': a['city'],
     'city_label': a['city_label'],
   };
 
@@ -539,37 +539,21 @@ class SampleBackend {
   _Row _districtJson(_Row d) => {
     'code': d['code'],
     'name': d['name'],
-    'city': d['city'],
     'city_label': d['city_label'],
   };
 
   _Row? _districtByCode(Object? code) =>
       _districts.where((d) => d['code'] == code).firstOrNull;
 
-  /// GET /areas/districts (?q= prefix of the name): by name, then city.
-  List<_Row> _districtList(Map<String, String> params) {
-    final q = params['q']?.trim().toLowerCase();
-    if (params.containsKey('q') && (q == null || q.isEmpty)) {
-      throw const TikumApiException(
-        400,
-        'q must not be empty.',
-        code: 'VALIDATION_FAILED',
-      );
-    }
-    final rows =
-        _districts
-            .where(
-              (d) =>
-                  q == null ||
-                  (d['name'] as String).toLowerCase().startsWith(q),
-            )
-            .toList()
-          ..sort((a, b) {
-            final byName = (a['name'] as String).compareTo(b['name'] as String);
-            return byName != 0
-                ? byName
-                : (a['city'] as String).compareTo(b['city'] as String);
-          });
+  /// GET /areas/districts: by name, then city.
+  List<_Row> _districtList() {
+    final rows = [..._districts]
+      ..sort((a, b) {
+        final byName = (a['name'] as String).compareTo(b['name'] as String);
+        return byName != 0
+            ? byName
+            : (a['city'] as String).compareTo(b['city'] as String);
+      });
     return rows.map(_districtJson).toList();
   }
 
@@ -760,7 +744,6 @@ class SampleBackend {
         for (final c in _categories)
           if (_interestIds.contains(c['id'])) _categoryJson(c),
       ],
-      'created_at': _me['created_at'],
       'hosted_count': _me['hosted_count'],
       'attended_count': _me['attended_count'],
       'attendance_recorded_count': _me['joined_count'],
@@ -1844,8 +1827,8 @@ class SampleBackend {
 
   /// PATCH /sessions/{id}/participants/{user_id} {status}: `joined`
   /// approves a pending request (409 when full or after the deadline),
-  /// `rejected` declines it. Answers the Participant.
-  _Row _respondToRequest(String id, String userId, _Row body) {
+  /// `rejected` declines it.
+  Object? _respondToRequest(String id, String userId, _Row body) {
     final row = _hostRow(id);
     final p =
         _participationOf(id, userId) ??
@@ -1891,12 +1874,13 @@ class SampleBackend {
           'status must be joined or rejected.',
         );
     }
-    return _participantJson(p, row['host_id'] as String);
+    return null; // 204
   }
 
-  /// PUT /sessions/{id}/attendance {attended: {user_id: bool}}. Allowed from
-  /// the start until 48 hours after the end (the session's own "now").
-  _Row _saveAttendance(String id, _Row body) {
+  /// PUT /sessions/{id}/attendance {attendance: [{user_id, attended}]}.
+  /// Allowed from the start until 48 hours after the end (the session's own
+  /// "now").
+  Object? _saveAttendance(String id, _Row body) {
     final row = _hostRow(id);
     final list = body['attendance'];
     if (list is! List) {
@@ -1943,16 +1927,13 @@ class SampleBackend {
     for (final (p, value) in updates) {
       p['attended'] = value;
     }
-    final hostId = row['host_id'] as String;
-    return {
-      'items': [for (final (p, _) in updates) _participantJson(p, hostId)],
-    };
+    return null; // 204
   }
 
   /// POST /sessions/{id}/invitations {user_ids}: the host invites friends
   /// (source friend). People already in the session or already invited
-  /// are skipped; answers the invitations created.
-  _Row _invite(String id, _Row body) {
+  /// are skipped.
+  Object? _invite(String id, _Row body) {
     final row = _hostRow(id);
     final ids = body['user_ids'];
     if (ids is! List ||
@@ -1977,7 +1958,6 @@ class SampleBackend {
         code: 'NOT_FRIENDS',
       );
     }
-    final created = <_Row>[];
     for (final u in ids) {
       final userId = '$u';
       final pending = _invitations.any(
@@ -1987,20 +1967,16 @@ class SampleBackend {
             i['status'] == 'pending',
       );
       if (pending || _inSession(row, userId)) continue;
-      final inv = <String, Object?>{
+      _invitations.add({
         'id': 'inv-new-${_nextId++}',
         'session_id': id,
         'user_id': userId,
         'source': 'friend',
         'status': 'pending',
         'sent_at': jakartaIso(tikumNow()),
-      };
-      _invitations.add(inv);
-      created.add(inv);
+      });
     }
-    return {
-      'items': [for (final inv in created) _invitationJson(inv, row)],
-    };
+    return null; // 204
   }
 
   // ------------------------------------------------------------ people lists
@@ -2180,22 +2156,12 @@ class SampleBackend {
     return (lat: lat, lng: lng);
   }
 
-  /// GET /areas/nearby: the areas nearest [p] (1-6, default 6), each with
-  /// `distance_km`.
-  List<_Row> _nearbyAreas(GeoPoint p, [String? limit]) {
-    final n = (int.tryParse(limit ?? '') ?? 6).clamp(1, 6);
+  /// The 6 rows of `areas` nearest [p].
+  List<_Row> _nearestAreas(GeoPoint p) {
     final sorted = [
       ..._areas,
     ]..sort((a, b) => _km(p, _areaCenter(a)).compareTo(_km(p, _areaCenter(b))));
-    return [
-      for (final a in sorted.take(n))
-        {
-          ..._areaJson(a),
-          'distance_km': double.parse(
-            _km(p, _areaCenter(a)).toStringAsFixed(1),
-          ),
-        },
-    ];
+    return sorted.take(6).toList();
   }
 
   /// The sample venues ([_samplePlaces] and every published session's
@@ -2272,7 +2238,6 @@ class SampleBackend {
               'secondary_text': v['secondary_text'],
             },
       ],
-      'attribution': 'powered_by_google',
     };
   }
 
@@ -2288,24 +2253,22 @@ class SampleBackend {
       'name': v['name'],
       'address': v['address'],
       'location': geoPointToJson(location),
-      'google_maps_uri':
-          'https://maps.google.com/?q=${location.lat},${location.lng}',
       'area': _areaJson(area),
-      'nearby_areas': _nearbyAreas(location),
+      'nearby_areas': _nearestAreas(location).map(_areaJson).toList(),
     };
   }
 
   /// GET /places/reverse-geocode?lat=&lng=: the nearest sample area stands
   /// in for the geocoder's kelurahan.
   _Row _reverseGeocode(Map<String, String> params) {
-    final nearby = _nearbyAreas(_pointParam(params));
+    final nearby = _nearestAreas(_pointParam(params));
     final area = nearby.firstOrNull;
     return {
       'address': area == null
           ? null
           : '${area['name']}, Kec. ${area['district']}, ${area['city']}',
-      'area': area == null ? null : ({...area}..remove('distance_km')),
-      'nearby_areas': nearby,
+      'area': area == null ? null : _areaJson(area),
+      'nearby_areas': nearby.map(_areaJson).toList(),
     };
   }
 }

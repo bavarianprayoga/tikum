@@ -104,7 +104,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     ref
         .read(notificationActionsProvider)
         .markRead(id)
-        .then<void>((_) {}, onError: (Object _) {});
+        .catchError((Object _) {});
   }
 
   void _openSession(String sessionId) => context.push('/session/$sessionId');

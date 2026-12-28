@@ -205,7 +205,7 @@ Removes a token: sign-out has to stop pushes to that device. The app calls it be
 
 ## `POST /me/password-changed`
 
-Records a password change as a `password_changed` notice in the System tab ([notifications.md § Types](../notifications.md#types)) and stops push on the caller's other devices. The password changes in Supabase Auth, and the API never sees the call, so the app calls this endpoint right after `auth.updateUser(UserAttributes(password: …))` succeeds ([architecture.md § Authentication](../../frontend/architecture.md#authentication)). Not in Tabel 3.38: the thesis puts account notices in the System tab, and the API can't observe the change itself.
+Records a password change as a `password_changed` notice in the System tab ([notifications.md § Types](../notifications.md#types)) and stops push on the caller's other devices. The password changes in Supabase Auth, and the API never sees the call, so the app calls this endpoint right after `auth.updateUser` succeeds ([architecture.md § Authentication](../../frontend/architecture.md#authentication)). Not in Tabel 3.38: the thesis puts account notices in the System tab, and the API can't observe the change itself.
 
 **Body:** optional.
 
@@ -219,7 +219,7 @@ Records a password change as a `password_changed` notice in the System tab ([not
 | `null`: this device has no token | All are deleted |
 | Left out, or no body | None is deleted |
 
-The app doesn't send a body yet, so its calls only add the notice.
+The app always sends `device_token`, `null` on a device without push. Builds from before 28 December 2026 send no body, so their calls only add the notice.
 
 **Effects:** one transaction inserts one `password_changed` notification for the caller, "You're signed out on your other devices.", with `session_id` and `actor_id` `null`. It is feed-only: no push. Supabase Auth revokes the user's other sessions when the password changes ([`User.UpdatePassword`](https://github.com/supabase/auth/blob/master/internal/models/user.go)). Their access tokens stay valid until they expire, then those devices are signed out, so the notice is in practice read on the device that made the change. Each call adds a notice; a repeated call isn't deduplicated.
 

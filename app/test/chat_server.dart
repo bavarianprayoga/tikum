@@ -242,7 +242,7 @@ class ChatServer implements ApiTransport {
       );
       answer['members'] = [
         for (final id in ['u-alvin', 'u-tika'])
-          {'user': _person(id), 'joined_at': null, 'last_read_at': _reads[id]},
+          {'user': _person(id), 'last_read_at': _reads[id]},
       ];
       final pin = pinned;
       answer['pinned_message'] = pin == null ? null : _quote(pin);
