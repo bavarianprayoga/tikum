@@ -484,16 +484,22 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   /// `POST /me/password-changed` after any password change in Supabase
-  /// Auth, for the System tab notice (me.md). The transport, not
+  /// Auth, for the System tab notice and to stop push on the account's other
+  /// devices: only this one's token stays (me.md). The transport, not
   /// apiProvider: that one watches this provider, which Riverpod refuses as
   /// circular. The password has changed already, so a failure is ignored.
   Future<void> _notePasswordChanged() async {
+    final token = await ref.read(pushServiceProvider)?.tokenToKeep();
     try {
       await ref
           .read(apiTransportProvider)
-          ?.request('POST', '/me/password-changed');
+          ?.request(
+            'POST',
+            '/me/password-changed',
+            body: {'device_token': token},
+          );
     } on Object catch (_) {
-      // No notice; the change stands.
+      // Neither; the change stands.
     }
   }
 

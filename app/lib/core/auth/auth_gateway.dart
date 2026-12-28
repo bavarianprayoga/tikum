@@ -79,8 +79,10 @@ abstract interface class AuthGateway {
   /// Changes the signed-in user's password (architecture.md §
   /// Authentication: `auth.updateUser`; the API never sees the password).
   /// [currentPassword] is checked first with a sign-in as the current
-  /// user's email. Throws [AuthFailure]: [AuthFailure.invalidCredentials]
-  /// for a wrong current password, [AuthFailure.weakPassword].
+  /// user's email, and sent along for the project's "require current
+  /// password" setting. Throws [AuthFailure]:
+  /// [AuthFailure.invalidCredentials] for a wrong current password,
+  /// [AuthFailure.weakPassword].
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -193,7 +195,12 @@ class SupabaseAuthGateway implements AuthGateway, AuthTokens {
       () => _auth.signInWithPassword(email: email, password: currentPassword),
     );
     await _mapped(
-      () => _auth.updateUser(supabase.UserAttributes(password: newPassword)),
+      () => _auth.updateUser(
+        supabase.UserAttributes(
+          password: newPassword,
+          currentPassword: currentPassword,
+        ),
+      ),
     );
   }
 

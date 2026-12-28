@@ -25,6 +25,9 @@ class _FakePush implements PushService {
   Future<void> stop() async {}
 
   @override
+  Future<String?> tokenToKeep() async => null;
+
+  @override
   Future<bool> notificationsAllowed() async => true;
 
   @override
