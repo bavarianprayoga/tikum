@@ -236,8 +236,23 @@ jobs:
         run: ../.github/app-changed.sh >>"$GITHUB_OUTPUT"
       - if: steps.paths.outputs.app != 'false'
         uses: ./.github/actions/setup-flutter
+      # The app as the last push to main compiled it for the tests; `flutter
+      # test` compares it with the sources and compiles only what has changed.
+      - if: steps.paths.outputs.app != 'false'
+        id: compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: app/build/test_cache
+          key: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-${{ hashFiles('app/lib/**') }}
+          restore-keys: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-
       - if: steps.paths.outputs.app != 'false'
         run: tool/test-shard.sh ${{ strategy.job-index }} ${{ strategy.job-total }}
+      # Any shard's copy will do: nearly all of it is the app and its packages.
+      - if: github.event_name == 'push' && strategy.job-index == 0 && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: app/build/test_cache
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
 
   # The required check for the app. It always runs, because GitHub counts a
   # job skipped after a failed one as passed.
