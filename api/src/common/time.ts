@@ -14,6 +14,21 @@ export function startOfJakartaDay(instant: Date): Date {
   return new Date(local - (local % DAY_MS) - JAKARTA_OFFSET_MS);
 }
 
+/** "Sat 12 Dec" in Asia/Jakarta, as the notices and the invite page write a session's start. */
+export const JAKARTA_DATE = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jakarta',
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+/** "19:00" in Asia/Jakarta. */
+export const JAKARTA_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jakarta',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 /**
  * A timestamp in a response body: RFC 3339 in UTC with millisecond precision,
  * `2026-11-15T12:00:00.000Z` (docs/backend/api/conventions.md § Time).

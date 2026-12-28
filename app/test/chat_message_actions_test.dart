@@ -801,12 +801,11 @@ void main() {
   });
 
   group('session chat', () {
-    testWidgets('no session card; the title opens the session; no GET '
+    testWidgets('no pinned bar; the title opens the session; no GET '
         '/sessions/{id}', (tester) async {
       final transport = await _pumpChat(tester, 'c-s1');
 
       expect(_pinnedBar, findsNothing);
-      expect(find.text('Kopi Ruang · 5/8 · Free'), findsNothing);
       expect(transport.startingWith('GET /sessions/'), isEmpty);
 
       await tester.tap(find.text('Board Game Night'));

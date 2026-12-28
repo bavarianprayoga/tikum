@@ -18,16 +18,13 @@ import {
   type BlockView,
 } from './data/block.query.js';
 import { BlockRepository } from './data/block.repository.js';
-import {
-  ReportRepository,
-  targetOf,
-  type ReportView,
-} from './data/report.repository.js';
+import { ReportRepository, targetOf } from './data/report.repository.js';
 import { Block } from './domain/block.js';
 import {
   REASON_PHRASES,
   Report,
   ReportTargetNotFound,
+  type ReportReason,
   type ReportTarget,
   type ReviewDecision,
 } from './domain/report.js';
@@ -107,15 +104,11 @@ export class SafetyService {
   }
 
   /**
-   * `POST /reports`. A repeat of a `pending` report returns it unchanged
-   * (`created: false`), except that it can still hide the session;
-   * `block_user` blocks the user either way, which does nothing when they're
-   * blocked already.
+   * `POST /reports`. A repeat of a `pending` report leaves it unchanged,
+   * except that it can still hide the session; `block_user` blocks the user
+   * either way, which does nothing when they're blocked already.
    */
-  report(
-    callerId: string,
-    request: ReportRequest,
-  ): Promise<{ report: ReportView; created: boolean }> {
+  report(callerId: string, request: ReportRequest): Promise<void> {
     const { target } = request;
     return this.db.transaction().execute(async (trx) => {
       if (request.blockUser) await lockPair(trx, callerId, target.id);
@@ -129,26 +122,20 @@ export class SafetyService {
         hideSession: request.hideSession,
       });
       const existing = await this.reports.findPending(trx, callerId, target);
-      const saved = existing ?? (await this.reports.insert(trx, report));
-      if (existing && request.hideSession)
+      if (!existing) await this.reports.insert(trx, report);
+      else if (request.hideSession)
         await this.reports.hideSession(trx, existing.id);
       if (request.blockUser)
         await this.apply(trx, Block.between(callerId, target.id));
-      return { report: saved, created: !existing };
     });
   }
 
   /**
-   * `cli.ts review-report` (social.md § Reviewing reports): closes every
-   * `pending` report on the report's target with the decision, sends each
-   * reporter whose account isn't deleted `report_reviewed`, and unless the
-   * decision is `none` removes the content and gives the offender a strike
-   * and the decision's effect. A ban bans the Auth user inside the
-   * transaction, under its locks: a review that finds the report closed by
-   * another one bans nobody, and a failure changes nothing here, so a rerun
-   * repeats both. The offender's profile is locked before the content, as
-   * `DELETE /me` locks it before the sessions. Removed attachments and a
-   * banned user's avatar are deleted after the commit.
+   * `cli.ts review-report` (social.md § Reviewing reports). A ban bans the
+   * Auth user inside the transaction, under its locks: a review that finds
+   * the report closed by another one bans nobody, and a failure changes
+   * nothing here, so a rerun repeats both. The offender's profile is locked
+   * before the content, as `DELETE /me` locks it before the sessions.
    */
   async reviewReport(
     id: string,
@@ -203,7 +190,7 @@ export class SafetyService {
                   target.type === 'session'
                     ? { type: 'session', name: report.session_name! }
                     : { type: target.type },
-                reason: REASON_PHRASES[report.reason],
+                reason: REASON_PHRASES[report.reason as ReportReason],
                 actorId: null,
               },
               [offenderId],

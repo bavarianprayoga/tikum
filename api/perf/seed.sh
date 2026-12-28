@@ -5,11 +5,10 @@
 # checkpoint writing it out mid-run (on a CI runner's disk, that write-back
 # stalled queries for a second at a time).
 #
-#   seed.sh                T0 = start of the current Asia/Jakarta day
-#   seed.sh --t0 <instant> pin T0 (any timestamptz literal)
-#   seed.sh --check        load with foreign keys and triggers enforced (slower);
-#                          run it after changing seed.sql
-#   seed.sh --quiet        no row counts
+#   seed.sh          T0 = start of the current Asia/Jakarta day
+#   seed.sh --check  load with foreign keys and triggers enforced (slower);
+#                    run it after changing seed.sql
+#   seed.sh --quiet  no row counts
 source "$(dirname "$0")/lib.sh"
 
 docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER" || { echo "perf stack not running (stack.sh up)" >&2; exit 1; }
@@ -18,8 +17,7 @@ args=()
 quiet=false
 while [ $# -gt 0 ]; do
   case "$1" in
-    --t0) args+=(-v "t0=$2"); shift ;;
-    --check) args+=(-v fk_check=1) ;;
+    --check) args=(-v fk_check=1) ;;
     --quiet) quiet=true ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac

@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The Supabase CLI pulls from public.ecr.aws, which often refuses GitHub's
+  # shared runner addresses ("Data limit exceeded"). GHCR has the same images.
+  SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
+
 # One run per branch at a time. A push to a pull request cancels its older run.
 # On main a run always finishes, since deploy.sh takes only green ones, and of
 # the pushes that wait for it only the newest runs: it contains the others.
@@ -16,11 +21,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether a pull request can affect the app or the API. The app's tests read
-  # nothing outside app/. The API's jobs read neither app/ nor any Markdown,
-  # except docs/backend/api (src/openapi.spec.ts). A push to main always runs
-  # everything, because deploy.sh takes a green run as proof that all of it
-  # passed, and pulls the image of that commit.
+  # Whether a pull request can affect the app or the API; the two scripts say what
+  # their jobs read. A push to main always runs everything, because deploy.sh
+  # takes a green run as proof that all of it passed, and pulls the image of that
+  # commit.
   changes:
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -32,27 +36,14 @@ jobs:
         with:
           # The merge commit and its parents.
           fetch-depth: 2
-      # A git error counts as a change, so the tests run.
       - id: paths
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- app .github/workflows/ci.yml; then
-            echo "app=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "app=true" >>"$GITHUB_OUTPUT"
-          fi
-          if [ "$EVENT" = pull_request ] &&
-            git diff --quiet HEAD^1 HEAD -- . ':!app' ':!docs' ':!*.md' &&
-            git diff --quiet HEAD^1 HEAD -- docs/backend/api; then
-            echo "api=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "api=true" >>"$GITHUB_OUTPUT"
-          fi
+          .github/app-changed.sh >>"$GITHUB_OUTPUT"
+          .github/api-changed.sh >>"$GITHUB_OUTPUT"
 
-  # `api`, `docker` and `db` are required checks, and GitHub counts a skipped
-  # job as passed. So they are skipped only when `changes` says so, and run when
-  # it failed.
+  # `api` and `docker` are required checks, and GitHub counts a skipped job as
+  # passed. So they are skipped only when `changes` says so, and run when it
+  # failed.
   api:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
@@ -60,12 +51,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      # Installs the pnpm version pinned in package.json#packageManager
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+      # pnpm at the version pinned in package.json#packageManager. Its store
+      # isn't cached: a download takes 3 s, no longer than restoring the 190 MB,
+      # and the copies took more than half of the 10 GB the caches share.
+      - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter api lint
       - run: pnpm --filter api layers
@@ -82,16 +74,11 @@ jobs:
       # annotations. Contract changes are deliberate (CONTRIBUTING.md), so they
       # don't fail the job; review: false keeps the documents in CI.
       - name: Fetch the base branch's OpenAPI document
-        id: base
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch --quiet --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          if git cat-file -e "origin/$BASE_REF:docs/backend/api/openapi.json"; then
-            echo "exists=true" >>"$GITHUB_OUTPUT"
-          fi
-      - if: steps.base.outputs.exists == 'true'
+        run: git fetch --quiet --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+      - if: github.event_name == 'pull_request'
         uses: oasdiff/oasdiff-action/breaking@v0.2.1
         with:
           base: origin/${{ github.base_ref }}:docs/backend/api/openapi.json
@@ -112,11 +99,10 @@ jobs:
         with:
           # The merge commit and its parents; the first is the base branch.
           fetch-depth: 2
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+      - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile --filter api
       - run: pnpm --filter api duplicates HEAD^1
 
@@ -152,9 +138,9 @@ jobs:
           done
           exit 1
 
+  # The longest of the API's jobs, so it doesn't wait for `changes`: with nothing
+  # to test it stops after the checkout.
   db:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -163,23 +149,35 @@ jobs:
       # "address already in use". First, before anything downloads.
       - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+        with:
+          # The merge commit and its parents.
+          fetch-depth: 2
+      - id: paths
+        run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        run: .github/docker-in-memory.sh
+      - if: steps.paths.outputs.api != 'false'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - if: steps.paths.outputs.api != 'false'
+        run: corepack enable pnpm
+      - if: steps.paths.outputs.api != 'false'
+        run: pnpm install --frozen-lockfile
       # config.jsonc points auth.signing_keys_path at this file. With the path
       # set, the CLI writes the key into it and needs the file to exist.
-      - name: Generate a throwaway ES256 signing key
+      - if: steps.paths.outputs.api != 'false'
+        name: Generate a throwaway ES256 signing key
         run: |
           echo '[]' > supabase/signing_keys.json
           pnpm exec supabase gen signing-key --algorithm ES256 --append
-      # Applies the migrations and seed.sql. Only Postgres, Auth, Storage and
-      # the API gateway (SUPABASE_URL, JWKS) are needed by the tests.
-      - name: Start Supabase
+      # Applies the migrations. Only Postgres, Auth, Storage and the API
+      # gateway (SUPABASE_URL, JWKS) are needed by the tests.
+      - if: steps.paths.outputs.api != 'false'
+        name: Start Supabase
         run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-      - name: Write api/.env from the local stack
+      - if: steps.paths.outputs.api != 'false'
+        name: Write api/.env from the local stack
         run: |
           eval "$(pnpm exec supabase status -o env)"
           {
@@ -189,12 +187,15 @@ jobs:
             echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
             echo "FIREBASE_SERVICE_ACCOUNT=unused-in-ci"
           } > api/.env
-      - name: Database types match the migrations
+      - if: steps.paths.outputs.api != 'false'
+        name: Database types match the migrations
         run: |
           pnpm --filter api db:types
           git diff --exit-code -- api/src/database/database.types.ts
-      - run: pnpm --filter api test:integration
-      - run: pnpm --filter api test:e2e
+      - if: steps.paths.outputs.api != 'false'
+        run: pnpm --filter api test:integration
+      - if: steps.paths.outputs.api != 'false'
+        run: pnpm --filter api test:e2e
 
   app-analyze:
     needs: changes
@@ -206,56 +207,46 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          # Pinned so a new Flutter release cannot change CI results on its own.
-          flutter-version: 3.50.1
-          cache: true
-      - run: flutter pub get
-      - run: flutter analyze
+      - uses: ./.github/actions/setup-flutter
+      - run: flutter analyze --no-pub
       - run: dart format --output=none --set-exit-if-changed .
       - run: tool/check-imports.sh
 
-  # The test files, dealt out over the shards. Not `flutter test
-  # --total-shards`: that splits the tests inside each file, so every shard
-  # would compile every file.
+  # The test files, dealt out over the shards (app/tool/test-shard.sh). Not
+  # `flutter test --total-shards`: that splits the tests inside each file, so
+  # every shard would compile every file. These are the longest jobs, so they
+  # don't wait for `changes`: a shard with nothing to test stops after the
+  # checkout.
   app-test:
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
         with:
-          channel: stable
-          # Pinned so a new Flutter release cannot change CI results on its own.
-          flutter-version: 3.50.1
-          cache: true
-      - run: flutter pub get
+          # The merge commit and its parents.
+          fetch-depth: 2
+      - id: paths
+        run: ../.github/app-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.app != 'false'
+        uses: ./.github/actions/setup-flutter
       # The app as the last push to main compiled it for the tests; `flutter
       # test` compares it with the sources and compiles only what has changed.
-      - id: compiled
+      - if: steps.paths.outputs.app != 'false'
+        id: compiled
         uses: actions/cache/restore@v6
         with:
           path: app/build/test_cache
           key: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-${{ hashFiles('app/lib/**') }}
           restore-keys: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-
-      - env:
-          SHARD: ${{ strategy.job-index }}
-          SHARDS: ${{ strategy.job-total }}
-        run: >-
-          find test -name '*_test.dart' | sort |
-          awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard' |
-          xargs flutter test
+      - if: steps.paths.outputs.app != 'false'
+        run: tool/test-shard.sh ${{ strategy.job-index }} ${{ strategy.job-total }}
       # Any shard's copy will do: nearly all of it is the app and its packages.
       - if: github.event_name == 'push' && strategy.job-index == 0 && steps.compiled.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -277,6 +268,6 @@ jobs:
         run: |
           echo "App changed: $APP. changes, app-analyze, app-test: $RESULTS"
           case "$APP:$RESULTS" in
-            'true:success success success' | 'false:success skipped skipped') ;;
+            'true:success success success' | 'false:success skipped success') ;;
             *) exit 1 ;;
           esac

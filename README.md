@@ -16,8 +16,7 @@ Android app for finding participants and organising shared activities.
 │   └── android/         Gradle project (application id com.tikum.tikum)
 ├── supabase/            Supabase CLI project
 │   ├── config.jsonc     Local stack configuration
-│   ├── migrations/      SQL migrations: the single source of truth for the database schema
-│   └── seed.sql         Sample data, applied by `supabase db reset`
+│   └── migrations/      SQL migrations: the single source of truth for the database schema
 ├── docs/                Engineering documentation: API contract, data model, architecture
 ├── .github/workflows/   CI (API lint/test/build; the Docker image, pushed to GHCR from main; database types, integration and e2e tests; Flutter analyze/test)
 ├── compose.yaml         The deployed API: api/Dockerfile, configured by api/.env.production
@@ -165,7 +164,7 @@ flutter run --dart-define-from-file=env.json     # add -d <device-id> to pick on
 
 ```bash
 pnpm exec supabase migration new <name>   # creates supabase/migrations/<timestamp>_<name>.sql
-pnpm exec supabase db reset               # recreates the local database: all migrations, then seed.sql
+pnpm exec supabase db reset               # recreates the local database from all migrations
 pnpm --filter api db:types                # regenerates api/src/database/database.types.ts after a schema change
 pnpm exec supabase status                 # URLs and keys of the running stack
 pnpm exec supabase stop                   # stops the stack and keeps its data volumes
@@ -185,10 +184,16 @@ pnpm --filter api test:cov        # unit tests with coverage
 pnpm --filter api format          # Prettier
 pnpm --filter api duplicates origin/main  # code copied inside api/src since origin/main (jscpd)
 
-cd app && flutter analyze && flutter test
+cd app && flutter analyze
+tool/test-shard.sh                # in app/: every app test, in 4 processes
+flutter test test/home_test.dart  # in app/: one file, while you work on it
 ```
 
+`tool/test-shard.sh` runs what a bare `flutter test` runs, for less than half the CPU time and 2 GB of disk writes instead of 28: `flutter test` compiles and starts every test file on its own.
+
 The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
+
+Every `flutter test` run also writes its failures, in full, to `app/build/test-failures.txt`. Read that file instead of running the tests again to see them.
 
 ## Building
 
@@ -246,10 +251,10 @@ The Supabase free plan has no backups ([Supabase: database backups](https://supa
 
 | Path | Contents | Deleted |
 | --- | --- | --- |
-| `db/<time>-<commit>.dump` | A `pg_dump` archive of the accounts, the app's data and the scheduled jobs. `<commit>` is the deployed commit, whose migrations the tables follow. Without the districts and areas, which the migrations bring, and without sign-ins. | After two weeks |
-| `files/<bucket>/<path>` | The photos and videos in Storage. A file is downloaded once, since its path is never used for another file. | Two weeks after it's gone from Storage |
+| `db/<time>-<commit>.dump` | A `pg_dump` archive of the accounts, the app's data and the scheduled jobs. `<commit>` is the deployed commit, whose migrations the tables follow. Without the districts and areas, which the migrations bring, and without sign-ins. | After two nights |
+| `files/<bucket>/<path>` | The photos and videos in Storage. A file is downloaded once, since its path is never used for another file. | Two nights after it's gone from Storage |
 
-A run that fails deletes nothing, so the last good backups stay. Each good run checks in with the Sentry cron monitor `tikum-backup`, which opens an issue when no check-in has come by 04:30 ([Sentry: Crons](https://docs.sentry.io/product/crons/getting-started/http/)). What someone deletes in the app stays in the backups for up to two weeks. The Auth settings that live only in the dashboard aren't in them ([architecture.md § Hosting](docs/backend/architecture.md#hosting)).
+A run that fails deletes nothing, so the last good backups stay. Each good run checks in with the Sentry cron monitor `tikum-backup`, which opens an issue when no check-in has come by 04:30 ([Sentry: Crons](https://docs.sentry.io/product/crons/getting-started/http/)). What someone deletes in the app stays in the backups for up to two days. The Auth settings that live only in the dashboard aren't in them ([architecture.md § Hosting](docs/backend/architecture.md#hosting)).
 
 Setup on the server, once, after the [deployment](#api-image-deployment)'s:
 
@@ -287,10 +292,12 @@ done
 
 ```bash
 cd app
-flutter build apk --debug --dart-define-from-file=env.json                    # build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --debug --target-platform android-x64 --dart-define-from-file=env.json  # for an emulator: build/app/outputs/flutter-apk/app-debug.apk
 flutter build apk --release --split-per-abi --dart-define-from-file=env.json  # one APK per ABI, for sideloading
 flutter build appbundle --release --dart-define-from-file=env.json            # build/app/outputs/bundle/release/app-release.aab, for Google Play
 ```
+
+A debug build for a phone, or for an emulator on an Apple silicon Mac, takes `--target-platform android-arm64`. Without the option it packs the engine for three ABIs, which doubles `app/build` to 2.4 GB. `flutter run` already builds only for the connected device.
 
 Release builds are currently signed with the debug keystore (`app/android/app/build.gradle.kts`). Set up an upload keystore before distributing anything: [Build and release an Android app](https://docs.flutter.dev/deployment/android#sign-the-app).
 

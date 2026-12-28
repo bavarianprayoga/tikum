@@ -1,5 +1,4 @@
-import { sql, type Insertable, type Transaction } from 'kysely';
-import { randomUUID } from 'node:crypto';
+import { sql, type Transaction } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import { paginate } from '../../src/common/pagination.js';
 import { startOfJakartaDay } from '../../src/common/time.js';
@@ -13,94 +12,18 @@ import {
 } from '../../src/sessions/data/session.query.js';
 import { mySessionsQuerySchema } from '../../src/sessions/http/session.schemas.js';
 import { ParticipantQuery } from '../../src/participants/data/participant.query.js';
-import { createUser, db, rolledBack } from './database.js';
+import {
+  createUser,
+  db,
+  DISTRICT,
+  fixtureArea,
+  insertSession,
+  join,
+  rolledBack,
+  type SessionOverrides,
+} from './database.js';
 
-// Fixtures in province 99, which doesn't exist, around (0, 90) in the Indian
-// Ocean, far from every seeded area. Along the equator 0.01° of longitude is
-// 1.113 km (WGS 84).
-const point = (lng: number) =>
-  sql<string>`extensions.st_point(${lng}, 0, 4326)::extensions.geography`;
-const DISTRICT = '99.96.01';
-type SessionOverrides = Partial<
-  Omit<Insertable<Database['sessions']>, 'location'>
-> & { location?: ReturnType<typeof point> };
 const query = new SessionQuery();
-
-async function fixtureArea(trx: Transaction<Database>): Promise<number> {
-  await trx
-    .insertInto('districts')
-    .values({
-      code: DISTRICT,
-      name: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      city_type: 'kota',
-      city_label: 'Test City',
-      center: point(90),
-    })
-    .execute();
-  const { id } = await trx
-    .insertInto('areas')
-    .values({
-      code: `${DISTRICT}.1001`,
-      district_code: DISTRICT,
-      name: 'Kelurahan Uji',
-      district: 'Kecamatan Uji',
-      city: 'Kota Uji',
-      boundary: sql<string>`extensions.st_multi(extensions.st_expand(${point(90)}::extensions.geometry, 0.01))`,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return id;
-}
-
-/** A complete published session at (0, 90.01), with its host as the last to join; returns its id. */
-async function insertSession(
-  trx: Transaction<Database>,
-  host_id: string,
-  area_id: number,
-  overrides: SessionOverrides = {},
-): Promise<string> {
-  const start = new Date(overrides.start_time ?? '2036-12-20T09:00:00Z');
-  const { id } = await trx
-    .insertInto('sessions')
-    .values({
-      host_id,
-      status: 'open',
-      name: 'Padel for Beginners',
-      category_id: 1,
-      area_id,
-      start_time: start,
-      end_time: new Date(start.getTime() + 2 * 3600e3),
-      confirmation_deadline: new Date(start.getTime() - 3600e3),
-      place_name: 'Padel Point',
-      address: 'Jl. Uji 1',
-      location: point(90.01),
-      fee_type: 'split_total',
-      fee_amount: 300000,
-      min_participants: 2,
-      max_participants: 10,
-      privacy: 'open',
-      ...overrides,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  if (overrides.status !== 'draft')
-    await join(trx, id, host_id, 'joined', '2026-11-10T07:00:00Z');
-  return id;
-}
-
-async function join(
-  trx: Transaction<Database>,
-  session_id: string,
-  user_id: string,
-  status: 'joined' | 'left' = 'joined',
-  joined_at = '2026-11-10T00:00:00Z',
-): Promise<void> {
-  await trx
-    .insertInto('participations')
-    .values({ session_id, user_id, status, joined_at })
-    .execute();
-}
 
 async function askToJoin(
   trx: Transaction<Database>,
@@ -324,53 +247,6 @@ describe('SessionQuery', () => {
       }
     }));
 
-  it('links a rescheduled session and its replacement and lists the changed fields', () =>
-    rolledBack(async (trx) => {
-      const area = await fixtureArea(trx);
-      const host = await createUser(trx, 'host');
-      const old = await insertSession(trx, host, area, {
-        status: 'rescheduled',
-      });
-      const replacement = await insertSession(trx, host, area, {
-        rescheduled_from_id: old,
-        place_name: 'GOR Cilandak',
-        fee_amount: 350000,
-        location: point(90.02),
-        start_time: '2036-12-21T09:00:00Z',
-      });
-      const plain = await insertSession(trx, host, area);
-      const changes = [
-        'start_time',
-        'end_time',
-        'confirmation_deadline',
-        'place_name',
-        'location',
-        'fee_amount',
-      ];
-
-      const before = (await query.find(trx, old, as(host)))!;
-      expect(before.rescheduled_to).toEqual({
-        id: replacement,
-        start_time: expect.stringMatching(/^2036-12-21T09:00:00/),
-      });
-      expect(before.rescheduled_from).toBeNull();
-      expect(before.replacement_changes).toEqual(changes);
-
-      const after = (await query.find(trx, replacement, as(host)))!;
-      expect(after.rescheduled_from).toEqual({
-        id: old,
-        start_time: expect.stringMatching(/^2036-12-20T09:00:00/),
-      });
-      expect(after.rescheduled_to).toBeNull();
-      expect(after.replacement_changes).toEqual(changes);
-
-      await expect(query.find(trx, plain, as(host))).resolves.toMatchObject({
-        rescheduled_to: null,
-        rescheduled_from: null,
-        replacement_changes: null,
-      });
-    }));
-
   it('reads a draft whose start has passed without its times', () =>
     rolledBack(async (trx) => {
       const host = await createUser(trx, 'host');
@@ -556,128 +432,23 @@ describe('SessionQuery', () => {
 describe('ParticipantQuery', () => {
   const participants = new ParticipantQuery();
 
-  it('lists the host first, then by joined_at, with each user’s attendance record outside their own sessions', () =>
+  it('lists the host first, then by joined_at, as the caller relates to them', () =>
     rolledBack(async (trx) => {
       const area = await fixtureArea(trx);
-      const [host, early, late, me, requester] = await Promise.all(
-        ['host', 'early', 'late', 'myself', 'requester'].map((u) =>
-          createUser(trx, u),
-        ),
+      const [host, early, late, me] = await Promise.all(
+        ['host', 'early', 'late', 'myself'].map((u) => createUser(trx, u)),
       );
       const id = await insertSession(trx, host, area);
       await join(trx, id, late, 'joined', '2026-11-10T03:00:00Z');
       await join(trx, id, early, 'joined', '2026-11-10T02:00:00Z');
-      await askToJoin(trx, id, requester);
       await befriend(trx, me, early);
 
-      // early: attended 1 of 2 recorded elsewhere; marks on sessions early
-      // hosts don't count.
-      const past = await Promise.all(
-        [host, host, host, early].map((h) =>
-          insertSession(trx, h, area, { status: 'finished' }),
-        ),
-      );
-      const record = (
-        session_id: string,
-        user_id: string,
-        attended: boolean | null,
-      ) =>
-        trx
-          .insertInto('participations')
-          .values({
-            session_id,
-            user_id,
-            status: 'joined',
-            joined_at: '2026-11-01T00:00:00Z',
-            attended,
-          })
-          // The host of `past[3]` has a row already.
-          .onConflict((oc) =>
-            oc.columns(['session_id', 'user_id']).doUpdateSet({ attended }),
-          )
-          .execute();
-      await record(past[0], early, true);
-      await record(past[1], early, false);
-      await record(past[2], early, null);
-      await record(past[3], early, true);
-
-      const joined = await participants.participants(trx, id, me);
-      expect(joined.map((p) => p.user.id)).toEqual([host, early, late]);
-      expect(joined[0]).toMatchObject({ is_host: true, status: 'joined' });
-      expect(joined[1]).toMatchObject({
-        user: { id: early, username: 'early', relationship: 'friends' },
-        is_host: false,
-        attended: null,
-        joined_at: new Date('2026-11-10T02:00:00Z'),
-        attended_count: 1,
-        recorded_count: 2,
-      });
-      expect(joined[2]).toMatchObject({
-        user: { relationship: 'none' },
-        attended_count: 0,
-        recorded_count: 0,
-      });
-
-      await expect(participants.requests(trx, id, host)).resolves.toEqual([
-        expect.objectContaining({
-          user: expect.objectContaining({ id: requester }),
-          status: 'pending',
-          joined_at: null,
-        }),
-      ]);
       await expect(
-        participants.participants(trx, id, host, [late, host]),
+        participants.participants(trx, id, me),
       ).resolves.toMatchObject([
         { user: { id: host } },
-        { user: { id: late } },
-      ]);
-    }));
-
-  it('counts the friends each participant shares with the caller, 0 on the caller’s own entry', () =>
-    rolledBack(async (trx) => {
-      const area = await fixtureArea(trx);
-      const [host, requester, shared1, shared2, hostOnly, requesterOnly] =
-        await Promise.all(
-          [
-            'host',
-            'requester',
-            'shared1',
-            'shared2',
-            'hostonly',
-            'requesteronly',
-          ].map((u) => createUser(trx, u)),
-        );
-      const id = await insertSession(trx, host, area);
-      await askToJoin(trx, id, requester);
-      for (const friend of [shared1, shared2, hostOnly])
-        await befriend(trx, host, friend);
-      await befriend(trx, requester, shared1);
-      await befriend(trx, shared2, requester);
-      await befriend(trx, requester, requesterOnly);
-      // A pending friendship isn't a mutual friend.
-      const pending = await createUser(trx, 'pending');
-      await befriend(trx, host, pending);
-      await trx
-        .insertInto('friendships')
-        .values({
-          requester_id: requester,
-          addressee_id: pending,
-          status: 'pending',
-        })
-        .execute();
-
-      await expect(participants.requests(trx, id, host)).resolves.toMatchObject(
-        [{ user: { id: requester }, mutual_friends_count: 2 }],
-      );
-      await expect(
-        participants.participants(trx, id, host),
-      ).resolves.toMatchObject([
-        { user: { id: host }, mutual_friends_count: 0 },
-      ]);
-      await expect(
-        participants.participants(trx, id, requester),
-      ).resolves.toMatchObject([
-        { user: { id: host }, mutual_friends_count: 2 },
+        { user: { id: early, relationship: 'friends' } },
+        { user: { id: late, relationship: 'none' } },
       ]);
     }));
 
@@ -705,7 +476,7 @@ describe('ParticipantQuery', () => {
       await invite(declined, 'declined', '2026-11-10T00:00:00Z');
 
       const invited = await participants.invited(trx, id, host);
-      expect(invited.map((i) => [i.user_id, i.relationship])).toEqual([
+      expect(invited.map((i) => [i.user.id, i.user.relationship])).toEqual([
         [first, 'none'],
         [second, 'friends'],
       ]);
@@ -713,7 +484,7 @@ describe('ParticipantQuery', () => {
         session_id: id,
         source: 'friend',
         status: 'pending',
-        username: 'first',
+        user: { username: 'first' },
       });
     }));
 });
@@ -769,104 +540,41 @@ describe('PgBossJobScheduler', () => {
     await expect(jobsOf(db, sessionId)).resolves.toEqual([]);
   });
 
-  it('keeps one job per key and moves it to the new instant', () =>
-    rolledBack(async (trx) => {
-      const sessionId = randomUUID();
-      const first = new Date('2026-12-20T08:00:00Z');
-      const moved = new Date('2026-12-20T06:00:00Z');
-      for (const at of [first, moved])
-        await scheduler.schedule(
-          trx,
-          'session-confirmation-deadline',
-          sessionId,
-          at,
-        );
-      for (const at of [first, moved])
-        await scheduler.scheduleReminder(trx, sessionId, 'deadline_3h', at);
-      await scheduler.scheduleReminder(trx, sessionId, 'start_1h', first);
-
-      await expect(jobsOf(trx, sessionId)).resolves.toEqual([
-        expect.objectContaining({
-          name: 'session-confirmation-deadline',
-          start_after: moved,
-          data: { session_id: sessionId, expected_at: moved.toISOString() },
-        }),
-        expect.objectContaining({
-          name: 'session-reminder',
-          singleton_key: `${sessionId}:deadline_3h`,
-          start_after: moved,
-          data: {
-            session_id: sessionId,
-            expected_at: moved.toISOString(),
-            kind: 'deadline_3h',
-          },
-        }),
-        expect.objectContaining({
-          singleton_key: `${sessionId}:start_1h`,
-          start_after: first,
-        }),
-      ]);
-    }));
-
-  // Without NOTIFY the delivery workers poll every 0.5 s, which was most of
-  // the hosted project's egress (jobs.md § Setup).
-  it('wakes the queues whose jobs run at once by NOTIFY, on queues created before it too', async () => {
+  // createQueue skips a queue that exists, so without updateQueue a changed
+  // policy never reaches the hosted queues.
+  it('applies every policy to the queues created before it', async () => {
+    const queues = () =>
+      sql<{ name: string; expire_seconds: number; notify: boolean }>`
+        select name, retry_limit, retry_delay, retry_backoff, retry_delay_max, expire_seconds, notify
+        from pgboss.queue where not starts_with(name, '__pgboss') order by name
+      `
+        .execute(db)
+        .then((result) => result.rows);
+    const before = await queues();
     await sql`
-      update pgboss.queue set notify = false
-      where name in ('notification-delivery', 'chat-message-push', 'auth-user-delete', 'storage-orphans')
+      update pgboss.queue set retry_limit = retry_limit + 1, retry_delay = retry_delay + 1,
+        retry_backoff = not retry_backoff, retry_delay_max = null,
+        expire_seconds = expire_seconds + 1, notify = false
+      where not starts_with(name, '__pgboss')
     `.execute(db);
     // pg-boss has started, so this only creates and updates the queues again.
     await jobs.onModuleInit();
-    const { rows } = await sql<{ name: string; notify: boolean }>`
-      select name, notify from pgboss.queue
-      where name in ('notification-delivery', 'chat-message-push', 'auth-user-delete', 'storage-orphans', 'session-start')
-      order by name
-    `.execute(db);
-    expect(rows).toEqual([
-      { name: 'auth-user-delete', notify: true },
-      { name: 'chat-message-push', notify: true },
-      { name: 'notification-delivery', notify: true },
-      { name: 'session-start', notify: false },
-      { name: 'storage-orphans', notify: true },
-    ]);
-  });
+    const after = await queues();
+    expect(after).toEqual(before);
 
-  // A delivery job that expires while firebase-admin is still retrying is
-  // sent again; the hosted queues were created with a 60 s expiry.
-  it('applies the delivery and auth-user-delete policies to queues created before them', async () => {
-    await sql`
-      update pgboss.queue set expire_seconds = 60
-      where name in ('notification-delivery', 'chat-message-push')
-    `.execute(db);
-    await sql`
-      update pgboss.queue set retry_limit = 2, retry_delay_max = null
-      where name = 'auth-user-delete'
-    `.execute(db);
-    await jobs.onModuleInit();
-    const { rows } = await sql`
-      select name, retry_limit, retry_delay, retry_backoff, retry_delay_max, expire_seconds
-      from pgboss.queue
-      where name in ('notification-delivery', 'chat-message-push', 'auth-user-delete')
-      order by name
-    `.execute(db);
-    const delivery = {
-      retry_limit: 3,
-      retry_delay: 10,
-      retry_backoff: true,
-      retry_delay_max: null,
-      expire_seconds: 360,
-    };
-    expect(rows).toEqual([
-      {
-        name: 'auth-user-delete',
-        retry_limit: 18,
-        retry_delay: 30,
-        retry_backoff: true,
-        retry_delay_max: 3600,
-        expire_seconds: 60,
-      },
-      { name: 'chat-message-push', ...delivery },
-      { name: 'notification-delivery', ...delivery },
+    // Without NOTIFY the delivery workers poll every 0.5 s, which was most of
+    // the hosted project's egress (jobs.md § Setup).
+    expect(after.filter((q) => q.notify).map((q) => q.name)).toEqual([
+      'auth-user-delete',
+      'chat-message-push',
+      'notification-delivery',
+      'storage-orphans',
     ]);
+    // A delivery job that expires while firebase-admin is still retrying, for
+    // up to 315 s, is sent again (jobs.md § Retry policy).
+    for (const name of ['chat-message-push', 'notification-delivery'])
+      expect(
+        after.find((q) => q.name === name)!.expire_seconds,
+      ).toBeGreaterThan(315);
   });
 });

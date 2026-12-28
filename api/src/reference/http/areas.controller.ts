@@ -3,14 +3,12 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { AllowWithoutProfile } from '../../auth/auth.decorators.js';
 import { ReferenceService } from '../reference.service.js';
-import { presentDistrict, presentNearbyArea } from './area.presenter.js';
+import { presentArea, presentDistrict } from './area.presenter.js';
 import {
-  listDistrictsQuerySchema,
   listDistrictsResponseSchema,
-  nearbyAreasQuerySchema,
+  locationQuerySchema,
   nearbyAreasResponseSchema,
-  type ListDistrictsQuery,
-  type NearbyAreasQuery,
+  type LocationQuery,
 } from './reference.schemas.js';
 
 /** docs/backend/api/reference-data.md */
@@ -22,22 +20,17 @@ export class AreasController {
   @AllowWithoutProfile()
   @Get('districts')
   @ApiOkResponse({ standardSchema: listDistrictsResponseSchema })
-  async listDistricts(
-    @Query({ schema: listDistrictsQuerySchema }) query: ListDistrictsQuery,
-  ): Promise<z.infer<typeof listDistrictsResponseSchema>> {
-    const districts = await this.reference.listDistricts(query.q);
+  async listDistricts(): Promise<z.infer<typeof listDistrictsResponseSchema>> {
+    const districts = await this.reference.listDistricts();
     return { items: districts.map(presentDistrict) };
   }
 
   @Get('nearby')
   @ApiOkResponse({ standardSchema: nearbyAreasResponseSchema })
   async nearby(
-    @Query({ schema: nearbyAreasQuerySchema }) query: NearbyAreasQuery,
+    @Query({ schema: locationQuerySchema }) location: LocationQuery,
   ): Promise<z.infer<typeof nearbyAreasResponseSchema>> {
-    const areas = await this.reference.nearbyAreas(
-      { lat: query.lat, lng: query.lng },
-      query.limit,
-    );
-    return { items: areas.map(presentNearbyArea) };
+    const areas = await this.reference.nearbyAreas(location);
+    return { items: areas.map(presentArea) };
   }
 }

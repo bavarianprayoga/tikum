@@ -2,6 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, type AuthUser } from '../../auth/auth.decorators.js';
+import { originOf } from '../../reference/http/reference.schemas.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import { SessionsService } from '../sessions.service.js';
 import { presentSession } from './session.presenter.js';
@@ -25,12 +26,8 @@ export class MySessionsController {
     @CurrentUser() user: AuthUser,
     @Query({ schema: mySessionsQuerySchema }) query: MySessionsQuery,
   ): Promise<z.infer<typeof mySessionsResponseSchema>> {
-    const origin =
-      query.lat !== undefined && query.lng !== undefined
-        ? { lat: query.lat, lng: query.lng }
-        : null;
     const page = await this.sessions.listMine(
-      { userId: user.id, origin },
+      { userId: user.id, origin: originOf(query) },
       query.scope,
       { cursor: query.cursor, limit: query.limit },
     );

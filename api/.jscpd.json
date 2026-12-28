@@ -2,6 +2,7 @@
   "path": ["src"],
   "format": ["typescript"],
   "ignore": ["**/*.spec.ts", "**/database.types.ts"],
+  "ignorePattern": ["(?m)^import [^;]*;"],
   "mode": "weak",
   "minTokens": 70,
   "minLines": 5,

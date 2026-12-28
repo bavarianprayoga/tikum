@@ -2,8 +2,6 @@
 
 The in-app notification feed (Fungsi 9, [app-structure.md § Navigation](../../frontend/app-structure.md#navigation)). Which events create notifications, and how push is delivered, is in [backend/notifications.md](../notifications.md). Response object: [Notification](objects.md#notification).
 
-**Implementation status.** Every endpoint on this page is implemented in `api/src/notifications/` ([architecture.md § Module layout](../architecture.md#module-layout)). The feed shows every row the session and participation endpoints and the session jobs create ([notifications.md § How a notification is created](../notifications.md#how-a-notification-is-created)), the friend notifications the friendship endpoints create, and the System notifications from [`POST /me/password-changed`](me.md#post-mepassword-changed) and the developer commands ([README § Developer commands](../../../README.md#developer-commands)).
-
 Chat messages aren't notifications. They live in Social, and only produce push ([notifications.md § Chat messages](../notifications.md#chat-messages)).
 
 ## `GET /notifications`
@@ -50,7 +48,7 @@ When someone asks to join, invites or sends a friend request again, the recipien
 
 Recipient only (`404 NOT_FOUND` otherwise, also when the actor is blocked either way). `false` marks it unread again. `is_read` is required, and the id must be a UUID (`400 VALIDATION_FAILED` otherwise).
 
-**Responses:** `200` [Notification](objects.md#notification).
+**Responses:** `204`.
 
 ## `POST /notifications/read`
 

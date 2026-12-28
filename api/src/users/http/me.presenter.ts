@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import type { AuthUser } from '../../auth/auth.decorators.js';
-import { timestampSchema } from '../../common/time.js';
-import { districtSchema } from '../../reference/http/area.presenter.js';
+import {
+  districtSchema,
+  presentDistrict,
+} from '../../reference/http/area.presenter.js';
 import {
   categorySchema,
   presentCategory,
@@ -29,7 +31,6 @@ export const meSchema = z
     friends_visibility: z.enum(['everyone', 'friends', 'nobody']),
     last_seen_visibility: z.enum(['everyone', 'friends', 'nobody']),
     interests: z.array(categorySchema),
-    created_at: timestampSchema,
     hosted_count: z.int(),
     attended_count: z.int(),
     attendance_recorded_count: z.int(),
@@ -69,17 +70,11 @@ export function presentMe(
     email: user.email,
     photo_path: me.photo_path,
     photo_url: me.photo_path ? uploads.avatarUrl(me.photo_path) : null,
-    home_district: me.home_district && {
-      code: me.home_district.code,
-      name: me.home_district.name,
-      city: me.home_district.city,
-      city_label: me.home_district.city_label,
-    },
+    home_district: me.home_district && presentDistrict(me.home_district),
     message_permission: me.message_permission as MessagePermission,
     friends_visibility: me.friends_visibility as FriendsVisibility,
     last_seen_visibility: me.last_seen_visibility as LastSeenVisibility,
     interests: me.interests.map(presentCategory),
-    created_at: me.created_at.toISOString(),
     hosted_count: me.hosted_count,
     attended_count: me.attended_count,
     attendance_recorded_count: me.attendance_recorded_count,
@@ -91,7 +86,6 @@ export function presentMe(
   };
 }
 
-/** `GET` / `PUT /me/notification-settings`. */
 export function presentNotificationSettings(
   settings: readonly NotificationSetting[],
 ): z.infer<typeof notificationSettingsResponseSchema> {

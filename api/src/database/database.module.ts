@@ -11,7 +11,21 @@ import { Pool } from 'pg';
 import type { AppConfigService } from '../config/env.js';
 import type { Database } from './executor.js';
 
-const MIN_CONNECTIONS = 4;
+// As many as an app launch uses at once (docs/backend/database.md § Connections).
+const MIN_CONNECTIONS = 6;
+
+const WARM_UP = `SELECT extensions.st_dwithin(
+  'SRID=4326;POINT(106.8 -6.2)'::extensions.geography,
+  'SRID=4326;POINT(106.9 -6.2)'::extensions.geography,
+  1000
+)`;
+
+/** Also pg-boss's pool's (jobs.module.ts). */
+export const POOL_IDLE_SETTINGS = {
+  idleTimeoutMillis: 300_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 30_000,
+};
 
 @Global()
 @Module({
@@ -29,14 +43,12 @@ const MIN_CONNECTIONS = 4;
           // session pooler (TCP, TLS, SCRAM, the `SET` below) costs 25-40 ms
           // and sometimes over 1 s. `min` keeps that many from idling out
           // (pg-pool: Pool) and the rest close after 5 min idle. No
-          // `maxLifetimeSeconds`: the 4 open together, so they would expire
+          // `maxLifetimeSeconds`: these open together, so they would expire
           // together, and pg-pool reopens nothing until a request needs it.
           // TCP keepalive after 30 s idle keeps an unused connection open
           // across NAT and firewall idle timeouts and detects a dead one.
           min: MIN_CONNECTIONS,
-          idleTimeoutMillis: 300_000,
-          keepAlive: true,
-          keepAliveInitialDelayMillis: 30_000,
+          ...POOL_IDLE_SETTINGS,
           // Supavisor's session pooler drops startup parameters, so the
           // `statement_timeout` client options and `options: '-c …'` would
           // leave the server defaults; a `SET` on the session holds. The pool
@@ -49,11 +61,18 @@ const MIN_CONNECTIONS = 4;
               "SET statement_timeout = '10s'; SET idle_in_transaction_session_timeout = '15s'",
             ),
         });
-        // An idle client that loses its connection emits 'error' on the pool;
-        // without a listener that crashes the process (node-postgres: Pool events).
+        // A client that loses its connection emits 'error', on the pool while
+        // it is idle and on itself while it is checked out. Without a listener
+        // that crashes the process (node-postgres: Pool events, `pool.connect`).
+        // The request using it fails, and the pool drops the client on release.
+        const logger = new Logger('Pool');
         pool.on('error', (error) =>
-          new Logger('Pool').error(`Idle client error: ${error.message}`),
+          logger.error(`Idle client error: ${error.message}`),
         );
+        const logBusy = (error: Error) =>
+          logger.error(`Busy client error: ${error.message}`);
+        pool.on('acquire', (client) => client.on('error', logBusy));
+        pool.on('release', (_, client) => client.off('error', logBusy));
         return pool;
       },
     },
@@ -74,10 +93,16 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
 
   // `min` opens no connections, so they are opened here, before the app
   // listens and its health check passes. Not in the factory: creating the app
-  // without initialising it (src/openapi.ts) connects to nothing.
+  // without initialising it (src/openapi.ts) connects to nothing. Each runs a
+  // PostGIS statement, because the first one on a connection loads PostGIS and
+  // its catalogue data, which Home would otherwise wait for.
   async onModuleInit(): Promise<void> {
     const clients = await Promise.all(
-      Array.from({ length: MIN_CONNECTIONS }, () => this.pool.connect()),
+      Array.from({ length: MIN_CONNECTIONS }, async () => {
+        const client = await this.pool.connect();
+        await client.query(WARM_UP);
+        return client;
+      }),
     );
     for (const client of clients) client.release();
   }

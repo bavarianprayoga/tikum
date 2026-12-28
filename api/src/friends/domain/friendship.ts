@@ -18,7 +18,7 @@ export class FriendshipNotFound extends DomainError {
   }
 }
 
-export class AlreadyFriends extends DomainError {
+class AlreadyFriends extends DomainError {
   constructor() {
     super(409, 'ALREADY_FRIENDS', 'You are already friends');
   }
@@ -64,10 +64,6 @@ export class Friendship {
     return this.state.id;
   }
 
-  get requesterId(): string {
-    return this.state.requesterId;
-  }
-
   get status(): FriendshipStatus {
     return this.state.status;
   }
@@ -80,7 +76,6 @@ export class Friendship {
     return direction(this.state.requesterId, viewerId);
   }
 
-  /** Whether `userId` is the requester or the addressee. */
   involves(userId: string): boolean {
     return (
       this.state.requesterId === userId || this.state.addresseeId === userId

@@ -25,7 +25,10 @@ class _ProgressUploader implements ProgressMediaUploader {
   int uploads = 0;
 
   @override
-  Future<PickedImage?> pickImage() async => PickedImage(_jpeg, 'image/jpeg');
+  Future<PickedImage?> pickImage({
+    bool camera = false,
+    double maxWidth = photoMaxWidth,
+  }) async => PickedImage(_jpeg, 'image/jpeg');
 
   @override
   Future<List<PickedMedia>> pickMedia(

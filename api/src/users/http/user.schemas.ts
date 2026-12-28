@@ -12,8 +12,6 @@ import { userFriendSchema, userSearchItemSchema } from './user.presenter.js';
 // docs/backend/api/social.md. Request schemas are strict
 // (conventions.md § Requests).
 
-export const userIdParamSchema = uuidSchema;
-
 /** `GET /users`. */
 export const searchUsersQuerySchema = z.strictObject({
   q: userQueryTextSchema,

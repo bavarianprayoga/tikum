@@ -219,9 +219,9 @@ Work through the areas in order: later areas need the sessions and friends creat
 These run in CI on every pull request. You don't have to run them, but they show what's already covered, so you can focus manual testing elsewhere.
 
 ```bash
-cd app && flutter analyze && flutter test     # app: static checks and widget tests
-pnpm --filter api test                        # API unit tests
-pnpm --filter api test:e2e                    # API end-to-end tests (local Supabase running)
+cd app && flutter analyze && tool/test-shard.sh  # app: static checks and all tests
+pnpm --filter api test                           # API unit tests
+pnpm --filter api test:e2e                       # API end-to-end tests (local Supabase running)
 ```
 
 App tests sit in `app/test/`, named by area (`browse_test.dart`, `create_test.dart`, `chat_test.dart`, `light_mode_test.dart`, …). API end-to-end tests sit in `api/test/` (`sessions.e2e-spec.ts`, `reschedule.e2e-spec.ts`, `safety.e2e-spec.ts`, …). A bug you find by hand is a good candidate for a new test: say in the report that no test caught it.

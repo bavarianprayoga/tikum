@@ -1,26 +1,25 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { UpstreamUnavailable } from '../../common/domain-error.js';
 import type { AppConfigService } from '../../config/env.js';
 import {
   PlaceNotFound,
   PlacesProvider,
-  UpstreamUnavailable,
   type LatLng,
   type PlaceDetails,
   type PlaceSuggestion,
 } from '../domain/places-provider.js';
-import type { ReverseGeocoder } from '../domain/reverse-geocoder.js';
 
 /** docs/backend/architecture.md § Side effects: each upstream call gets 3 s. */
 const TIMEOUT_MS = 3000;
+const FAILED = 'Google Places or Geocoding failed or timed out';
 /** Radius of the autocomplete bias circle (docs/backend/api/reference-data.md). */
 const BIAS_RADIUS_M = 30_000;
 /**
  * Place Details fields. The mask decides the billing tier; never `*`
  * (Place Details (New) § Field masks).
  */
-export const DETAILS_FIELD_MASK =
-  'id,displayName,formattedAddress,shortFormattedAddress,location,googleMapsUri';
+const DETAILS_FIELD_MASK = 'id,displayName,formattedAddress,location';
 
 // Response shapes of the documented REST APIs. JSON omits empty fields
 // (proto3 JSON mapping), hence the optional array. Google also leaves out a
@@ -45,7 +44,6 @@ interface PlaceResponse {
   displayName: { text: string };
   formattedAddress: string;
   location: { latitude: number; longitude: number };
-  googleMapsUri: string;
 }
 
 /** https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding */
@@ -60,7 +58,7 @@ interface GeocodeResponse {
  * (https://google.aip.dev/193).
  */
 interface ErrorResponse {
-  error: { code: number; message: string; status: string };
+  error: { message: string };
 }
 
 interface UpstreamResponse {
@@ -70,16 +68,13 @@ interface UpstreamResponse {
 }
 
 /**
- * `PlacesProvider` on Places API (New) and `ReverseGeocoder` on the
+ * `PlacesProvider` on Places API (New) and, for `reverseGeocode`, the
  * Geocoding API, in Indonesian (`id`), like the addresses on site. The key
  * travels in `X-Goog-Api-Key` for Places and in the `key` query parameter for
  * Geocoding, so request URLs are never logged.
  */
 @Injectable()
-export class GooglePlacesProvider
-  extends PlacesProvider
-  implements ReverseGeocoder
-{
+export class GooglePlacesProvider extends PlacesProvider {
   private readonly logger = new Logger(GooglePlacesProvider.name);
   private readonly apiKey: string;
 
@@ -145,11 +140,9 @@ export class GooglePlacesProvider
     );
     // 404 NOT_FOUND: the place id is obsolete (Places API: Place IDs).
     if (response.status === 404) throw new PlaceNotFound();
-    // 400 INVALID_ARGUMENT "The provided Place ID: … is not valid": an id
-    // Google never issued (observed 29 Nov 2026). That body carries no
-    // ErrorInfo, so its message is matched. Every other 400, such as an
-    // invalid key (ErrorInfo reason API_KEY_INVALID, observed 14 Dec 2026),
-    // is a provider failure.
+    // 400: an id Google never issued (observed 29 Nov 2026). That body carries
+    // no ErrorInfo, so its message is matched. Every other 400, such as an
+    // invalid key, is a provider failure.
     if (
       response.status === 400 &&
       (JSON.parse(response.body) as ErrorResponse).error.message.startsWith(
@@ -165,7 +158,6 @@ export class GooglePlacesProvider
       name: place.displayName.text,
       address: place.formattedAddress,
       location: { lat: place.location.latitude, lng: place.location.longitude },
-      googleMapsUri: place.googleMapsUri,
     };
   }
 
@@ -187,7 +179,7 @@ export class GooglePlacesProvider
       this.logger.error(
         `Geocoding answered ${body.status}: ${body.error_message ?? ''}`,
       );
-      throw new UpstreamUnavailable();
+      throw new UpstreamUnavailable(FAILED);
     }
     return body.results[0].formatted_address;
   }
@@ -217,7 +209,7 @@ export class GooglePlacesProvider
       this.logger.error(
         `${api} request failed: ${name}: ${message}${cause instanceof Error ? ` (${cause.message})` : ''}`,
       );
-      throw new UpstreamUnavailable();
+      throw new UpstreamUnavailable(FAILED);
     }
   }
 
@@ -230,6 +222,6 @@ export class GooglePlacesProvider
     this.logger.error(
       `${api} answered HTTP ${response.status}: ${response.body.replace(/\s+/g, ' ').slice(0, 500)}`,
     );
-    throw new UpstreamUnavailable();
+    throw new UpstreamUnavailable(FAILED);
   }
 }

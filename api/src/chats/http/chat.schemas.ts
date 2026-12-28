@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   nameSchema,
+  queryNumber,
   uuidSchema,
   uuidV4Schema,
 } from '../../common/validation.js';
@@ -24,9 +25,6 @@ import {
 
 // docs/backend/api/chats.md. Request schemas are strict
 // (conventions.md § Requests).
-
-export const chatIdParamSchema = uuidSchema;
-export const messageIdParamSchema = uuidSchema;
 
 const distinct = (ids: string[]) => new Set(ids).size === ids.length;
 
@@ -107,12 +105,7 @@ export const listMessagesQuerySchema = z
     after: uuidSchema.optional(),
     around: uuidSchema.optional(),
     q: z.string().trim().min(2).max(100).optional(),
-    limit: z
-      .string()
-      .trim()
-      .min(1)
-      .pipe(z.coerce.number<string>().int().min(1).max(100))
-      .optional(),
+    limit: queryNumber(z.int().min(1).max(100)).optional(),
   })
   .superRefine((query, ctx) => {
     if (query.before && query.after)
@@ -154,12 +147,7 @@ export const listMediaQuerySchema = z.strictObject({
     // `message_attachments.position` is a smallint.
     z.tuple([cursorTimeSchema, uuidSchema, z.int().min(0).max(32_767)]),
   ).optional(),
-  limit: z
-    .string()
-    .trim()
-    .min(1)
-    .pipe(z.coerce.number<string>().int().min(1).max(60))
-    .default(30),
+  limit: queryNumber(z.int().min(1).max(60)).default(30),
 });
 
 /** Where `content` names the mentioned members, checked against both (`mentionRanges` in message.ts). */

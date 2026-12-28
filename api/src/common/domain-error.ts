@@ -35,3 +35,15 @@ export class ValidationFailed extends DomainError {
     });
   }
 }
+
+/** `502 UPSTREAM_UNAVAILABLE` (conventions.md § Error codes): an outside service failed, timed out or couldn't be reached. */
+export class UpstreamUnavailable extends DomainError {
+  constructor(message: string) {
+    super(502, 'UPSTREAM_UNAVAILABLE', message);
+  }
+}
+
+/** `400 VALIDATION_FAILED` for one field, by a domain rule. */
+export function invalid(field: string, message: string): ValidationFailed {
+  return new ValidationFailed([{ path: [field], code: 'custom', message }]);
+}

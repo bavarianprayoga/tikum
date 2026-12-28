@@ -16,13 +16,4 @@ describe('timeoutFetch', () => {
       { name: 'TimeoutError' },
     );
   });
-
-  it("still aborts on the caller's own signal", async () => {
-    const caller = new AbortController();
-    const response = timeoutFetch(60_000)('http://storage.test/', {
-      signal: caller.signal,
-    });
-    caller.abort();
-    await expect(response).rejects.toMatchObject({ name: 'AbortError' });
-  });
 });

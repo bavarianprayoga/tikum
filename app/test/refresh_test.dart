@@ -1,24 +1,28 @@
 import 'dart:async' show Completer, unawaited;
 import 'dart:io' show Directory;
 
+import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/widgets/labels.dart' show TikumSectionTitle;
 import 'package:go_router/go_router.dart';
 import 'package:tikum/core/widgets/pull_to_refresh.dart';
-import 'package:material_ui/material_ui.dart' show Scaffold;
+import 'package:material_ui/material_ui.dart' show Scaffold, SnackBar;
 import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart'
     show ApiTransport, TikumApiException;
 import 'package:tikum/core/auth/auth_state.dart';
 import 'package:tikum/core/local_store.dart';
-import 'package:tikum/core/models/models.dart' show Json, Me, asJson;
+import 'package:tikum/core/clock.dart' show tikumNow;
+import 'package:tikum/core/models/models.dart' show Json, Me, asItems, asJson;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
+import 'package:tikum/core/widgets/skeleton.dart' show TikumRowsSkeleton;
 import 'package:tikum/main.dart';
 
+import 'chat_server.dart' show MemoryStore;
 import 'test_app.dart';
 
 /// Records the requests on live routes and answers them from the sample
@@ -28,6 +32,10 @@ class _RecordingTransport implements ApiTransport {
 
   final SampleBackend _backend;
   final paths = <String>[];
+
+  /// The path of each POST, which [answerPosts] holds back when set.
+  final posts = <String>[];
+  Completer<void>? answerPosts;
 
   /// The `status` of each GET /friends: null (friends), `incoming` or
   /// `outgoing`.
@@ -42,11 +50,15 @@ class _RecordingTransport implements ApiTransport {
     String path, {
     Map<String, String>? query,
     Object? body,
-  }) {
+  }) async {
     if (method == 'GET') {
       paths.add(path);
       if (path == '/friends') friendStatuses.add(query?['status']);
       if (path == '/chats') chatFilters.add(query?['filter']);
+    }
+    if (method == 'POST') {
+      posts.add(path);
+      await answerPosts?.future;
     }
     return _backend.handle(method, path, query: query, body: body);
   }
@@ -89,6 +101,10 @@ class _LateTransport implements ApiTransport {
   Object? Function(String path, Map<String, String>? query)? answer;
   final _held = <String, Completer<void>>{};
 
+  /// The path of each GET, and the path and body of each POST.
+  final paths = <String>[];
+  final posts = <(String, Object?)>[];
+
   /// Holds back the answer to the next GET of [path] until it completes.
   Completer<void> holdNext(String path) => _held[path] = Completer<void>();
 
@@ -99,12 +115,63 @@ class _LateTransport implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) async {
+    if (method == 'GET') paths.add(path);
+    if (method == 'POST') posts.add((path, body));
     final held = method == 'GET' ? _held.remove(path) : null;
     final json =
         answer?.call(path, query) ??
         await _backend.handle(method, path, query: query, body: body);
     await held?.future;
     return json;
+  }
+}
+
+/// Answers GET [path] from the sample backend, two items a page, each page
+/// once the test lets it through ([waiting]). The rest is answered at once.
+class _HeldPages implements ApiTransport {
+  _HeldPages(this._backend, this.path);
+
+  final SampleBackend _backend;
+  final String path;
+
+  /// The query of each GET of [path].
+  final queries = <Map<String, String>>[];
+
+  /// The pages asked for and not answered yet.
+  final waiting = <Completer<void>>[];
+
+  @override
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (path != this.path) {
+      return _backend.handle(method, path, query: query, body: body);
+    }
+    queries.add(query!);
+    final page = Completer<void>();
+    waiting.add(page);
+    await page.future;
+    // The cursors are this class's own: the backend gets none.
+    final whole = {...query}..remove('cursor');
+    final json = await _backend.handle(method, path, query: whole);
+    final items = asItems(json);
+    final start = int.parse(query['cursor'] ?? '0');
+    return {
+      ...asJson(json),
+      'items': items.skip(start).take(2).toList(),
+      'next_cursor': start + 2 < items.length ? '${start + 2}' : null,
+    };
+  }
+
+  /// Answers every page, the one asked for last first.
+  Future<void> answerAll() async {
+    while (waiting.isNotEmpty) {
+      waiting.removeLast().complete();
+      await pumpEventQueue();
+    }
   }
 }
 
@@ -426,6 +493,307 @@ void main() {
     expect(loads(), before + 1);
   });
 
+  // An invitation changes only who is invited, which Invite friends shows by
+  // itself until it closes.
+  group('Invite friends', () {
+    const participants = '/sessions/s19/participants';
+    final invite = find.text('Invite');
+    final invited = find.text('Invited');
+
+    Future<_RecordingTransport> open(WidgetTester tester) async {
+      final transport = await _pumpHome(tester);
+      final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
+      unawaited(router.push('/session/s19'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Manage who's going"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invite friends'));
+      await tester.pumpAndSettle();
+      expect(invite, findsNWidgets(5));
+      transport.paths.clear();
+      return transport;
+    }
+
+    Future<void> inviteAll(WidgetTester tester) async {
+      while (invite.evaluate().isNotEmpty) {
+        await tester.ensureVisible(invite.first);
+        await tester.tap(invite.first);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    Future<void> swipeBack(WidgetTester tester) async {
+      for (final (method, progress) in [
+        ('startBackGesture', 0.0),
+        ('updateBackGestureProgress', 0.5),
+        ('commitBackGesture', 0.5),
+      ]) {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(method, {
+              'touchOffset': <double>[400, 300],
+              'progress': progress,
+              'swipeEdge': 1,
+            }),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+      }
+    }
+
+    for (final (how, leave) in <(String, Future<void> Function(WidgetTester))>[
+      ('its back button', (t) => t.tap(find.bySemanticsLabel('Back').last)),
+      ('the system back', (t) => t.binding.handlePopRoute()),
+      ('a back swipe', swipeBack),
+    ]) {
+      testWidgets('loads the participants once, when $how closes it', (
+        tester,
+      ) async {
+        final transport = await open(tester);
+
+        await inviteAll(tester);
+        expect(transport.posts, List.filled(5, '/sessions/s19/invitations'));
+        expect(transport.paths, isEmpty);
+        expect(invited, findsNWidgets(5));
+
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(invited, findsNothing);
+        expect(transport.paths, [participants]);
+
+        await tester.tap(find.text('Invite friends'));
+        await tester.pumpAndSettle();
+        expect(invited, findsNWidgets(5));
+        expect(invite, findsNothing);
+      });
+    }
+
+    testWidgets('loads nothing when it closes without an invitation', (
+      tester,
+    ) async {
+      final transport = await open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(invite, findsNothing);
+      expect(transport.paths, isEmpty);
+    });
+
+    testWidgets('closed before the answer, still shows Invited next time', (
+      tester,
+    ) async {
+      final transport = await open(tester);
+      final answer = transport.answerPosts = Completer<void>();
+      await tester.tap(invite.first);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      answer.complete();
+      await tester.pumpAndSettle();
+      expect(transport.paths, [participants]);
+
+      await tester.tap(find.text('Invite friends'));
+      await tester.pumpAndSettle();
+      expect(invited, findsOneWidget);
+      expect(invite, findsNWidgets(4));
+    });
+
+    testWidgets('loads the session again when an invitation is refused', (
+      tester,
+    ) async {
+      final transport = await open(tester);
+      // Cancelled on another phone.
+      await transport._backend.handle(
+        'POST',
+        '/sessions/s19/cancel',
+        body: {'reason': 'Not enough people'},
+      );
+      await tester.tap(invite.first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(invited, findsNothing);
+      expect(
+        transport.paths,
+        containsAll(<String>['/sessions/s19', participants]),
+      );
+    });
+  });
+
+  // The friends are kept on the device, so the pages that list them to pick
+  // from open on the copy, as Friends does.
+  group('the kept friends', () {
+    const participants = '/sessions/s19/participants';
+    late _LateTransport transport;
+    late MemoryStore store;
+    late List<Json> friends;
+
+    setUp(() {
+      transport = _LateTransport(fileBackedBackend());
+      store = MemoryStore();
+    });
+
+    /// Keeps my friends on the device, as an earlier run of the app did.
+    Future<void> keepFriends() async {
+      final json = await transport._backend.handle('GET', '/friends');
+      store.kept['friends'] = friends = asItems(json);
+    }
+
+    List<Json> without(String userId) => [
+      for (final f in friends)
+        if (asJson(f['user'])['id'] != userId) f,
+    ];
+
+    /// Long enough for a page to open; a skeleton never settles.
+    Future<void> wait(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
+
+    Future<void> open(WidgetTester tester, String location) async {
+      await pumpTikumApp(
+        tester,
+        api: TikumApi(backend: transport._backend, live: transport),
+        store: store,
+      );
+      unawaited(
+        GoRouter.of(tester.element(find.byType(Scaffold).first)).push(location),
+      );
+      await wait(tester);
+    }
+
+    for (final (page, location, row) in [
+      ('New message', '/new-message', 'friend-u-dimas'),
+      ('New group', '/new-message/group', 'group-friend-u-dimas'),
+      ('Invite friends', '/session/s19/invite', 'friend-u-dimas'),
+    ]) {
+      final dimas = find.byKey(ValueKey(row));
+
+      testWidgets('show on $page while the current ones load', (tester) async {
+        await keepFriends();
+        transport.answer = (path, _) =>
+            path == '/friends' ? {'items': without('u-dimas')} : null;
+        final answer = transport.holdNext('/friends');
+        await open(tester, location);
+        expect(dimas, findsOneWidget);
+
+        answer.complete();
+        await wait(tester);
+        expect(dimas, findsNothing);
+        expect(find.text('Tika'), findsOneWidget);
+      });
+
+      testWidgets('stay on $page offline', (tester) async {
+        await keepFriends();
+        transport.answer = (path, _) => path == '/friends'
+            ? throw const TikumApiException(0, connectionErrorMessage)
+            : null;
+        await open(tester, location);
+        await wait(tester);
+        expect(dimas, findsOneWidget);
+        expect(find.text("Couldn't load your friends"), findsNothing);
+      });
+
+      for (final (copy, kept) in [
+        ('no copy', null),
+        ('an empty copy', <Json>[]),
+      ]) {
+        testWidgets('with $copy, $page waits for the answer', (tester) async {
+          if (kept != null) store.kept['friends'] = kept;
+          final answer = transport.holdNext('/friends');
+          await open(tester, location);
+          expect(find.byType(TikumRowsSkeleton), findsOneWidget);
+          expect(find.text('No friends yet'), findsNothing);
+
+          answer.complete();
+          await wait(tester);
+          expect(find.byType(TikumRowsSkeleton), findsNothing);
+          expect(dimas, findsOneWidget);
+        });
+      }
+    }
+
+    // It has no row to uncheck then, and the API refuses the whole group
+    // (403 NOT_FRIENDS).
+    testWidgets("New group leaves out a checked person who isn't a friend "
+        'anymore', (tester) async {
+      await keepFriends();
+      transport.answer = (path, _) =>
+          path == '/friends' ? {'items': without('u-sari')} : null;
+      final answer = transport.holdNext('/friends');
+      await open(tester, '/new-message/group');
+      await tester.enterText(find.byType(EditableText).first, 'Crew');
+      await tester.tap(find.text('Sari'));
+      await tester.tap(find.text('Tika'));
+      await tester.pump();
+      expect(find.text('2 selected'), findsOneWidget);
+
+      answer.complete();
+      await wait(tester);
+      expect(find.text('1 selected'), findsOneWidget);
+      await tester.tap(find.text('Create group'));
+      await wait(tester);
+      final (_, body) = transport.posts.singleWhere((p) => p.$1 == '/chats');
+      expect(asJson(body)['member_ids'], ['u-tika']);
+    });
+
+    testWidgets("Add members doesn't add only people who aren't friends "
+        'anymore', (tester) async {
+      await keepFriends();
+      transport.answer = (path, _) =>
+          path == '/friends' ? {'items': without('u-tika')} : null;
+      final answer = transport.holdNext('/friends');
+      await open(tester, '/chat/c-sunmori/members/add');
+      await tester.tap(find.text('Tika'));
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget);
+
+      answer.complete();
+      await wait(tester);
+      expect(find.textContaining('selected'), findsNothing);
+      await tester.tap(find.text('Add'));
+      await wait(tester);
+      expect(
+        transport.posts.where((p) => p.$1 == '/chats/c-sunmori/members'),
+        isEmpty,
+      );
+    });
+
+    testWidgets('and the participants load at the same time for Invite '
+        'friends', (tester) async {
+      transport
+        ..holdNext('/friends')
+        ..holdNext(participants);
+      await open(tester, '/session/s19/invite');
+      expect(transport.paths, containsAll(<String>['/friends', participants]));
+    });
+
+    testWidgets("don't offer Invite again before the participants answer", (
+      tester,
+    ) async {
+      await keepFriends();
+      await open(tester, '/session/s19/participants');
+      await tester.tap(find.text('Invite friends'));
+      await wait(tester);
+      await tester.tap(find.text('Invite').first);
+      await wait(tester);
+      expect(find.text('Invited'), findsOneWidget);
+
+      final answer = transport.holdNext(participants);
+      await tester.binding.handlePopRoute();
+      await wait(tester);
+      await tester.tap(find.text('Invite friends'));
+      await wait(tester);
+      expect(find.text('Invite'), findsNothing);
+
+      answer.complete();
+      await wait(tester);
+      expect(find.text('Invited'), findsOneWidget);
+    });
+  });
+
   // architecture.md § Data freshness: the user's own actions reload the
   // lists they change.
   group("the user's own action", () {
@@ -652,6 +1020,104 @@ void main() {
     );
   });
 
+  // Neither half needs the other: asked for in turn, people wait twice.
+  group('a list the API gives in two halves', () {
+    late SampleBackend backend;
+    setUp(() => backend = fileBackedBackend());
+
+    ProviderContainer container(ApiTransport live) {
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          apiProvider.overrideWithValue(TikumApi(backend: backend, live: live)),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    for (final (name, path, first, second, load, order) in [
+      (
+        'Messages',
+        '/chats',
+        {'filter': 'active'},
+        {'filter': 'archived'},
+        (ProviderContainer app) async =>
+            (await app.read(chatsProvider.future)).map((c) => c.id),
+        (List<String> active, List<String> archived) => [
+          ...active,
+          ...archived,
+        ],
+      ),
+      (
+        'Sessions',
+        '/me/sessions',
+        {'scope': 'upcoming'},
+        {'scope': 'past'},
+        (ProviderContainer app) async =>
+            (await app.read(mySessionsProvider.future)).map((s) => s.id),
+        // The API gives the past ones latest first.
+        (List<String> upcoming, List<String> past) => [
+          ...past.reversed,
+          ...upcoming,
+        ],
+      ),
+      (
+        'Notifications',
+        '/notifications',
+        {'tab': 'sessions', 'needs_action': 'true'},
+        {'tab': 'sessions', 'needs_action': 'false'},
+        (ProviderContainer app) async {
+          final tab = await app.read(notificationsProvider('sessions').future);
+          return [...tab.needsAction, ...tab.items].map((n) => n.id);
+        },
+        // The others load a page at a time as the tab scrolls.
+        (List<String> needsAction, List<String> others) => [
+          ...needsAction,
+          ...others.take(2),
+        ],
+      ),
+    ]) {
+      test('$name asks for both at once and keeps their order', () async {
+        Future<List<String>> ids(Map<String, String> half) async => [
+          for (final item in asItems(
+            await backend.handle('GET', path, query: half),
+          ))
+            item['id'] as String,
+        ];
+        final expected = order(await ids(first), await ids(second));
+
+        final live = _HeldPages(backend, path);
+        final list = load(container(live));
+        await pumpEventQueue();
+        expect(live.queries, [first, second]);
+
+        await live.answerAll();
+        expect(await list, expected);
+        // Each page once.
+        expect(
+          live.queries.map((q) => '$q').toSet(),
+          hasLength(live.queries.length),
+        );
+      });
+
+      test('$name fails as its failing half does', () async {
+        final live = _HeldPages(backend, path);
+        final list = load(container(live));
+        await pumpEventQueue();
+        expect(live.waiting, hasLength(2));
+
+        final failed = expectLater(list, throwsA(isA<TikumApiException>()));
+        live.waiting.removeLast().completeError(
+          const TikumApiException(500, genericErrorMessage),
+        );
+        await pumpEventQueue();
+        await live.answerAll();
+        await failed;
+      });
+    }
+  });
+
   // architecture.md § Data freshness: the app opens on the device copy of
   // the last answers while it loads the current ones.
   group('the device copy', () {
@@ -771,6 +1237,33 @@ void main() {
       },
     );
 
+    test("of a session takes the action's answer", () async {
+      final store = LocalStore(root, me['id'] as String);
+      final live = _RecordingTransport(backend);
+      final app = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          apiProvider.overrideWithValue(TikumApi(backend: backend, live: live)),
+          localStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(app.dispose);
+      final before = await app.read(sessionProvider('s2').future);
+      expect(before.isJoined, isFalse);
+
+      await app.read(sessionActionsProvider).join('s2');
+      final copy = asJson(await store.read('session/s2'));
+      expect(copy['my_participation_status'], 'joined');
+      expect(copy['distance_km'], before.distanceKm);
+      expect(app.read(sessionProvider('s2')).requireValue.isJoined, isTrue);
+      expect(live.paths.where((p) => p == '/sessions/s2'), hasLength(1));
+
+      // A session no page has loaded isn't loaded for the answer.
+      await app.read(sessionActionsProvider).join('s26');
+      expect(app.read(sessionProvider('s26').exists), isFalse);
+      expect(live.paths, isNot(contains('/sessions/s26')));
+    });
+
     test("is only the signed-in user's", () async {
       await LocalStore(root, 'u-before').write('me', me);
 
@@ -778,6 +1271,87 @@ void main() {
       // (whose sign-out was cut short).
       expect(await LocalStore(root, 'u-next').read('me'), isNull);
       expect(await LocalStore(root, 'u-before').read('me'), isNull);
+    });
+
+    // The one copy that is the answer: the API isn't asked for a day.
+    group('of the districts', () {
+      late LocalStore store;
+      late _RecordingTransport live;
+      setUp(() {
+        store = LocalStore(root, me['id'] as String);
+        live = _RecordingTransport(backend);
+      });
+      tearDown(() => store.close());
+
+      Json copy({required Duration age}) => {
+        'kept_at': tikumNow().subtract(age).toIso8601String(),
+        'items': [
+          {'code': '31.74.01', 'name': 'Kept copy', 'city_label': 'Jakarta'},
+        ],
+      };
+
+      /// The first district of a new app run with [store].
+      Future<String> first(LocalStore? store) async {
+        final app = ProviderContainer(
+          retry: (_, _) => null,
+          overrides: [
+            apiProvider.overrideWithValue(
+              TikumApi(backend: backend, live: live),
+            ),
+            localStoreProvider.overrideWithValue(store),
+          ],
+        );
+        addTearDown(app.dispose);
+        return (await app.read(districtsProvider.future)).first.name;
+      }
+
+      test('answers without a request while younger than a day', () async {
+        await store.write(
+          'districts',
+          copy(age: const Duration(hours: 23, minutes: 59)),
+        );
+        expect(await first(store), 'Kept copy');
+        expect(live.paths, isEmpty);
+      });
+
+      test('is replaced once a day old', () async {
+        await store.write('districts', copy(age: const Duration(days: 1)));
+        expect(await first(store), isNot('Kept copy'));
+        expect(live.paths, ['/areas/districts']);
+
+        // The next app run opens on the new copy.
+        expect(await first(store), isNot('Kept copy'));
+        expect(live.paths, ['/areas/districts']);
+      });
+
+      test("counts as none when it can't be used", () async {
+        final young = copy(age: Duration.zero);
+        final unusable = <Object>[
+          copy(age: const Duration(minutes: -1)), // the clock was set back
+          {...young}..remove('kept_at'),
+          {...young, 'kept_at': 'yesterday'},
+          {...young}..remove('items'),
+          {
+            ...young,
+            'items': [
+              {'name': 'Kept copy'},
+            ],
+          },
+          young['items']!,
+        ];
+        for (final json in unusable) {
+          live.paths.clear();
+          await store.write('districts', json);
+          expect(await first(store), isNot('Kept copy'), reason: '$json');
+          expect(live.paths, ['/areas/districts'], reason: '$json');
+        }
+      });
+
+      test('is neither read nor kept without a store', () async {
+        await first(null);
+        await first(null);
+        expect(live.paths, ['/areas/districts', '/areas/districts']);
+      });
     });
   });
 }
