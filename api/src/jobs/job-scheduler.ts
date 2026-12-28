@@ -24,8 +24,13 @@ export type DeliveryQueue = (typeof DELIVERY_QUEUES)[number];
  */
 export type AccountQueue = 'auth-user-delete';
 
-/** The maintenance queue (jobs.md § Maintenance jobs), run by a cron schedule. */
-export type MaintenanceQueue = 'storage-orphans';
+/** The maintenance queues (jobs.md § Maintenance jobs), each run by a cron schedule. */
+export const MAINTENANCE_QUEUES = [
+  'storage-orphans',
+  'session-overdue',
+] as const;
+
+export type MaintenanceQueue = (typeof MAINTENANCE_QUEUES)[number];
 
 /** `notification-delivery`'s data. */
 export interface NotificationDeliveryData {

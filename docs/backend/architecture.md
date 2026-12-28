@@ -315,6 +315,7 @@ With `SENTRY_DSN` set, the API sends unexpected errors to [Sentry](https://docs.
 - what the exception filter answers with `500 INTERNAL_ERROR`, tagged with the route's pattern and the request id;
 - every failed attempt of a job, tagged with its queue and job id;
 - pg-boss's `error` events, at most one a minute, because every worker's poll fails while the database is down;
+- sessions that no job finished, once a day ([jobs.md § session-overdue](jobs.md#session-overdue));
 - an uncaught exception or unhandled rejection, before the process exits.
 
 `DomainError`s and Nest's `HttpException`s are answers, not failures, and aren't sent. That's why the filter calls `captureException` itself: Sentry's `@SentryExceptionCaptured()` decorator would send every `DomainError`.
