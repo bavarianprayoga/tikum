@@ -86,18 +86,14 @@ describe('error tracking', () => {
   // everyone, and nobody was told.
   it('sends an upstream outage once a minute for each service, not once per request', async () => {
     const down = (service: string) => new UpstreamUnavailable(service);
-    const events = await eventsFor(
-      down('Google'),
-      down('Auth'),
-      down('Google'),
-      down('Auth'),
-    );
-
-    expect(events).toMatchObject([
+    expect(await eventsFor(down('Google'))).toMatchObject([
       {
         exception: { values: [{ value: 'Google' }] },
         tags: { route: 'PATCH /v1/users/:id', request_id: 'request-id-1' },
       },
+    ]);
+    // In the same minute, only the other service is new.
+    expect(await eventsFor(down('Google'), down('Auth'))).toMatchObject([
       { exception: { values: [{ value: 'Auth' }] } },
     ]);
 
