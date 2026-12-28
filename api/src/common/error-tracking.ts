@@ -1,4 +1,5 @@
 import {
+  captureException,
   contextLinesIntegration,
   dedupeIntegration,
   init,
@@ -38,4 +39,23 @@ export function initErrorTracking(config: AppConfigService): void {
       dedupeIntegration(),
     ],
   });
+}
+
+/** When each error message last went to Sentry through `captureOncePerMinute`. */
+const sentAt = new Map<string, number>();
+
+/**
+ * `captureException`, at most once a minute per error message: during an
+ * outage every request fails the same way, which would use up Sentry's
+ * monthly quota. `dedupeIntegration` drops a repeat only when it follows the
+ * same error with the same stack. For errors with a fixed set of messages,
+ * since each one is remembered.
+ */
+export function captureOncePerMinute(
+  error: Error,
+  context?: Parameters<typeof captureException>[1],
+): void {
+  if (Date.now() - (sentAt.get(error.message) ?? 0) < 60_000) return;
+  sentAt.set(error.message, Date.now());
+  captureException(error, context);
 }

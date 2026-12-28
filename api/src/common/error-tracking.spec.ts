@@ -3,14 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { close, getClient } from '@sentry/nestjs';
 import type { AppConfigService } from '../config/env.js';
-import { DomainError } from './domain-error.js';
+import { DomainError, UpstreamUnavailable } from './domain-error.js';
 import { initErrorTracking } from './error-tracking.js';
 import { AllExceptionsFilter } from './exception.filter.js';
 
 const USER_ID = '4f46973f-0a51-4b1c-9d5e-2f1f0f6f7a10';
 
-/** The events that would go to Sentry when the filter handles `exception`. */
-async function eventsFor(exception: unknown): Promise<unknown[]> {
+/** The events that would go to Sentry when the filter handles `exceptions` in turn. */
+async function eventsFor(...exceptions: unknown[]): Promise<unknown[]> {
   const events: unknown[] = [];
   // Port 9 of the loopback address: nothing is listening.
   initErrorTracking(
@@ -37,10 +37,11 @@ async function eventsFor(exception: unknown): Promise<unknown[]> {
     status: () => response,
     json: () => response,
   };
-  new AllExceptionsFilter().catch(
-    exception,
-    new ExecutionContextHost([request, response]),
-  );
+  for (const exception of exceptions)
+    new AllExceptionsFilter().catch(
+      exception,
+      new ExecutionContextHost([request, response]),
+    );
   await close(500);
   return events;
 }
@@ -79,5 +80,28 @@ describe('error tracking', () => {
     expect(
       await eventsFor(new DomainError(404, 'NOT_FOUND', 'No such session')),
     ).toEqual([]);
+  });
+
+  // A dead Google key and an unreachable Auth key set answered 502 to
+  // everyone, and nobody was told.
+  it('sends an upstream outage once a minute for each service, not once per request', async () => {
+    const down = (service: string) => new UpstreamUnavailable(service);
+    const events = await eventsFor(
+      down('Google'),
+      down('Auth'),
+      down('Google'),
+      down('Auth'),
+    );
+
+    expect(events).toMatchObject([
+      {
+        exception: { values: [{ value: 'Google' }] },
+        tags: { route: 'PATCH /v1/users/:id', request_id: 'request-id-1' },
+      },
+      { exception: { values: [{ value: 'Auth' }] } },
+    ]);
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    expect(await eventsFor(down('Google'))).toHaveLength(1);
   });
 });
