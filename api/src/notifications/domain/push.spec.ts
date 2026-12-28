@@ -149,21 +149,32 @@ describe('sendOutcome', () => {
     (token) => ({ token }) as PushMessage,
   );
 
-  it('deletes tokens FCM no longer accepts and ignores other per-message errors', () => {
+  it('deletes tokens FCM no longer accepts, and reports the errors a retry would not help', () => {
     expect(
       sendOutcome(messages, [
         null,
         'messaging/registration-token-not-registered',
-        'messaging/invalid-argument',
+        'messaging/mismatched-credential',
         'messaging/invalid-registration-token',
       ]),
-    ).toEqual({ unregistered: ['b', 'd'], transient: null });
+    ).toEqual({
+      unregistered: ['b', 'd'],
+      transient: null,
+      other: ['messaging/mismatched-credential'],
+    });
   });
 
-  it('reports a transient error', () => {
-    // A push lost to the network was once not sent again.
-    expect(
-      sendOutcome(messages, [null, 'app/network-error', null, null]).transient,
-    ).toBe('app/network-error');
+  // A push lost to the network, or to a dead service-account key, was once
+  // neither sent again nor reported.
+  it.each([
+    'app/network-error',
+    'app/invalid-credential',
+    'messaging/unknown-error',
+  ])('retries after %s', (code) => {
+    expect(sendOutcome(messages, [null, code, null, null])).toEqual({
+      unregistered: [],
+      transient: code,
+      other: [],
+    });
   });
 });

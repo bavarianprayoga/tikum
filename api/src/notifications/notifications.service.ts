@@ -1,5 +1,6 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { captureOncePerMinute } from '../common/error-tracking.js';
 import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import type { NotificationDeliveryData } from '../jobs/job-scheduler.js';
@@ -137,18 +138,20 @@ export class NotificationsService implements OnApplicationBootstrap {
   }
 
   /**
-   * Sends the messages, deletes the tokens FCM no longer accepts, and then
-   * throws on a transient FCM error, so pg-boss retries the job
-   * (notifications.md § Delivery).
+   * Sends the messages, deletes the tokens FCM no longer accepts, reports the
+   * codes a retry wouldn't help, and then throws on a transient FCM error, so
+   * pg-boss retries the job (notifications.md § Delivery).
    */
   async push(messages: readonly PushMessage[]): Promise<void> {
     if (messages.length === 0) return;
-    const { unregistered, transient } = sendOutcome(
+    const { unregistered, transient, other } = sendOutcome(
       messages,
       await this.sender.sendEach(messages),
     );
     if (unregistered.length)
       await this.notifications.deleteTokens(this.db, unregistered);
+    for (const code of other)
+      captureOncePerMinute(new Error(`FCM answered ${code}`));
     if (transient !== null) throw new Error(`FCM answered ${transient}`);
   }
 

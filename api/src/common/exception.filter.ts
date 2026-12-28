@@ -43,7 +43,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       ({ status, code, message, extra } = exception);
       // The one domain error that is an outage and not an answer.
       if (exception instanceof UpstreamUnavailable)
-        captureOncePerMinute(exception, { tags });
+        captureOncePerMinute(exception, tags);
     } else if (exception instanceof HttpException) {
       // Errors raised by Nest itself, such as the 404 for an unknown route:
       // the code is the reason phrase, e.g. 404 → NOT_FOUND.

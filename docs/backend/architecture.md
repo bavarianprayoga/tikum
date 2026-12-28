@@ -314,11 +314,14 @@ With `SENTRY_DSN` set, the API sends unexpected errors to [Sentry](https://docs.
 
 - what the exception filter answers with `500 INTERNAL_ERROR`, tagged with the route's pattern and the request id;
 - what it answers with `502 UPSTREAM_UNAVAILABLE` (Google, Storage or the Auth key set failed), with the same tags and at most one a minute per service, because every request fails while the service is down;
-- every failed attempt of a job, tagged with its queue and job id;
+- the failed attempts of jobs, tagged with their queue and job id, at most one a minute per error message;
+- the FCM error codes a retry wouldn't help ([notifications.md § Delivery](notifications.md#delivery)), with the same limit;
 - pg-boss's `error` events, at most one a minute, because every worker's poll fails while the database is down;
 - an uncaught exception or unhandled rejection, before the process exits.
 
 Every other `DomainError` and Nest's `HttpException`s are answers, not failures, and aren't sent. That's why the filter calls `captureException` itself: Sentry's `@SentryExceptionCaptured()` decorator would send every `DomainError`.
+
+Sentry mails about a new issue, not about each event, and groups by stack trace. The rate-limited errors, apart from pg-boss's, add their message to the grouping (`captureOncePerMinute`), so a new FCM error code opens its own issue although it's thrown from the same line as the others. An issue that stays unresolved in Sentry sends no second mail: resolve it once it's over.
 
 An event holds the stack trace and its tags, and no personal data beyond what an error's message contains: the SDK's default integrations, which add request bodies, headers, IP addresses, query strings and local variables, are off. The request id finds the user and the path in the [request log](#request-lifecycle). Tracing and log forwarding are off.
 

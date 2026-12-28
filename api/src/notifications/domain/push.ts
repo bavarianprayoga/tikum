@@ -46,8 +46,12 @@ const UNREGISTERED = new Set([
 /**
  * Codes that fail the job so pg-boss retries it: internal errors, an
  * unavailable server, the quota errors (FCM's `QUOTA_EXCEEDED`, which the
- * Admin SDK reports as one of the two rate codes), and the network errors
- * the Admin SDK reports for a message whose request got no response.
+ * Admin SDK reports as one of the two rate codes), and the codes the Admin
+ * SDK reports for a message whose request got no response. Those are the
+ * `app/network-…` ones, `messaging/unknown-error` once the HTTP/2 session has
+ * an error, and `app/invalid-credential` when Google's token server can't be
+ * reached. A revoked key gives the last one too: the retries then fail as
+ * well, and Sentry has the error.
  */
 const TRANSIENT = new Set([
   'messaging/internal-error',
@@ -56,18 +60,27 @@ const TRANSIENT = new Set([
   'messaging/device-message-rate-exceeded',
   'app/network-error',
   'app/network-timeout',
+  'app/invalid-credential',
+  'messaging/unknown-error',
 ]);
 
-/** What a send's codes ask for: the tokens to delete, and the first transient code, if any. */
+/**
+ * What a send's codes ask for: the tokens to delete, the first transient
+ * code, if any, and the codes in neither list, which a retry wouldn't help.
+ */
 export function sendOutcome(
   messages: readonly PushMessage[],
   codes: readonly (string | null)[],
-): { unregistered: string[]; transient: string | null } {
+): { unregistered: string[]; transient: string | null; other: string[] } {
   return {
     unregistered: messages
       .filter((_, i) => UNREGISTERED.has(codes[i]!))
       .map((m) => m.token),
     transient: codes.find((code) => TRANSIENT.has(code!)) ?? null,
+    other: [...new Set(codes)].filter(
+      (code): code is string =>
+        code !== null && !UNREGISTERED.has(code) && !TRANSIENT.has(code),
+    ),
   };
 }
 
