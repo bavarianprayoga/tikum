@@ -409,7 +409,11 @@ describe('Reschedule (e2e)', () => {
     await block(host, blocked);
     await reschedule(blocked, session.id, next).expect(404);
     const { body: draft } = await as(host)
-      .post('/v1/sessions', { status: 'draft', name: 'Draft' })
+      .post('/v1/sessions', {
+        id: randomUUID(),
+        status: 'draft',
+        name: 'Draft',
+      })
       .expect(201);
     await reschedule(other, draft.id, next).expect(404);
 

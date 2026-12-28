@@ -14,7 +14,7 @@ Rules that apply to every endpoint. Endpoint pages only document what differs.
 | Local, from the Android emulator | `http://10.0.2.2:3000/v1` |
 | Hosted | `https://<Tailscale Funnel host>:10000/v1`: the compose container on the project server ([README § API image](../../../README.md#api-image-deployment)) |
 
-The prefix is set once with `app.setGlobalPrefix('v1')` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). Within `v1`, changes are additive only: new endpoints, new optional request fields, new response fields. Clients ignore unknown response fields. Removing or renaming a field, changing its type or meaning, or tightening validation requires `v2`. The one exception was made on 26 December 2026, before the launch: response bodies, response fields and query parameters that no released version of the app used were removed from `v1`.
+The prefix is set once with `app.setGlobalPrefix('v1')` ([NestJS: global prefix](https://docs.nestjs.com/faq/global-prefix)). Within `v1`, changes are additive only: new endpoints, new optional request fields, new response fields. Clients ignore unknown response fields. Removing or renaming a field, changing its type or meaning, or tightening validation requires `v2`. Two exceptions were made before the launch. On 26 December 2026, response bodies, response fields and query parameters that no released version of the app used were removed from `v1`. Later, once no build from before 24 December 2026 was in use, so was what only those used: `is_friend`, `is_blocked` and creating a session without an `id`.
 
 All traffic outside local development uses HTTPS.
 
@@ -71,7 +71,7 @@ Every response, errors included, carries an `X-Request-Id` header: a UUID the AP
 
 - `uuid` v4 strings for every table except `categories` and `areas`, which use integer ids.
 - Requests may send UUIDs (path, query and body) in any letter case. The API lowercases them before use, and responses always return them lowercase.
-- `POST /chats/{id}/messages` takes a client-generated message id, and `POST /sessions` takes an optional client-generated session id (see [Idempotency](#idempotency-and-retries)). No other endpoint accepts client ids.
+- `POST /chats/{id}/messages` takes a client-generated message id, and `POST /sessions` a client-generated session id (see [Idempotency](#idempotency-and-retries)). No other endpoint accepts client ids.
 
 ## Time
 
@@ -208,7 +208,7 @@ Mobile networks drop responses, so the app retries. The rules below make retries
 - **State transitions are idempotent.** Repeating `POST /sessions/{id}/join` while already `joined` or `pending` returns `200` with the current state and sends no second notification. The same holds for `leave`, accepting an accepted invitation, re-sending a pending friend request, blocking a blocked user, and unblocking.
 - **Messages carry a client-generated id.** `POST /chats/{id}/messages` with an `id` that already exists for the same sender and room returns `200` with the stored message. No duplicate row, no duplicate push.
 - **Side effects run once per state change.** Notifications and push are created in the same transaction as the change that causes them ([architecture.md § Side effects](../architecture.md#side-effects-notifications-push-and-jobs)), so a retried request that changes nothing produces nothing.
-- **Sessions can carry a client-generated id.** `POST /sessions` with an `id` that already exists for the same host and body returns `200` with the stored session: no second session, chat, jobs or notifications ([sessions.md § Repeating a create](sessions.md#repeating-a-create)). Without an `id` it isn't idempotent. The app keeps one `id` per Create form, so tapping Create again after a lost response finds the session instead of publishing a second one.
+- **Sessions carry a client-generated id.** `POST /sessions` with an `id` that already exists for the same host and body returns `200` with the stored session: no second session, chat, jobs or notifications ([sessions.md § Repeating a create](sessions.md#repeating-a-create)). The app keeps one `id` per Create form, so tapping Create again after a lost response finds the session instead of publishing a second one.
 
 ## Concurrency
 

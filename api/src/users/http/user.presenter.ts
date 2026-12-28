@@ -41,7 +41,6 @@ export const profileSchema = profileSummarySchema
     mutual_friends_count: z.int(),
     mutual_friends: z.array(profileSummarySchema),
     friendship: friendshipSchema.nullable(),
-    is_blocked: z.boolean(),
     can_see_friends: z.boolean(),
     hosting_soon: z.array(sessionSummarySchema),
   })
@@ -91,12 +90,11 @@ export function presentProfile(
     friendship:
       profile.friendship &&
       presentFriendship(profile.friendship, viewerId, profile, uploads),
-    is_blocked: blocked,
     can_see_friends: canSeeFriends(
       profile.friends_visibility as FriendsVisibility,
       {
         isSelf: profile.id === viewerId,
-        isFriend: summary.is_friend,
+        isFriend: summary.relationship === 'friends',
         blocked,
       },
     ),

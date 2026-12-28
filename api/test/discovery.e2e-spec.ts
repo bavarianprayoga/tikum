@@ -79,6 +79,7 @@ describe('Discovery (e2e)', () => {
     const area = await nearestArea(location);
     const { body } = await as(host)
       .post('/v1/sessions', {
+        id: randomUUID(),
         status,
         name: 'Badminton Doubles',
         category_id: 1,

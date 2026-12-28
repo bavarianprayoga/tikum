@@ -117,7 +117,7 @@ Creates a session (`status: "open"`) or saves a draft (`status: "draft"`). UC-04
 
 ### Repeating a create
 
-`id` is optional: a UUID v4 the client generates for the session, so a create whose response was lost can be sent again ([conventions.md § Idempotency](conventions.md#idempotency-and-retries)). Without it the API generates one, and every request creates a session. It applies to `open` and `draft`.
+`id` is required: a UUID v4 the client generates for the session, so a create whose response was lost can be sent again ([conventions.md § Idempotency](conventions.md#idempotency-and-retries)). It applies to `open` and `draft`.
 
 | `id` | Response |
 | --- | --- |
@@ -154,7 +154,7 @@ Domain rules report `code: "custom"` ([conventions.md § Errors](conventions.md#
 
 ### Validation for `status: "draft"`
 
-Every field except `status` is optional, and every nullable column may be `null`. `fee_amount`, `reserved_slots` and `auto_cancel` are `not null` columns with defaults, so they take a value, not `null`. Fields that are present get the per-field format checks (types, lengths, enum values, `category_id` exists, the area rule when the pin and the area are both set). A `PATCH` applies the area rule only when it sends `place_id`, `location` or `area_id`: a stored pair was checked when it was saved, so other edits and publishing don't check it again. Of the cross-field rules, a draft is held to those the table's check constraints enforce for every status ([database.md § sessions](../database.md#sessions)): `end_time > start_time`, `confirmation_deadline ≤ start_time − 1 h`, `fee_type = free` ⇒ `fee_amount = 0`, `min_participants ≤ max_participants`, `reserved_slots ≤ max_participants − 1`, each when both fields are set. Required fields, the `others` rule, the 1 000 minimum fee and the clock rules are checked when the draft is published.
+Every field except `id` and `status` is optional, and every nullable column may be `null`. `fee_amount`, `reserved_slots` and `auto_cancel` are `not null` columns with defaults, so they take a value, not `null`. Fields that are present get the per-field format checks (types, lengths, enum values, `category_id` exists, the area rule when the pin and the area are both set). A `PATCH` applies the area rule only when it sends `place_id`, `location` or `area_id`: a stored pair was checked when it was saved, so other edits and publishing don't check it again. Of the cross-field rules, a draft is held to those the table's check constraints enforce for every status ([database.md § sessions](../database.md#sessions)): `end_time > start_time`, `confirmation_deadline ≤ start_time − 1 h`, `fee_type = free` ⇒ `fee_amount = 0`, `min_participants ≤ max_participants`, `reserved_slots ≤ max_participants − 1`, each when both fields are set. Required fields, the `others` rule, the 1 000 minimum fee and the clock rules are checked when the draft is published.
 
 ### Effects
 
@@ -170,7 +170,7 @@ Every field except `status` is optional, and every nullable column may be `null`
 
 **Responses:** `201` [Session](objects.md#session), or `200` for a repeat with the same `id` ([§ Repeating a create](#repeating-a-create)). `400 VALIDATION_FAILED`, `400 AREA_NOT_NEAR_PIN`, `409 SESSION_ID_CONFLICT`.
 
-**Cover photo.** The object path contains the session id, so the client generates the `id` first: [`POST /uploads`](uploads.md) (`purpose: session_cover`, `session_id` the new id), the upload, then `POST /sessions` with that `id` and the returned path as `cover_photo_path`. A path that isn't an uploaded cover in this session's folder is `400 INVALID_FILE_PATH` ([uploads.md § Referencing an uploaded file](uploads.md#referencing-an-uploaded-file)), checked before the rules above, and so is any path without an `id`. Storage timing out or unreachable during that check is `502 UPSTREAM_UNAVAILABLE`. A cover can also be set later with `PATCH /sessions/{id}`. "Host again" is a client-side pre-fill of this request from an ended session ([app-structure.md § Host again](../../frontend/app-structure.md#host-again)).
+**Cover photo.** The object path contains the session id, so the client generates the `id` first: [`POST /uploads`](uploads.md) (`purpose: session_cover`, `session_id` the new id), the upload, then `POST /sessions` with that `id` and the returned path as `cover_photo_path`. A path that isn't an uploaded cover in this session's folder is `400 INVALID_FILE_PATH` ([uploads.md § Referencing an uploaded file](uploads.md#referencing-an-uploaded-file)), checked before the rules above. Storage timing out or unreachable during that check is `502 UPSTREAM_UNAVAILABLE`. A cover can also be set later with `PATCH /sessions/{id}`. "Host again" is a client-side pre-fill of this request from an ended session ([app-structure.md § Host again](../../frontend/app-structure.md#host-again)).
 
 ## `PATCH /sessions/{id}`
 

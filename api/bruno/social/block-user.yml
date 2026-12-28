@@ -20,9 +20,9 @@ runtime:
     - expression: res.body.user.id
       operator: eq
       value: "{{friendGuestId}}"
-    - expression: res.body.user.is_friend
+    - expression: res.body.user.relationship
       operator: eq
-      value: "false"
+      value: "'blocked'"
     - expression: res.body.created_at
       operator: isString
 

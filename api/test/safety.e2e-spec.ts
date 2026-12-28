@@ -136,7 +136,6 @@ describe('Blocks and reports (e2e)', () => {
           photo_path: null,
           photo_url: null,
           relationship: 'blocked',
-          is_friend: false,
         },
         created_at: expect.any(String),
       });
@@ -387,7 +386,10 @@ describe('Blocks and reports (e2e)', () => {
         page1.body.items.map((i: { user: { id: string } }) => i.user.id),
       ).toEqual([third.id, second.id]);
       expect(page1.body.items[0]).toEqual({
-        user: expect.objectContaining({ id: third.id, is_friend: false }),
+        user: expect.objectContaining({
+          id: third.id,
+          relationship: 'blocked',
+        }),
         created_at: expect.any(String),
       });
       expect(page1.body.next_cursor).toEqual(expect.any(String));
@@ -506,7 +508,11 @@ describe('Blocks and reports (e2e)', () => {
       const blocker = await onboarded();
       const blocked = await onboarded();
       const { body: draft } = await as(host)
-        .post('/v1/sessions', { status: 'draft', name: 'Draft' })
+        .post('/v1/sessions', {
+          id: randomUUID(),
+          status: 'draft',
+          name: 'Draft',
+        })
         .expect(201);
       const byBlocker = await createSession(blocker);
       const byBlocked = await createSession(blocked);
@@ -522,7 +528,11 @@ describe('Blocks and reports (e2e)', () => {
     it('refuses a session the caller hosts, on session_id', async () => {
       const host = await onboarded();
       const { body: draft } = await as(host)
-        .post('/v1/sessions', { status: 'draft', name: 'Draft' })
+        .post('/v1/sessions', {
+          id: randomUUID(),
+          status: 'draft',
+          name: 'Draft',
+        })
         .expect(201);
       const session = await createSession(host);
       for (const id of [draft.id, session.id]) {

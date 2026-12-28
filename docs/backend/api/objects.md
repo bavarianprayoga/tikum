@@ -61,8 +61,7 @@ A person embedded in another object (host, participant, sender, friend).
   "name": "Raka Pratama",
   "photo_path": "6f1c2b6e-1d7e-4a1c-9a43-1f3f6f1b2a10/2b9e….jpg",
   "photo_url": "http://127.0.0.1:54321/storage/v1/object/public/avatars/6f1c…/2b9e….jpg",
-  "relationship": "friends",
-  "is_friend": true
+  "relationship": "friends"
 }
 ```
 
@@ -72,7 +71,6 @@ A person embedded in another object (host, participant, sender, friend).
 | `photo_path` | string? | Path in the `avatars` bucket. |
 | `photo_url` | string? | *Computed.* Public URL for `photo_path`. |
 | `relationship` | `none` \| `request_sent` \| `request_received` \| `friends` \| `blocked` | *Computed.* How the caller relates to the person: the caller asked, the person asked, friends, or the caller blocked them. `none` for the caller themself. Someone who blocked the caller reads as `none` too, wherever they still show: the API doesn't say so. |
-| `is_friend` | boolean | *Computed.* `relationship` is `friends`. For app versions from before `relationship`. |
 
 ## Me
 
@@ -128,7 +126,6 @@ Another user's profile (`GET /users/{id}`). Extends `ProfileSummary`.
 | `mutual_friends_count` | integer | *Computed.* Users with an accepted friendship with both the caller and this user. `0` on the caller's own profile. |
 | `mutual_friends` | ProfileSummary[] | *Computed.* Up to 3 of those users, by `name`, then id, whatever this user's `friends_visibility`. Empty on the caller's own profile, or when the caller blocked this user ([social.md § GET /users/{id}](social.md#get-usersid)). |
 | `friendship` | Friendship? | *Computed.* The friendship row between caller and user, if any, without `next_session`. Its id accepts, cancels or ends what `relationship` says. |
-| `is_blocked` | boolean | *Computed.* `relationship` is `blocked`. For app versions from before `relationship`. |
 | `can_see_friends` | boolean | *Computed.* Whether the caller may open this user's friends list: always on their own profile; otherwise this user's `friends_visibility` (`everyone`, friends only, `nobody`), and never when either blocked the other. The setting itself isn't exposed. |
 | `hosting_soon` | SessionSummary[] | *Computed.* Up to 5 `open` or `confirmed` sessions this user hosts with `start_time` after now that the caller may see ([sessions.md § Visibility](sessions.md#visibility)), `friend_only` ones only for the user and their friends, soonest first. Empty when either blocked the other. |
 
@@ -141,7 +138,7 @@ Table `friendships`.
   "id": "a3b1…",
   "status": "pending",
   "direction": "incoming",
-  "user": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "relationship": "request_received", "is_friend": false },
+  "user": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "relationship": "request_received" },
   "created_at": "2026-11-13T10:00:00.000Z"
 }
 ```
@@ -193,7 +190,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
     "name": "Raka Pratama",
     "photo_path": null,
     "photo_url": null,
-    "relationship": "friends", "is_friend": true,
+    "relationship": "friends",
     "attendance": { "attended_count": 18, "recorded_count": 18 },
     "hosted_count": 6
   },
@@ -206,7 +203,7 @@ Table `sessions`. The same object is returned by the feed, search, detail and ev
   "my_participation_status": "joined",
   "join_error": null,
   "my_invitation": null,
-  "friends_going": [{ "id": "…", "username": "dimas", "name": "Dimas", "photo_path": null, "photo_url": null, "relationship": "friends", "is_friend": true }],
+  "friends_going": [{ "id": "…", "username": "dimas", "name": "Dimas", "photo_path": null, "photo_url": null, "relationship": "friends" }],
   "friends_going_count": 1,
   "participants_preview": [],
   "chat_room_id": "e4a2…",
@@ -309,7 +306,7 @@ An entry of `GET /sessions/{id}/participants`. Table `participations`, or `join_
 
 ```json
 {
-  "user": { "id": "…", "username": "dita.w", "name": "Dita", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
+  "user": { "id": "…", "username": "dita.w", "name": "Dita", "photo_path": null, "photo_url": null, "relationship": "none" },
   "status": "pending",
   "joined_at": null,
   "attended": null,
@@ -340,7 +337,7 @@ Table `invitations`.
   "status": "pending",
   "sent_at": "2026-11-13T09:00:00.000Z",
   "valid_until": "2026-11-15T11:00:00.000Z",
-  "invited_by": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "relationship": "friends", "is_friend": true }
+  "invited_by": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "relationship": "friends" }
 }
 ```
 
@@ -361,7 +358,7 @@ Tables `chat_rooms` and the caller's `chat_members` row.
   "type": "direct",
   "name": null,
   "session": null,
-  "other_user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
+  "other_user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none" },
   "member_count": 2,
   "members_preview": [],
   "request_status": "pending",
@@ -409,12 +406,12 @@ Tables `chat_rooms` and the caller's `chat_members` row.
 
 ```json
 "members": [
-  { "user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false }, "last_read_at": null }
+  { "user": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none" }, "last_read_at": null }
 ],
 "other_last_seen_at": "2026-11-14T10:05:00.000Z",
 "pinned_message": {
   "id": "b7d0…",
-  "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
+  "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none" },
   "content": "Meet at gate 3.",
   "location": null,
   "media_types": []
@@ -438,7 +435,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
 {
   "id": "b7d0…",
   "chat_room_id": "e4a2…",
-  "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none", "is_friend": false },
+  "sender": { "id": "…", "username": "kevin", "name": "Kevin", "photo_path": null, "photo_url": null, "relationship": "none" },
   "kind": "text",
   "event": null,
   "subject": null,
@@ -449,7 +446,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
   "mention_ranges": [],
   "reply_to": {
     "id": "5c2a…",
-    "sender": { "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "relationship": "friends", "is_friend": true },
+    "sender": { "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "relationship": "friends" },
     "content": "Where do we park?",
     "location": null,
     "media_types": [],
@@ -457,7 +454,7 @@ Tables `messages`, `message_attachments` and `message_reactions`. A message the 
     "is_removed": false
   },
   "reactions": [
-    { "emoji": "👍", "users": [{ "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "relationship": "friends", "is_friend": true }] }
+    { "emoji": "👍", "users": [{ "id": "…", "username": "sari", "name": "Sari", "photo_path": null, "photo_url": null, "relationship": "friends" }] }
   ],
   "sent_at": "2026-11-14T10:05:00.000Z",
   "edited_at": null,
@@ -518,7 +515,7 @@ Table `notifications`.
   "is_read": false,
   "sent_at": "2026-11-13T09:00:00.000Z",
   "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "district_code": "36.03.28", "city_label": "Tangerang Regency" }, "cover_photo_url": null },
-  "actor": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "relationship": "friends", "is_friend": true },
+  "actor": { "id": "…", "username": "tika", "name": "Tika", "photo_path": null, "photo_url": null, "relationship": "friends" },
   "needs_action": true,
   "refs": { "invitation_id": "91c3…" }
 }

@@ -28,7 +28,6 @@ export const profileSummarySchema = z
     photo_path: z.string().nullable(),
     photo_url: z.string().nullable(),
     relationship: z.enum(relationships),
-    is_friend: z.boolean(),
   })
   .meta({ id: 'ProfileSummary' });
 
@@ -45,6 +44,5 @@ export function presentProfileSummary(
       ? uploads.avatarUrl(profile.photo_path)
       : null,
     relationship: profile.relationship,
-    is_friend: profile.relationship === 'friends',
   };
 }

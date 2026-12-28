@@ -19,9 +19,9 @@ runtime:
     - expression: res.body.name
       operator: eq
       value: "'Andre'"
-    - expression: res.body.is_friend
+    - expression: res.body.relationship
       operator: eq
-      value: "true"
+      value: "'friends'"
     - expression: res.body.friends_count
       operator: eq
       value: "1"
@@ -31,9 +31,6 @@ runtime:
     - expression: res.body.friendship.status
       operator: eq
       value: "'accepted'"
-    - expression: res.body.is_blocked
-      operator: eq
-      value: "false"
     - expression: res.body.hosting_soon
       operator: isArray
 
@@ -49,6 +46,6 @@ docs: |
 
   | Status | `code` | When |
   | --- | --- | --- |
-  | 200 | | The profile; `is_blocked: true` when the caller blocked the user |
+  | 200 | | The profile; `relationship: "blocked"` when the caller blocked the user |
   | 400 | `VALIDATION_FAILED` | Malformed id |
   | 404 | `NOT_FOUND` | No such user, a deleted one, or the user blocked the caller |

@@ -96,7 +96,6 @@ describe('People and friends (e2e)', () => {
         .expect(200);
       expect(blocked).toMatchObject({
         relationship: 'blocked',
-        is_blocked: true,
         friendship: null,
       });
       await as(caller).delete(`/v1/blocks/${other.id}`).expect(204);
@@ -129,7 +128,6 @@ describe('People and friends (e2e)', () => {
         photo_path: null,
         photo_url: null,
         relationship: 'none',
-        is_friend: false,
         mutual_friends_count: 2,
         friendship_id: null,
       });
@@ -275,7 +273,6 @@ describe('People and friends (e2e)', () => {
           photo_path: null,
           photo_url: null,
           relationship: 'none',
-          is_friend: false,
         },
         shared_session_count: 2,
         last_shared_session: {
@@ -322,7 +319,11 @@ describe('People and friends (e2e)', () => {
         cancel_reason: 'Rain',
       });
       await as(user)
-        .post('/v1/sessions', { status: 'draft', name: 'Draft' })
+        .post('/v1/sessions', {
+          id: randomUUID(),
+          status: 'draft',
+          name: 'Draft',
+        })
         .expect(201);
       const finished = await create(user, 120);
       await setSession(finished.id, { status: 'finished' });
@@ -335,7 +336,6 @@ describe('People and friends (e2e)', () => {
         photo_path: null,
         photo_url: null,
         relationship: 'request_sent',
-        is_friend: false,
         interests: [],
         hosted_count: 1,
         attended_count: 0,
@@ -346,7 +346,10 @@ describe('People and friends (e2e)', () => {
           id: friendshipId,
           status: 'pending',
           direction: 'outgoing',
-          user: expect.objectContaining({ id: user.id, is_friend: false }),
+          user: expect.objectContaining({
+            id: user.id,
+            relationship: 'request_sent',
+          }),
           created_at: expect.any(String),
         },
         mutual_friends: [
@@ -357,10 +360,8 @@ describe('People and friends (e2e)', () => {
             photo_path: null,
             photo_url: null,
             relationship: 'friends',
-            is_friend: true,
           },
         ],
-        is_blocked: false,
         can_see_friends: false,
         hosting_soon: [
           expect.objectContaining({ id: soon.id }),
@@ -378,7 +379,7 @@ describe('People and friends (e2e)', () => {
       });
     });
 
-    it('hides the profile from the blocked user, and shows the blocker is_blocked without sessions', async () => {
+    it('hides the profile from the blocked user, and shows it to the blocker without sessions', async () => {
       const blocker = await onboarded();
       const blocked = await onboarded();
       await create(blocked);
@@ -391,7 +392,7 @@ describe('People and friends (e2e)', () => {
       const { body } = await as(blocker)
         .get(`/v1/users/${blocked.id}`)
         .expect(200);
-      expect(body.is_blocked).toBe(true);
+      expect(body.relationship).toBe('blocked');
       expect(body.hosting_soon).toEqual([]);
     });
 
@@ -424,7 +425,6 @@ describe('People and friends (e2e)', () => {
       expect(body).toMatchObject({
         id: caller.id,
         friendship: null,
-        is_blocked: false,
         mutual_friends_count: 0,
         mutual_friends: [],
         friends_count: 1,
@@ -527,7 +527,7 @@ describe('People and friends (e2e)', () => {
       const { body: first } = await as(viewer).get(url).expect(200);
       expect(ids(first.items)).toEqual([viewer.id, xia.id, yan.id]);
       expect(first.items[0]).toMatchObject({
-        is_friend: false,
+        relationship: 'none',
         mutual_friends_count: 0,
       });
       expect(first.items[1]).toEqual({
@@ -537,7 +537,6 @@ describe('People and friends (e2e)', () => {
         photo_path: null,
         photo_url: null,
         relationship: 'friends',
-        is_friend: true,
         mutual_friends_count: 1,
       });
 
@@ -546,7 +545,7 @@ describe('People and friends (e2e)', () => {
         .expect(200);
       expect(ids(second.items)).toEqual([ann.id, bob.id]);
       expect(second.items[0]).toMatchObject({
-        is_friend: false,
+        relationship: 'none',
         mutual_friends_count: 2,
       });
       expect(second.next_cursor).toBeNull();
@@ -766,7 +765,6 @@ describe('People and friends (e2e)', () => {
           photo_path: null,
           photo_url: null,
           relationship: 'request_sent',
-          is_friend: false,
         },
         created_at: expect.any(String),
       });
@@ -845,7 +843,7 @@ describe('People and friends (e2e)', () => {
         id: sent.id,
         status: 'accepted',
         direction: 'incoming',
-        user: { id: requester.id, is_friend: true },
+        user: { id: requester.id, relationship: 'friends' },
       });
       expect(await friendsFeed(requester)).toEqual([
         expect.objectContaining({
@@ -952,7 +950,7 @@ describe('People and friends (e2e)', () => {
         id: sent.id,
         status: 'accepted',
         direction: 'incoming',
-        user: { id: requester.id, is_friend: true },
+        user: { id: requester.id, relationship: 'friends' },
       });
       expect(await friendsFeed(requester)).toEqual([
         expect.objectContaining({
@@ -1112,7 +1110,7 @@ describe('People and friends (e2e)', () => {
       expect(items[1]).toMatchObject({
         status: 'accepted',
         direction: 'outgoing',
-        user: { id: budi.id, is_friend: true },
+        user: { id: budi.id, relationship: 'friends' },
         next_session: { id: joined.id, start_time: joined.start_time },
       });
       expect(items[0]).toMatchObject({

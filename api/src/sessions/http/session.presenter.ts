@@ -188,7 +188,7 @@ export function presentSession(
       },
       {
         invited: invitation?.status === 'pending',
-        isFriendOfHost: host.is_friend,
+        isFriendOfHost: host.relationship === 'friends',
         participation: session.my_participation_status,
       },
       new Date(),
