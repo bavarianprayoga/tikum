@@ -108,10 +108,7 @@ Future<void> _applySlotsFilter(
   WidgetTester tester, {
   void Function()? beforeApply,
 }) async {
-  await tester.tap(find.bySemanticsLabel('Filter'));
-  await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('More filters'));
-  await tester.tap(find.text('More filters'));
+  await tester.tap(find.text('Filters'));
   await tester.pumpAndSettle();
   final slots = find.byType(TikumToggle);
   await tester.ensureVisible(slots);
@@ -137,15 +134,15 @@ void main() {
       // The newest answers first, then the older one arrives late.
       gate.release('padel');
       await _frames(tester);
-      expect(find.text('2 sessions for “padel”'), findsOneWidget);
+      expect(find.text('2 sessions'), findsOneWidget);
       gate.release('board');
       await _frames(tester);
       gate.releaseAll();
       await tester.pumpAndSettle();
 
-      expect(find.text('2 sessions for “padel”'), findsOneWidget);
+      expect(find.text('2 sessions'), findsOneWidget);
       expect(find.text('Padel Fun Match'), findsOneWidget);
-      expect(find.textContaining('for “board”'), findsNothing);
+      expect(find.text('Board Game Night'), findsNothing);
     });
 
     testWidgets('empty result after a filter still shows the empty state', (

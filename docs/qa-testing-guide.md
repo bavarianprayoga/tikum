@@ -141,11 +141,12 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 2. Home and Discover
 
 - [ ] The first time Home opens, Android asks for your location. Allow it: distances are measured from where you are. Deny it: Home still loads, and distances are measured from your Home area.
-- [ ] Home shows only sections that have content ([app-structure § Home](frontend/app-structure.md#home)). With no interests, Recommended still shows popular sessions nearby.
-- [ ] Discover lists the categories with image, name and example activities. A category opens its list.
-- [ ] Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): category, date, time range, distance, area, fee, slots available. "Show sessions" applies them.
+- [ ] Home shows the sections of [app-structure § Home](frontend/app-structure.md#home) in that order, and hides those without sessions. An account without tickets, interests or friends gets a card with a button for each.
+- [ ] While a session you host or joined is on, it's the first row of Your tickets, with Ongoing on the stub.
+- [ ] Discover lists the categories with image, name and example activities. A category opens its page, with no filter on.
+- [ ] A category and a search show the same filter chips. Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): date, time range, distance, area, fee, spots available.
 - [ ] Search finds a session by part of its name.
-- [ ] Session cards show the cover (or the category image), status, fee, category, spots taken with reserved spots, and the venue, then distance · kecamatan ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
+- [ ] Session cards show the cover (or the category image), status, fee, category, spots taken with reserved spots, and the venue and kecamatan, then the distance ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
 
 ### 3. Create a session (as the host account)
 

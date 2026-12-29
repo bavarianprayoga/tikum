@@ -151,20 +151,16 @@ void main() {
         final card = tester.getRect(find.byType(TikumCardSkeleton).first);
         gate.release();
         await tester.pumpAndSettle();
-        // The sample user has a session on: Happening now sits above the
-        // rest and moves it all down by the same distance.
-        final rows = find.byType(TikumSessionListRow);
-        final down = tester.getTopLeft(rows.first).dy - row.top;
-        expect(tester.getRect(rows.first), row.translate(0, down));
+        expect(tester.getRect(find.byType(TikumSessionListRow).first), row);
         expect(
           tester.getRect(find.byKey(const ValueKey('category-stub-sports'))),
-          stub.translate(0, down),
+          stub,
         );
         expect(
           tester.getRect(
             find.widgetWithText(TikumSessionCard, 'Basketball 3x3'),
           ),
-          card.translate(0, down),
+          card,
         );
       });
     }

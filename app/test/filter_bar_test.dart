@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/clock.dart';
-import 'package:tikum/core/models/models.dart' show GeoPoint;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
@@ -16,13 +15,12 @@ import 'package:tikum/features/discover/filter_bar.dart';
 
 import 'test_app.dart';
 
-/// Pumps a [FilterBar] on [initial], with the device at [location] (null:
-/// location off), and returns a getter for the query it reported last.
+/// Pumps a [FilterBar] on [initial] and returns a getter for the query it
+/// reported last.
 Future<SessionQuery Function()> _pumpBar(
   WidgetTester tester,
-  SessionQuery initial, {
-  GeoPoint? location,
-}) async {
+  SessionQuery initial,
+) async {
   tester.view.physicalSize = const Size(1236, 2751);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -31,7 +29,7 @@ Future<SessionQuery Function()> _pumpBar(
     ProviderScope(
       overrides: [
         apiProvider.overrideWithValue(fileBackedApi()),
-        fixedLocation(location),
+        fixedLocation(),
       ],
       child: MaterialApp(
         theme: tikumTheme(),
@@ -105,7 +103,7 @@ void main() {
       _phone(tester);
       _textSize(tester, scale);
       await tester.pumpAndSettle();
-      await _tapChip(tester, 'Area');
+      await _tapChip(tester, 'Any area');
       void expectTitle() {
         final title = tester.getRect(_inSheet(find.text('Area')));
         expect(title.top, greaterThanOrEqualTo(_sheet(tester).top));
@@ -161,7 +159,7 @@ void main() {
       _phone(tester, landscape: false);
       _textSize(tester, scale);
       await tester.pumpAndSettle();
-      await _tapChip(tester, 'Area');
+      await _tapChip(tester, 'Any area');
       await tester.showKeyboard(_inSheet(find.byType(TextField)));
       await tester.enterText(_inSheet(find.byType(TextField)), 'serp');
       final state = tester.state(_inSheet(find.byType(EditableText)));
@@ -193,7 +191,7 @@ void main() {
     await _openSports(tester);
     _phone(tester);
     await tester.pumpAndSettle();
-    await _tapChip(tester, 'Area');
+    await _tapChip(tester, 'Any area');
     await tester.showKeyboard(_inSheet(find.byType(TextField)));
     _phone(tester, landscape: false, keyboard: 320);
     await tester.pumpAndSettle();
@@ -207,7 +205,7 @@ void main() {
   testWidgets('upright, the Area sheet stays between the top bar and the tab '
       'bar', (tester) async {
     await _openSports(tester);
-    await _tapChip(tester, 'Area');
+    await _tapChip(tester, 'Any area');
     expect(
       _sheet(tester).top,
       greaterThanOrEqualTo(tester.getRect(find.byType(TikumTopBar)).bottom),
@@ -227,10 +225,7 @@ void main() {
         of: find.text('Search areas'),
         matching: sheets,
       );
-      if (full) {
-        await _tapChip(tester, 'Filters');
-        await _tapChip(tester, 'More filters');
-      }
+      if (full) await _tapChip(tester, 'Filters');
       final under = full ? findsOneWidget : findsNothing;
       Future<void> open(String chip) async {
         if (!full) return _tapChip(tester, chip);
@@ -250,12 +245,12 @@ void main() {
         expect(find.byType(CategoryScreen), findsOneWidget);
       }
 
-      await open('Area');
+      await open('Any area');
       expect(areaSheet, findsOneWidget);
       await tester.binding.handlePopRoute(); // Back
       await closed();
 
-      await open('Area');
+      await open('Any area');
       expect(areaSheet, findsOneWidget);
       await tester.tapAt(const Offset(476, 20)); // the scrim
       await closed();
@@ -263,7 +258,7 @@ void main() {
       Finder shown(String area) => full
           ? find.descendant(of: sheets, matching: find.text(area))
           : find.widgetWithText(TikumChip, area);
-      await open('Area');
+      await open('Any area');
       await tester.enterText(
         find.descendant(of: areaSheet, matching: find.byType(TextField)),
         'cisauk',
@@ -289,7 +284,7 @@ void main() {
     // view.
     for (final (chip, option) in [
       ('Any date', 'Tomorrow'),
-      ('Any time', 'Custom range'),
+      ('Any time', 'Custom'),
     ]) {
       final at = tester.getRect(find.widgetWithText(TikumChip, chip));
       await _tapChip(tester, chip);
@@ -303,8 +298,8 @@ void main() {
     }
     for (final (chip, title) in [
       ('Within 8 km', 'Distance'),
-      ('Area', 'Area'),
-      ('Fee', 'Fee'),
+      ('Any area', 'Area'),
+      ('Any fee', 'Fee'),
     ]) {
       await _tapChip(tester, chip);
       expect(_inSheet(find.text(title)), findsOneWidget, reason: chip);
@@ -343,7 +338,7 @@ void main() {
 
   testWidgets('Free and Rp200k+ are one tap in the fee sheet', (tester) async {
     final query = await _pumpBar(tester, const SessionQuery());
-    await _tapChip(tester, 'Fee');
+    await _tapChip(tester, 'Any fee');
     await tester.tap(_inSheet(find.widgetWithText(TikumChip, 'Free')));
     await tester.pumpAndSettle();
     expect(query().feeMax, isNull); // applies on Show sessions only
@@ -365,7 +360,7 @@ void main() {
     tester,
   ) async {
     final query = await _pumpBar(tester, const SessionQuery());
-    await _tapChip(tester, 'Fee');
+    await _tapChip(tester, 'Any fee');
     final rect = tester.getRect(_inSheet(find.byType(RangeSlider)));
     // The upper thumb starts at Rp200k, the right end: drag it halfway.
     await tester.dragFrom(
@@ -379,34 +374,6 @@ void main() {
     expect(query().feeMax, allOf(greaterThan(1000), lessThan(200000)));
   });
 
-  testWidgets('the kecamatan near you come first and apply at once', (
-    tester,
-  ) async {
-    // Cilandak's centre in the sample data.
-    final query = await _pumpBar(
-      tester,
-      const SessionQuery(),
-      location: (lat: -6.29, lng: 106.793),
-    );
-    await _tapChip(tester, 'Area');
-    final chip = _inSheet(find.widgetWithText(TikumChip, 'Cilandak'));
-    expect(chip, findsOneWidget);
-
-    await tester.tap(chip);
-    await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(query().districtCode, '31.74.06');
-  });
-
-  testWidgets('with location off, Near you is the home area', (tester) async {
-    await _pumpBar(tester, const SessionQuery());
-    await _tapChip(tester, 'Area');
-    expect(
-      _inSheet(find.widgetWithText(TikumChip, 'Pondok Aren')),
-      findsOneWidget,
-    );
-  });
-
   testWidgets('Any area clears the area', (tester) async {
     final query = await _pumpBar(
       tester,
@@ -417,12 +384,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
     expect(query().districtCode, isNull);
-    expect(find.text('Area'), findsOneWidget);
+    expect(find.text('Any area'), findsOneWidget);
   });
 
   testWidgets('searching narrows the area list', (tester) async {
     await _pumpBar(tester, const SessionQuery());
-    await _tapChip(tester, 'Area');
+    await _tapChip(tester, 'Any area');
     await tester.enterText(_inSheet(find.byType(TextField)), 'serp');
     await tester.pumpAndSettle();
 
@@ -445,7 +412,6 @@ void main() {
   testWidgets('the filters chip counts the filters and opens them all', (
     tester,
   ) async {
-    // The default 8 km is not counted.
     await _pumpBar(
       tester,
       const SessionQuery(maxDistanceKm: 8, hasSlots: true, feeMax: 0),
@@ -453,7 +419,7 @@ void main() {
     expect(
       find.descendant(
         of: find.widgetWithText(TikumChip, 'Filters'),
-        matching: find.text('2'),
+        matching: find.text('3'),
       ),
       findsOneWidget,
     );
@@ -471,7 +437,7 @@ void main() {
       const SessionQuery(timeFrom: '09:00', timeTo: '14:00', hasSlots: true),
     );
     await _tapChip(tester, '09:00–14:00');
-    await tester.tap(_inMenu(find.text('09:00–14:00')));
+    await tester.tap(_inMenu(find.text('Custom')));
     await tester.pumpAndSettle();
     expect(_inSheet(find.text('Time')), findsOneWidget);
     expect(_inSheet(find.text('Spots available')), findsNothing);

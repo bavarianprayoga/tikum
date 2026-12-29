@@ -404,9 +404,7 @@ class SessionRow extends StatelessWidget {
       untilLabel: switch (status) {
         _ when withDay => dayLabel(s.startTime),
         TikumListStatus.ended => timeRangeLabel(s.startTime, s.endTime),
-        TikumListStatus.upcoming when standalone => relativeDayTitle(
-          s.startTime,
-        ),
+        TikumListStatus.upcoming when standalone => dayLabel(s.startTime),
         _ => 'to ${timeLabel(s.endTime)}',
       },
       title: s.name,

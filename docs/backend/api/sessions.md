@@ -47,7 +47,7 @@ Home tab (Fungsi 2, [app-structure.md § Home](../../frontend/app-structure.md#h
 
 Every order ends with `id`, so ties are stable. "Hidden by the caller's reports" means a report by the caller on the session with `hide_session = true`, whatever the report's `status`. "A friend joined" includes a friend hosting, since the host's participation is `joined`. Items are full [Session](objects.md#session) objects, the read model of `GET /sessions/{id}`, and one query picks and reads all the parts, a session that several parts show once.
 
-Section titles and subtitles ("Sessions near Pondok Aren") are app copy. Empty sections are returned with `items: []`, and the app hides them.
+Section titles are app copy. Empty sections are returned with `items: []`, and the app hides them.
 
 ## `GET /sessions`
 

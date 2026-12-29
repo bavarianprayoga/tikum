@@ -793,8 +793,7 @@ class TikumSessionCard extends StatelessWidget {
     required this.whenLabel,
     required this.title,
     required this.imagePath,
-    required this.venue,
-    required this.area,
+    required this.locationLine,
     this.distance,
     required this.feeLabel,
     required this.filled,
@@ -810,8 +809,7 @@ class TikumSessionCard extends StatelessWidget {
   final String whenLabel;
   final String title;
   final String imagePath;
-  final String venue;
-  final String area;
+  final String locationLine;
   final String? distance;
   final String feeLabel;
   final int filled;
@@ -869,23 +867,11 @@ class TikumSessionCard extends StatelessWidget {
                     _IconText(
                       heroTag: heroTag,
                       icon: TikumIcons.pin,
-                      text: distance == null ? venue : '$venue, $area',
+                      text: locationLine,
                       style: muted13,
                     ),
                     if (distance case final km?)
-                      TikumMetaRow(TikumIcons.locate, Text(km, style: muted12))
-                    else
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          left: TikumSpace.lg + TikumSpace.xs,
-                        ),
-                        child: Text(
-                          area,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: muted12,
-                        ),
-                      ),
+                      TikumMetaRow(TikumIcons.locate, Text(km, style: muted12)),
                   ],
                 ),
                 _IconText(
@@ -1621,182 +1607,6 @@ class TikumSessionListRow extends StatelessWidget {
         child: onTap == null
             ? content
             : InkWell(borderRadius: _cardRadius, onTap: onTap, child: content),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Hero ticket (Home "Happening now")
-// ---------------------------------------------------------------------------
-
-/// Full-width ticket for the ongoing session on Home, with an Accent action pill.
-class TikumHeroTicket extends StatelessWidget {
-  const TikumHeroTicket({
-    super.key,
-    required this.categoryName,
-    required this.categoryColor,
-    required this.whenLabel,
-    required this.title,
-    required this.imagePath,
-    required this.locationLine,
-    this.distance,
-    required this.feeLabel,
-    required this.filled,
-    required this.max,
-    required this.hostLabel,
-    required this.actionLabel,
-    this.onAction,
-    this.onTap,
-    this.heroTag,
-  });
-
-  final String categoryName;
-  final Color categoryColor;
-  final String whenLabel;
-  final String title;
-  final String imagePath;
-  final String locationLine;
-  final String? distance;
-  final String feeLabel;
-  final int filled;
-  final int max;
-  final String hostLabel;
-  final String actionLabel;
-  final VoidCallback? onAction;
-  final VoidCallback? onTap;
-
-  /// Ticket [Hero] tag prefix, unique on the screen; null = no Hero.
-  final String? heroTag;
-
-  static const _pillRadius = BorderRadius.all(Radius.circular(16));
-
-  @override
-  Widget build(BuildContext context) {
-    // The pill is painted with Ink so the ripple shows on top of the Accent
-    // fill; the InkWell covers the whole 48px box round the 30px pill.
-    final pill = Ink(
-      decoration: BoxDecoration(
-        color: context.colors.accent,
-        borderRadius: _pillRadius,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        child: Text(
-          actionLabel,
-          maxLines: 1,
-          style: TikumText.body13SemiBold.copyWith(
-            fontWeight: FontWeight.w700,
-            color: context.colors.onAccent,
-          ),
-        ),
-      ),
-    );
-
-    final action = TikumPressable(
-      scale: 0.96,
-      enabled: onAction != null,
-      child: Semantics(
-        button: true,
-        enabled: onAction != null,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onAction,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Center(child: pill),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return _TicketShell(
-      heroTag: heroTag,
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Stub(
-            heroTag: heroTag,
-            color: categoryColor,
-            category: categoryName,
-            when: whenLabel,
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            categoryStyle: _stubCategory13,
-            whenStyle: _stubWhen13,
-          ),
-          _Cover(
-            imagePath: imagePath,
-            height: 140,
-            title: title,
-            titleStyle: TikumText.title16.copyWith(fontSize: 17),
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-            heroTag: heroTag,
-          ),
-          const TikumPerforation(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      _IconText(
-                        heroTag: heroTag,
-                        icon: TikumIcons.pin,
-                        text: locationLine,
-                        style: TikumText.body13,
-                      ),
-                      if (distance case final km?)
-                        TikumMetaRow(
-                          TikumIcons.locate,
-                          Text(km, style: TikumText.body13),
-                        ),
-                      _IconText(
-                        heroTag: heroTag,
-                        icon: TikumIcons.coins,
-                        text: feeLabel,
-                        style: TikumText.body13Medium,
-                        iconColor: context.colors.ink,
-                        iconOpacity: 0.7,
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        // As in [TikumSessionCard].
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: TikumSlotMeter(
-                            heroTag: heroTag,
-                            filled: filled,
-                            max: max,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        hostLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body12.copyWith(
-                          color: context.colors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                action,
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

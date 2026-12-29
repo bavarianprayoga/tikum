@@ -22,28 +22,27 @@ Each kind of information has exactly one place.
 
 ## Home
 
-The title greets the user by first name, in Jakarta time: Good morning from 05:00, Good afternoon from 11:00 (when Indonesian moves from "pagi" to "siang") and Good evening from 18:00.
+The title is "Home". Everyone gets the same sections in the same order. A section without sessions is hidden, but Your tickets, Recommended for you and Friends' sessions show a card until the user has tickets, interests and friends. The three cards look the same: "Sessions … show up here" and one button.
 
-| Section | Contents |
-| --- | --- |
-| Happening now | Only while a session the user hosts or joined is ongoing: that session's card with Open chat. |
-| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Find sessions. |
-| Browse by category | One small ticket per category; tapping one opens it in Discover. |
-| Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), the interests banner instead. |
-| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead, which opens Add friends. |
-| From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
-| Popular near you | Last: popular sessions nearby as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. |
+| Section | Contents | Card |
+| --- | --- | --- |
+| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the date on the stub: a preview of the Sessions tab. A session that is on now comes first, with Ongoing on the stub. | Find sessions, which opens Discover. |
+| Browse categories | One small ticket per category; tapping one opens it in Discover. | |
+| Recommended for you | Sessions in the user's interest categories. | Choose interests, which opens onboarding's Interests step. |
+| Friends' sessions | Sessions a friend hosts or joined. | Find friends, which opens Add friends. |
+| From hosts of sessions you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. | |
+| Popular sessions | Last: popular sessions nearby (anywhere while there is no location and no Home area) as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. | |
 
-Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) `scope=upcoming` for Your tickets, a page of 10 at a time until three sessions that haven't ended turn up. Empty sections are hidden, except Your tickets and Friends' sessions as above.
+Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) `scope=upcoming` for Your tickets, a page of 10 at a time until two sessions that haven't ended turn up. A session that began before midnight and is still on isn't in that list, so Your tickets takes it from `happening_now`.
 
 ## Discover
 
-- A search field at the top, with the filter.
-- Below it, the categories in one column, or more on a [wide screen](#wide-screens). A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's session list, with the same filter.
+- A search field at the top.
+- Below it, the categories in one column, or more on a [wide screen](#wide-screens). A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's page.
+- A category and a search show the same page: the search field, the filter chips, the number of sessions and their cards. A category's field searches within that category. No filter is on until the user turns one on. Without results, "No sessions found" offers Browse categories on both.
 
 | Filter | Rule |
 | --- | --- |
-| Category | One. |
 | Date | Choose Any date, Today, Tomorrow or Pick a date. The last chip shows the picked day. |
 | Time range | Choose Any time, Morning (05:00 to 13:00), Afternoon (11:00 to 19:00), Evening (from 17:00) or Custom. The hours overlap because the whole session must fit. Custom shows Start and End; either can stay on Any, and the clear button puts it back. On Any the picker opens at 00:00 for Start and 23:59 for End, and OK there keeps Any. |
 | Distance | Slider from under 1 km to over 20 km, the value shown while dragging. Measured from the current location, or from the Home area when location is off. |
@@ -51,21 +50,21 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions
 | Fee range | Per-person price. Two chips, Free and Rp200k+ (no maximum), and a slider with two thumbs from Rp1k to Rp200k in Rp1k steps for a paid range. A chip and the slider replace each other; the slider's whole width is any fee. |
 | Spots available | Only sessions with a free spot. |
 
-The apply button reads "Show sessions", without a result count: a count would need a request on every filter change. Data: [`GET /sessions`](../backend/api/sessions.md#get-sessions).
+The Filters sheet shows them all in this order. Its apply button reads "Show sessions", without a result count: a count would need a request on every filter change. Data: [`GET /sessions`](../backend/api/sessions.md#get-sessions).
 
-The category's session list shows the filters as a row of chips, each with its current value. Each chip edits only its own filter:
+The chips show the filters in the same order, each with its current value or "Any …". Each chip edits only its own filter:
 
 | Chip | Opens |
 | --- | --- |
-| Filters (with the number of filters on; the default distance doesn't count) | The sheet starts with Date, Distance and Fee. More filters summarises the other choices. Tap it to see Time, Area, Category (in keyword search) and Spots available. Reset restores the defaults and keeps the search term. |
+| Filters (with the number of filters on) | The sheet with every filter. Reset turns them all off and keeps the search term. |
 | Date | A menu with Any date, Today, Tomorrow and Pick a date. |
-| Time | A menu with the same time groups as the sheet. Custom range opens Start and End directly. |
+| Time | A menu with the same time groups as the sheet. Custom opens Start and End directly. |
 | Distance | The distance slider alone, applied with "Show sessions". |
-| Area | The Area sheet: the kecamatan of the 6 areas nearest the current location as chips (at most 3, nearest first; with location off, the Home area), then Any area and every kecamatan grouped by city, with a search. A tap applies it. |
+| Area | The Area sheet: a search, Any area, and every kecamatan grouped by city. A tap applies it. |
 | Fee | The fee slider alone, applied with "Show sessions". |
 | Open spots | Nothing: a tap turns it on or off. |
 
-A choice in a list applies at once and closes it. The search results keep the single filter button in the search field.
+A choice in a list applies at once and closes it.
 
 ## Create session
 
@@ -281,7 +280,7 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
   4. **Notifications** ("Session updates and messages"): Turn on notifications asks for the notification permission. Granted, it goes on. Denied, it shows "You won't hear when a session changes" and Continue. Skip doesn't ask. The step is left out when Android already allows notifications (below Android 13, where install grants them). The per-type toggles stay in Settings.
   5. **Display** ("Display settings"): Theme (Dark, Light, Same as device), Text size (Small to Extra large) and Accent colour (one swatch per preset), applied as they're tapped. Get started (or Skip) goes to Home.
 
-  The Home banner's Choose interests opens step 2 alone, where Continue saves and goes back.
+  Home's Choose interests opens step 2 alone, where Continue saves and goes back.
 - **Suspended:** any API answer of `403 ACCOUNT_SUSPENDED`, `GET /me` at launch included, replaces the app with "Your account is suspended" and "You can use Tikum again on Fri 18 Dec 2026" (`suspended_until` as a date). There is no bottom bar, Back and links lead nowhere else, and the only button is Log out, which goes to Log in ([architecture.md § API client](architecture.md#api-client)).
 - **Invite link while logged out:** sign in or sign up first (there is no guest view), then the session page. After a sign-up, onboarding comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 
@@ -289,13 +288,13 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 
 | Where | Location | Example |
 | --- | --- | --- |
-| Session card | Venue, then distance · kecamatan | Kedai Seduh Kemang<br>9.3 km · Mampang Prapatan |
+| Session card | Venue and kecamatan, then distance | Kedai Seduh Kemang, Mampang Prapatan<br>9.3 km |
 | Sessions tab row, Hosting lists on profiles | Category · venue · kecamatan, one line | Sports · GOR Bintaro · Pondok Aren |
 | Session page | Venue, then kecamatan, city · distance | Seduh Lab<br>Kebayoran Lama, South Jakarta · 7.5 km |
 
 - A session card also shows the cover photo (or the category's default image), the status (start time, Ongoing or Ended), the fee (Free, the price per person, or the Split total range), the category, and the slots with reserved spots ("7/20 · 2 reserved", reserved holes grey in the slot meter).
 - An Others session shows its activity in place of the category ("Volunteering · Tebet Eco Park · Tebet"). It stays in Others for filters, the Others category page and its colour.
-- The card puts the distance before the kecamatan, so a narrow card cuts off the area name, not the distance.
+- The card puts the distance on its own line, so a narrow card cuts off the area name, not the distance.
 - Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
 - Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).
 
@@ -306,7 +305,7 @@ On a tablet, an unfolded foldable or a phone in landscape, lists of sessions bec
 | List | Column at least | 720 dp tablet |
 | --- | --- | --- |
 | Session cards: a category, search results | 272 dp | 2 columns |
-| Category tiles in Discover; ticket rows on Home (Your tickets, Popular near you) | 300 dp | 2 columns; a ticket row alone keeps the full width |
+| Category tiles in Discover; ticket rows on Home (Your tickets, Popular sessions) | 300 dp | 2 columns; a ticket row alone keeps the full width |
 
 The Sessions tab and the session lists on profiles stay in one column, because they read by date. The carousels on Home already use the width: a session card takes about 62% of the page, from 208 to 260 dp, and two category stubs are as wide as one card, so every carousel cuts off at the same place (`TikumCarousel`).
 
@@ -314,7 +313,7 @@ The Sessions tab and the session lists on profiles stay in one column, because t
 
 Every list and page shows a skeleton on its first load, not a spinner: grey shapes in the place of what's coming. `TikumHandoff` turns them into the content, the first five rows 40 ms apart. Cards cover their skeleton, so the page never flashes empty in between. Lists of people, chats, requests, notifications and tickets use `TikumRowsSkeleton`; the profiles, the session page and Settings have their own. A spinner stays for a later page of a list, a chat, the photo viewer, and the forms that load first (Create from a draft, Edit session, Edit profile).
 
-Home, Discover, a category, search results and Sessions use `BrowseLoading`. Each has its own, with the margins, gaps and card sizes of the page it stands in for, also at larger text sizes, so nothing moves when the page arrives; on Home, Happening now still pushes the rest down, and with fewer than two tickets what follows moves up. A change to one of these layouts changes its skeleton too, which `test/loading_layout_test.dart` checks.
+Home, Discover, a category, search results and Sessions use `BrowseLoading`. Each has its own, with the margins, gaps and card sizes of the page it stands in for, also at larger text sizes, so nothing moves when the page arrives; on Home, with fewer than two tickets what follows moves up. A change to one of these layouts changes its skeleton too, which `test/loading_layout_test.dart` checks.
 
 ## Answers and motion
 

@@ -17,6 +17,7 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 import 'browse_session_card.dart';
+import 'filter_bar.dart';
 import 'filter_sheet.dart';
 
 /// 5a Discover (search + categories) and 5d search results.
@@ -105,30 +106,21 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     });
   }
 
-  Future<void> _openFilters() async {
-    final result = await showFilterSheet(
-      context,
-      initial: _filters.copyWith(q: _keyword),
-      showCategory: true,
-    );
-    if (result == null || !mounted) return;
-    setState(() => _filters = result.copyWith(q: null));
-  }
-
   @override
   Widget build(BuildContext context) {
     final keyword = _keyword;
     final query = _filters.copyWith(q: keyword);
+    final search = sessionSearchProvider(query);
     canPopNotifier.value =
         keyword == null || !TickerMode.valuesOf(context).enabled;
     // Pull to refresh (architecture.md § Data freshness).
     return TikumPullToRefresh(
       hasContent: keyword == null
           ? ref.watch(categoriesProvider).hasValue
-          : ref.watch(sessionSearchProvider(query)).hasValue,
+          : ref.watch(search).hasValue,
       onRefresh: () => keyword == null
           ? ref.refresh(categoriesProvider.future)
-          : ref.refresh(sessionSearchProvider(query).future),
+          : ref.refresh(search.future),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: TikumInsets.pageAboveBar,
@@ -137,12 +129,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
             controller: _search,
             onSubmitted: _submit,
             onChanged: _onChanged,
-            onFilterTap: keyword == null ? null : _openFilters,
-            filterCount: filterCount(_filters),
             // GET /sessions takes q up to 100 characters (sessions.md).
             maxLength: 100,
           ),
-          SizedBox(height: keyword == null ? TikumSpace.xl : TikumSpace.lg),
           // Categories ↔ results crossfade (#10).
           AnimatedSwitcher(
             duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
@@ -155,10 +144,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                     key: const ValueKey('categories'),
                     reveal: _categoriesReveal,
                   )
-                : _SearchResults(
+                : SessionResults(
                     key: const ValueKey('results'),
-                    keyword: keyword,
+                    surface: 'search',
                     query: query,
+                    onFiltered: (next) =>
+                        setState(() => _filters = next.copyWith(q: null)),
+                    result: ref.watch(search),
+                    retrying: ref.watch(search).isLoading,
+                    onRetry: () => ref.invalidate(search),
                     reveal: _resultsReveal,
                     onBrowseCategories: _browseCategories,
                   ),
@@ -193,6 +187,7 @@ class _CategoryList extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SizedBox(height: TikumSpace.xl),
         Semantics(
           header: true,
           child: Text('Browse categories', style: TikumText.title18),
@@ -242,49 +237,64 @@ class _CategoryList extends ConsumerWidget {
   }
 }
 
-/// "N sessions for “q”" + cards, or the empty state.
-class _SearchResults extends ConsumerWidget {
-  const _SearchResults({
+/// The sessions of a category or a search: the filter chips, how many there
+/// are, and their cards. Both pages show the same parts (app-structure.md
+/// § Discover).
+class SessionResults extends StatelessWidget {
+  const SessionResults({
     super.key,
-    required this.keyword,
+    required this.surface,
     required this.query,
+    required this.onFiltered,
+    required this.result,
+    required this.retrying,
+    required this.onRetry,
     required this.reveal,
     required this.onBrowseCategories,
   });
 
-  final String keyword;
+  /// The [sessionHeroTag] surface of the cards.
+  final String surface;
   final SessionQuery query;
+
+  /// Gets [query] with a filter changed.
+  final ValueChanged<SessionQuery> onFiltered;
+
+  /// The sessions [query] finds.
+  final AsyncValue<SessionSearchResult> result;
+
+  /// Whether what [onRetry] asked for is still loading.
+  final bool retrying;
+  final VoidCallback onRetry;
   final FirstLoadReveal reveal;
   final VoidCallback onBrowseCategories;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final result = ref.watch(sessionSearchProvider(query));
+  Widget build(BuildContext context) {
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
-
-    return KeepPreviousResults(
-      // The count and the cards fade themselves in.
-      fadeFirst: false,
+    final sessions = _KeepPreviousResults(
       queryKey: query,
       result: result,
       error: (error) => TikumLoadError(
-        title: "Couldn't search sessions",
+        title: "Couldn't load sessions",
         body: searchErrorBody(error),
         centered: false,
-        retrying: result.isLoading,
-        onRetry: () => ref.invalidate(sessionSearchProvider(query)),
+        retrying: retrying,
+        onRetry: onRetry,
       ),
       data: (data) {
         reveal.shown();
-        final noun = data.total == 1 ? 'session' : 'sessions';
         final children = <Widget>[
-          Text('${data.total} $noun for “$keyword”', style: muted),
+          Text(
+            data.total == 1 ? '1 session' : '${data.total} sessions',
+            style: muted,
+          ),
           if (data.sessions.isEmpty)
             TikumEmptyState(
               icon: TikumIcons.search,
               illustration: TikumIllustration.search,
               title: 'No sessions found',
-              body: 'Try a different word, a wider distance, or another date',
+              body: 'Try another search or fewer filters',
               action: TikumButton(
                 label: 'Browse categories',
                 variant: TikumButtonVariant.secondary,
@@ -310,7 +320,7 @@ class _SearchResults extends ConsumerWidget {
                       reveal: reveal,
                       child: BrowseSessionCard(
                         s,
-                        heroTag: sessionHeroTag('search', s.id),
+                        heroTag: sessionHeroTag(surface, s.id),
                       ),
                     ),
                 ],
@@ -318,6 +328,13 @@ class _SearchResults extends ConsumerWidget {
           ],
         );
       },
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilterBar(query: query, onChanged: onFiltered),
+        sessions,
+      ],
     );
   }
 }
@@ -328,19 +345,13 @@ class _SearchResults extends ConsumerWidget {
 /// results crossfade in (#28). Reloads and refreshes of the same query keep
 /// the results as before (the location arriving reloads the search), also
 /// when they fail.
-class KeepPreviousResults extends StatefulWidget {
-  const KeepPreviousResults({
-    super.key,
+class _KeepPreviousResults extends StatefulWidget {
+  const _KeepPreviousResults({
     required this.queryKey,
     required this.result,
     required this.data,
     required this.error,
-    this.fadeFirst = true,
   });
-
-  /// Whether the first results fade in over the skeleton here; false when
-  /// [data] fades its own parts in.
-  final bool fadeFirst;
 
   /// The query [result] answers (equal queries are the same results).
   final Object queryKey;
@@ -349,10 +360,10 @@ class KeepPreviousResults extends StatefulWidget {
   final Widget Function(Object error) error;
 
   @override
-  State<KeepPreviousResults> createState() => _KeepPreviousResultsState();
+  State<_KeepPreviousResults> createState() => _KeepPreviousResultsState();
 }
 
-class _KeepPreviousResultsState extends State<KeepPreviousResults> {
+class _KeepPreviousResultsState extends State<_KeepPreviousResults> {
   /// The results last shown and the query they answer; null after an error.
   Widget? _shown;
   Object? _shownKey;
@@ -402,7 +413,8 @@ class _KeepPreviousResultsState extends State<KeepPreviousResults> {
     }
     return TikumHandoff(
       solid: !result.hasError,
-      fadeChild: widget.fadeFirst || result.hasError,
+      // The count and the cards fade themselves in.
+      fadeChild: result.hasError,
       skeleton: const BrowseLoading(layout: BrowseLoadingLayout.results),
       child: child == null
           ? null

@@ -43,7 +43,8 @@ void main() {
   ) async {
     await pumpTikumApp(tester);
 
-    await tester.drag(_homeList(), const Offset(0, -300));
+    // As far as leaves nothing to tap where Discover has its Sports tile.
+    await tester.drag(_homeList(), const Offset(0, -200));
     await tester.pumpAndSettle();
     final offset = tester.state<ScrollableState>(_homeList()).position.pixels;
     expect(offset, greaterThan(0));

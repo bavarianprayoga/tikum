@@ -11,8 +11,8 @@ import '../sessions/session_detail_screen.dart' show SessionRouteExtra;
 export '../../core/widgets/skeleton.dart'
     show BrowseLoading, BrowseLoadingLayout;
 
-/// The ticket [Hero] tag prefix of [sessionId] on [surface] (`home-now`,
-/// `home-<section key>`, `home-tickets`, `category`, `search`, `sessions`):
+/// The ticket [Hero] tag prefix of [sessionId] on [surface]
+/// (`home-<section key>`, `home-tickets`, `category`, `search`, `sessions`):
 /// a session shown twice on one screen gets two tags.
 String sessionHeroTag(String surface, String sessionId) =>
     'session-cover-$surface-$sessionId';
@@ -45,8 +45,7 @@ class BrowseSessionCard extends StatelessWidget {
       whenLabel: cardWhenLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
-      venue: s.placeName,
-      area: s.area.district,
+      locationLine: sessionPlaceLabel(s),
       distance: s.distanceKm == null ? null : distanceLabel(s.distanceKm!),
       feeLabel: feeLine(s),
       filled: s.takenCount,

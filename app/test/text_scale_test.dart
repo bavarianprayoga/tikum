@@ -178,21 +178,6 @@ final _actionBars = <String, TikumActionBar>{
 const _cover = 'assets/images/sessions/board-game-night.jpg';
 
 List<Widget> _tickets() => [
-  TikumHeroTicket(
-    categoryName: 'Creative & Learning',
-    categoryColor: TikumColors.category('creative_learning'),
-    whenLabel: 'Happening now, until 21:00',
-    title: 'Board Game Night at Kopi Ruang',
-    imagePath: _cover,
-    locationLine: 'Kopi Ruang, Pondok Aren',
-    distance: '2.4 km away',
-    feeLabel: 'Rp50k–100k',
-    filled: 12,
-    max: 12,
-    hostLabel: 'Hosted by Raka Pratama',
-    actionLabel: 'Open chat',
-    onAction: () {},
-  ),
   TikumSessionTicket(
     categoryName: 'Automotive',
     categoryColor: TikumColors.category('automotive'),
@@ -243,8 +228,7 @@ List<Widget> _sessionCards() => [
       whenLabel: 'Sun 16 Nov, 17:00',
       title: 'Coffee Cupping for Beginners',
       imagePath: _cover,
-      venue: 'Seduh Lab',
-      area: 'Kebayoran Lama',
+      locationLine: 'Seduh Lab, Kebayoran Lama',
       distance: '8.1 km',
       feeLabel: 'Rp50k–100k',
       filled: 4,
@@ -411,7 +395,7 @@ void main() {
                   height: 160,
                   child: Scaffold(
                     appBar: TikumTopBar(
-                      title: 'Good evening, Alvin',
+                      title: 'Home',
                       unreadCount: 3,
                       onNotifications: () {},
                       onProfile: () {},
@@ -605,8 +589,12 @@ void main() {
           GoRouter.of(tester.element(find.byType(Scaffold).first)).push(route);
           await tester.pumpAndSettle();
           _expectFits(tester);
-          // Further down the page too.
-          final list = find.byType(Scrollable);
+          // Further down the page too: not a carousel, which can be below it.
+          final list = find.byWidgetPredicate(
+            (w) =>
+                w is Scrollable &&
+                axisDirectionToAxis(w.axisDirection) == Axis.vertical,
+          );
           if (list.evaluate().isNotEmpty) {
             await tester.drag(list.last, const Offset(0, -600));
             await tester.pumpAndSettle();

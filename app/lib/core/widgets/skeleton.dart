@@ -367,7 +367,7 @@ class TikumStubSkeleton extends StatelessWidget {
 
 /// Which page [BrowseLoading] stands in for.
 enum BrowseLoadingLayout {
-  /// Home: Your tickets, Browse by category and two carousels.
+  /// Home: Your tickets, Browse categories and two carousels.
   home,
 
   /// The results of a category or a search: the count, then session cards.

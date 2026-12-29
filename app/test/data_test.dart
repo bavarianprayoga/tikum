@@ -78,7 +78,7 @@ void main() {
       );
     });
 
-    test('date labels and greeting use the sample clock', () async {
+    test('date labels use the sample clock', () async {
       final s = await getSession('s11');
       expect(dayLabel(s.startTime), 'Sat 15 Nov');
       expect(ticketWhenLabel(s.startTime), 'Sat 15 Nov · 19:00');
@@ -95,20 +95,6 @@ void main() {
         relativeDayTitle((await getSession('s13')).startTime),
         'Sun 16 Nov',
       );
-      expect(greeting('Alvin'), 'Good evening, Alvin');
-      // Jakarta is UTC+7; afternoon starts at 11:00, as "siang" does.
-      for (final (hour, minute, part) in [
-        (4, 59, 'evening'),
-        (5, 0, 'morning'),
-        (10, 59, 'morning'),
-        (11, 0, 'afternoon'),
-        (11, 54, 'afternoon'),
-        (17, 59, 'afternoon'),
-        (18, 0, 'evening'),
-      ]) {
-        final now = DateTime.utc(2026, 12, 15, hour - 7, minute);
-        expect(greeting('Alvin', now: now), 'Good $part, Alvin');
-      }
       expect(hostedByLabel(s), 'Hosted by Raka');
       expect(hostStatsLabel(s), 'Attended 18 of 18, hosted 6');
     });
@@ -529,7 +515,7 @@ void main() {
       expect(after.isJoined, isTrue);
     });
 
-    test('meProvider.setInterests switches Home to popular near you', () async {
+    test('meProvider.setInterests switches Home to popular sessions', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       final me = await container.read(meProvider.future);
@@ -537,11 +523,7 @@ void main() {
       await container.read(meProvider.notifier).setInterests(const []);
       final feed = await container.read(homeFeedProvider.future);
       expect(feed.sections.first.key, 'popular_nearby');
-      expect(feed.sections.first.title, 'Popular near you');
-      expect(
-        feed.sections.first.subtitle(feed.nearDistrict),
-        'Sessions near Pondok Aren',
-      );
+      expect(feed.sections.first.title, 'Popular sessions');
     });
 
     test('HostActions.deleteDraft refreshes drafts', () async {

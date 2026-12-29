@@ -471,7 +471,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('Your tickets'), findsOneWidget);
     expectLight('Home');
 
     await openTab('Discover');
