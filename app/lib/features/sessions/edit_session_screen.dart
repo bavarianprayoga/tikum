@@ -13,14 +13,14 @@ import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/host_widgets.dart';
-import 'create_session_screen.dart' show sessionFieldErrors;
+import 'create_session_screen.dart' show apiFieldError, sessionFieldErrors;
 import 'create_widgets.dart';
 import 'host_pickers.dart';
 
 /// Edit session (Figma 10a, 10b): Create's form without the cover photo.
-/// Most edits are PATCHed. One that participants have to agree to again
-/// (`_newSessionChanges`) asks to create a new session (reschedule), which
-/// invites them.
+/// Saved with a PATCH. When the API answers that an edit needs a new session
+/// (sessions.md § Published sessions), one dialog asks to create it
+/// (reschedule), which invites the participants.
 class EditSessionScreen extends ConsumerWidget {
   const EditSessionScreen({super.key, required this.sessionId});
 
@@ -109,14 +109,26 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
 
   // ------------------------------------------------------------ changes
 
-  /// Edits that need a new session (POST /sessions/{id}/reschedule): the
-  /// important changes of sessions.md § Published sessions. Switching the
-  /// fee type to Free is saved in place.
-  Map<String, Object?> _newSessionChanges() {
+  /// The edited fields, as PATCH /sessions/{id} takes them.
+  Map<String, Object?> _changes() {
     final o = _o;
     final m = <String, Object?>{};
+    final name = _form.name.text.trim();
+    if (name != o.name) m['name'] = name;
+    final description = _form.description.text.trim();
+    // The API takes no empty string; null clears it (sessions.md).
+    if (description != o.description) {
+      m['description'] = description.isEmpty ? null : description;
+    }
     final category = _form.category!;
     if (category.id != o.category.id) m['category_id'] = category.id;
+    if (_customCategory != o.customCategory) {
+      m['custom_category'] = _customCategory;
+    }
+    if (!_form.start.isAtSameMomentAs(o.startTime)) {
+      m['start_time'] = _form.start;
+    }
+    if (!_form.end.isAtSameMomentAs(o.endTime)) m['end_time'] = _form.end;
     // The pin and place id count on their own: a corrected entrance keeps
     // the name, address and area. GeoPoint is a record, compared by value.
     final place = _form.location!;
@@ -132,39 +144,28 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       m['place_id'] = place.placeId;
       if (place.location case final l?) m['location'] = geoPointToJson(l);
     }
-    if (!_form.start.isAtSameMomentAs(o.startTime)) {
-      m['start_time'] = _form.start;
+    if (place.locationNote != o.locationNote) {
+      m['location_note'] = place.locationNote;
     }
-    if (!_form.end.isAtSameMomentAs(o.endTime)) m['end_time'] = _form.end;
-    if (_form.feeType != o.feeType && _form.feeType != 'free') {
+    final fee = _form.feeAmount;
+    if (_form.feeType != o.feeType) {
       m['fee_type'] = _form.feeType;
-      m['fee_amount'] = _form.feeAmount ?? 0;
-    }
-    if (_form.privacy != o.privacy) m['privacy'] = _form.privacy;
-    final price = _form.feeAmount;
-    if (_form.feeType != 'free' &&
-        _form.feeType == o.feeType &&
-        price != null &&
-        price > o.feeAmount) {
-      m['fee_amount'] = price;
+      m['fee_amount'] = fee ?? 0;
+    } else if (fee != null && fee != o.feeAmount) {
+      m['fee_amount'] = fee;
     }
     final min = _int(_form.min);
-    if (min != null &&
-        (min > o.minParticipants ||
-            (min < o.minParticipants && _form.feeType == 'split_total'))) {
-      m['min_participants'] = min;
-    }
+    if (min != null && min != o.minParticipants) m['min_participants'] = min;
     final max = _int(_form.max);
-    if (max != null && max < o.maxParticipants) m['max_participants'] = max;
+    if (max != null && max != o.maxParticipants) m['max_participants'] = max;
     final reserved = _int(_form.reserved);
-    if (reserved != null && reserved < o.reservedSlots) {
+    if (reserved != null && reserved != o.reservedSlots) {
       m['reserved_slots'] = reserved;
     }
-    // More hours before the start = an earlier deadline (sessions.md).
-    if (_form.deadlineHours > _originalDeadlineHours) {
-      m['confirmation_deadline'] = _form.start.subtract(
-        Duration(hours: _form.deadlineHours),
-      );
+    if (_form.privacy != o.privacy) m['privacy'] = _form.privacy;
+    if (_form.autoCancel != o.autoCancel) m['auto_cancel'] = _form.autoCancel;
+    if (_form.deadlineHours != _originalDeadlineHours) {
+      m['confirmation_deadline'] = _form.deadline;
     }
     return m;
   }
@@ -175,8 +176,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       _int(_form.max) == null ||
       _int(_form.reserved) == null ||
       (_form.feeType != 'free' && _form.feeAmount == null) ||
-      _newSessionChanges().isNotEmpty ||
-      _inPlaceChanges().isNotEmpty;
+      _changes().isNotEmpty;
 
   /// Back or close: unsaved edits ask "Discard changes to Futsal Night?"
   /// first, since the session is live (app-structure.md § Edit session).
@@ -199,53 +199,10 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if (nav.canPop()) nav.pop();
   }
 
-  /// Every other edit, saved with PATCH /sessions/{id} when there is no
-  /// important change (the reschedule body carries them too).
-  Map<String, Object?> _inPlaceChanges() {
-    final o = _o;
-    final m = <String, Object?>{};
-    final name = _form.name.text.trim();
-    if (name != o.name) m['name'] = name;
-    final description = _form.description.text.trim();
-    // The API takes no empty string; null clears it (sessions.md).
-    if (description != o.description) {
-      m['description'] = description.isEmpty ? null : description;
-    }
-    if (_customCategory != o.customCategory) {
-      m['custom_category'] = _customCategory;
-    }
-    // In place, like the description (session.ts editable fields).
-    final note = _form.location!.locationNote;
-    if (note != o.locationNote) m['location_note'] = note;
-    if (_form.feeType == 'free' && !o.isFree) {
-      m['fee_type'] = 'free';
-      m['fee_amount'] = 0;
-    }
-    if (_form.feeType != 'free' && _form.feeType == o.feeType) {
-      final price = _form.feeAmount;
-      if (price != null && price != o.feeAmount) m['fee_amount'] = price;
-    }
-    final min = _int(_form.min);
-    if (min != null && min != o.minParticipants) m['min_participants'] = min;
-    final max = _int(_form.max);
-    if (max != null && max != o.maxParticipants) m['max_participants'] = max;
-    final reserved = _int(_form.reserved);
-    if (reserved != null && reserved != o.reservedSlots) {
-      m['reserved_slots'] = reserved;
-    }
-    if (_form.autoCancel != o.autoCancel) m['auto_cancel'] = _form.autoCancel;
-    if (_form.deadlineHours != _originalDeadlineHours) {
-      m['confirmation_deadline'] = _form.start.subtract(
-        Duration(hours: _form.deadlineHours),
-      );
-    }
-    return m;
-  }
-
   /// Field errors, keyed by field: the rules the API checks on the edited
-  /// session (sessions.md § Validation for `status: "open"`).
-  bool _validate({required bool newSession}) {
-    final o = _o;
+  /// session (sessions.md § Validation for `status: "open"`), and those of
+  /// a [newSession] once it asks for one.
+  bool _validate({bool newSession = false}) {
     final e = <String, String>{};
     final now = tikumNow();
 
@@ -283,13 +240,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if (max != null &&
         reserved != null &&
         !e.containsKey('max') &&
-        !e.containsKey('reserved')) {
-      // The new session starts with only the host joined.
-      if (newSession && reserved > max - 1) {
-        e['reserved'] = 'Reserve fewer spots to leave room for you and others';
-      } else if (!newSession && o.joinedCount + reserved > max) {
-        e['reserved'] = 'Reserve fewer spots or raise the maximum';
-      }
+        !e.containsKey('reserved') &&
+        reserved > max - 1) {
+      e['reserved'] = 'Reserve fewer spots to leave room for you and others';
     }
 
     if (_form.isOthers) {
@@ -306,10 +259,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     }
 
     final deadlineChanged = _form.deadlineHours != _originalDeadlineHours;
-    final deadline = _form.start.subtract(Duration(hours: _form.deadlineHours));
     if ((newSession || deadlineChanged) &&
         !e.containsKey('start') &&
-        !deadline.isAfter(now)) {
+        !_form.deadline.isAfter(now)) {
       e['deadline'] = deadlinePassedMessage;
     }
 
@@ -333,46 +285,15 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
 
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
-    final newChanges = _newSessionChanges();
-    final isNew = newChanges.isNotEmpty;
-    if (!_validate(newSession: isNew)) {
+    if (!_validate()) {
       _scrollToFirstError();
       return;
     }
-
-    if (isNew) {
-      final confirmed = await showTikumDialog<bool>(
-        context,
-        builder: (dialogContext) => TikumDialog(
-          title: 'Move ${_o.name} to a new session?',
-          body: changedNote(newChanges.keys),
-          cancelLabel: 'Go back',
-          confirmLabel: 'Create new session',
-          confirmVariant: TikumButtonVariant.primary,
-          onConfirm: () => Navigator.of(dialogContext).pop(true),
-          child: const TikumBulletBox(
-            lines: [
-              'This session shows as moved and its chat closes',
-              'Everyone who joined gets an invite to accept the changes',
-              'New people can join too',
-            ],
-          ),
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-      await _reschedule(newChanges);
-      return;
-    }
-
-    final changes = _inPlaceChanges();
+    final changes = _changes();
     if (changes.isEmpty) {
       Navigator.of(context).maybePop();
       return;
     }
-    await _update(changes);
-  }
-
-  Future<void> _update(Map<String, Object?> changes) async {
     setState(() => _saving = true);
     try {
       await ref.read(hostActionsProvider).update(_o.id, changes);
@@ -387,22 +308,60 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
       );
       unawaited(navigator.maybePop());
     } on TikumApiException catch (e) {
-      if (mounted) _showSaveError(e);
+      if (!mounted) return;
+      if (e.code == 'IMPORTANT_CHANGE') {
+        await _askNewSession(e.importantFields);
+        return;
+      }
+      // Only the API counts who has joined since the form opened.
+      _showSaveError(e, reserved: 'Reserve fewer spots or raise the maximum');
     }
   }
 
+  /// Asks once to create the new session that the edits to [fields] need.
+  Future<void> _askNewSession(List<String> fields) async {
+    setState(() => _saving = false);
+    if (!_validate(newSession: true)) {
+      _scrollToFirstError();
+      return;
+    }
+    final confirmed = await showTikumDialog<bool>(
+      context,
+      builder: (dialogContext) => TikumDialog(
+        title: 'Move ${_o.name} to a new session?',
+        body: changedNote(fields),
+        cancelLabel: 'Go back',
+        confirmLabel: 'Create new session',
+        confirmVariant: TikumButtonVariant.primary,
+        onConfirm: () => Navigator.of(dialogContext).pop(true),
+        child: const TikumBulletBox(
+          lines: [
+            'This session shows as moved and its chat closes',
+            'Everyone who joined gets an invite to accept the changes',
+            'New people can join too',
+          ],
+        ),
+      ),
+    );
+    if (confirmed == true && mounted) await _reschedule();
+  }
+
   /// The toast, and `400 VALIDATION_FAILED` issues under their fields, as in
-  /// Create.
-  void _showSaveError(TikumApiException e) {
+  /// Create. [reserved] is the reserved spots' own message.
+  void _showSaveError(TikumApiException e, {String reserved = apiFieldError}) {
+    final errors = sessionFieldErrors(e.issues);
     setState(() {
       _saving = false;
-      _errors = sessionFieldErrors(e.issues);
+      _errors = {
+        ...errors,
+        if (errors.containsKey('reserved')) 'reserved': reserved,
+      };
     });
     _scrollToFirstError();
     showTikumToast(context, e.message);
   }
 
-  Future<void> _reschedule(Map<String, Object?> newChanges) async {
+  Future<void> _reschedule() async {
     setState(() => _saving = true);
     try {
       final created = await ref
@@ -413,7 +372,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
             end: _form.end,
             deadlineHours: _form.deadlineHours,
             autoCancel: _form.autoCancel,
-            changes: {..._inPlaceChanges(), ...newChanges},
+            changes: _changes(),
           );
       if (!mounted) return;
       _saved = true;

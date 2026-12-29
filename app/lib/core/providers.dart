@@ -908,14 +908,16 @@ class HostActions {
     }
   }
 
-  /// PATCH /sessions/{id} with the in-place edits (price and minimum only
-  /// decrease, maximum and reserved spots only increase).
+  /// PATCH /sessions/{id}. Answers IMPORTANT_CHANGE, with nothing saved,
+  /// when one of [changes] needs a new session ([reschedule]).
   Future<Session> update(String id, Map<String, Object?> changes) async {
     try {
       final json = await _api.patch('/sessions/$id', body: _encode(changes));
-      return Session.fromJson(asJson(json));
-    } finally {
       _refresh(id);
+      return Session.fromJson(asJson(json));
+    } on TikumApiException catch (e) {
+      if (e.code != 'IMPORTANT_CHANGE') _refresh(id);
+      rethrow;
     }
   }
 

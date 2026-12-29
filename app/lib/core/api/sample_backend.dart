@@ -9,7 +9,7 @@ import '../models/notification_setting.dart' show notificationDefaults;
 import '../models/place.dart' show GeoPoint, geoPointToJson;
 import 'api_client.dart' show apiErrorCopy;
 import 'media_uploader.dart' show maxVideoSeconds;
-import 'tikum_api.dart' show TikumApiException;
+import 'tikum_api.dart' show ApiIssue, TikumApiException;
 
 part 'sample_chats.dart';
 part 'sample_social.dart';
@@ -106,8 +106,10 @@ const Set<String> _inPlaceColumns = {
 const Set<String> _newSessionColumns = {
   'category_id',
   'area_id',
+  'place_id',
   'place_name',
   'address',
+  'location',
   'start_time',
   'end_time',
   'fee_type',
@@ -1675,11 +1677,16 @@ class SampleBackend {
     ]) {
       copy[key] ??= row[key];
     }
-    if (body.keys.any((key) => _isImportant(key, copy, row))) {
-      throw const TikumApiException(
+    final important = [
+      for (final key in body.keys)
+        if (_isImportant(key, copy, row)) key,
+    ];
+    if (important.isNotEmpty) {
+      throw TikumApiException(
         409,
-        'These changes create a new session.',
+        apiErrorCopy['IMPORTANT_CHANGE']!,
         code: 'IMPORTANT_CHANGE',
+        importantFields: important,
       );
     }
 
@@ -1690,9 +1697,13 @@ class SampleBackend {
     final max = _int(copy['max_participants']);
     final reserved = _int(copy['reserved_slots']);
     if (_joinedUserIds(id).length + reserved > max) {
-      throw const TikumApiException(
-        422,
-        'Not enough free spots for that many reserved spots.',
+      throw TikumApiException(
+        400,
+        apiErrorCopy['VALIDATION_FAILED']!,
+        code: 'VALIDATION_FAILED',
+        issues: const [
+          ApiIssue(path: ['reserved_slots'], code: 'too_big'),
+        ],
       );
     }
     if (!_same(

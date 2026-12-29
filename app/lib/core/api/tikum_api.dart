@@ -37,6 +37,7 @@ class TikumApiException implements Exception {
     this.code,
     this.detail,
     this.issues = const [],
+    this.importantFields = const [],
     this.suggestion,
     this.suspendedUntil,
   });
@@ -53,6 +54,10 @@ class TikumApiException implements Exception {
 
   /// The invalid fields of a `VALIDATION_FAILED` answer.
   final List<ApiIssue> issues;
+
+  /// The edited fields of an `IMPORTANT_CHANGE` answer that need a new
+  /// session (sessions.md § Published sessions).
+  final List<String> importantFields;
 
   /// A free username `POST /me` offers with `USERNAME_TAKEN` (me.md §
   /// POST /me), or null.
