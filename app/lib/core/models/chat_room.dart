@@ -2,6 +2,7 @@ import 'chat_message.dart'
     show ChatLocation, MessageQuote, endedMessageLine, mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
+import 'session.dart' show movedLabel;
 import 'session_summary.dart';
 
 /// `last_message` of a ChatRoom (objects.md § ChatRoom, MessagePreview).
@@ -62,7 +63,7 @@ class MessagePreview {
   final ChatLocation? location;
 
   /// "See you at 7!", "Photo", "3 photos", "📍 GOR Bintaro", "Bima joined the session",
-  /// "Session rescheduled". "Someone" stands in for a missing name.
+  /// "Moved to a new session". "Someone" stands in for a missing name.
   String get text {
     if (unsentAt != null) return endedMessageLine(isRemoved: isRemoved);
     final who = _firstName(senderName) ?? 'Someone';
@@ -81,7 +82,7 @@ class MessagePreview {
       case 'left_session':
         return '$who left the session';
       case 'rescheduled':
-        return 'Session rescheduled';
+        return movedLabel;
       case 'cancelled':
         return 'Session cancelled';
       case 'message_pinned':
@@ -98,7 +99,6 @@ class MessagePreview {
     'left_group' => 'You left the group',
     'joined_session' => 'You joined the session',
     'left_session' => 'You left the session',
-    'rescheduled' => 'You rescheduled the session',
     'cancelled' => 'You cancelled the session',
     'message_pinned' => 'You pinned a message',
     _ => null,
@@ -353,13 +353,12 @@ class ChatRoom {
     }
   }
 
-  /// Archived Inbox row line: "Session cancelled". A reschedule and a
-  /// replacement read alike: the room doesn't say which one it was
-  /// (app-structure.md § Rescheduled or replaced).
+  /// The archived chat's row and banner: "Session cancelled" or
+  /// "Moved to a new session".
   String? get archivedNote {
     if (!isArchived) return null;
     return switch (session?.status) {
-      'rescheduled' => 'Moved to a new session',
+      'rescheduled' => movedLabel,
       'cancelled' => 'Session cancelled',
       _ => 'Chat archived',
     };

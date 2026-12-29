@@ -7,7 +7,7 @@ import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
-import '../../core/models/models.dart' show Session;
+import '../../core/models/models.dart' show Session, movedLabel;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -183,13 +183,19 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: TikumSpace.lg,
           children: [
-            ?_notice(context, s),
-            _print(_ticket(s)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_notice(context, s) case final notice?)
+                  Padding(padding: noticePadding(s), child: notice),
+                ?earlierSessionLink(context, s),
+                _print(_ticket(s)),
+              ],
+            ),
             TikumFeeSummary(
               heroTag: widget.heroTag,
               label: feeSummaryLabel(s),
               amount: feeSummaryAmount(s),
-              detail: feeSummaryDetail(s),
             ),
             ..._navCards(context, ref, s, requests),
           ],
@@ -208,16 +214,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
         body: reason == null ? null : reasonLine(reason),
       );
     }
-    if (s.isRescheduled) {
-      final to = s.rescheduledTo;
-      return TikumNotice(
-        tone: TikumTone.neutral,
-        icon: TikumIcons.repeat,
-        title: 'Moved to a new session',
-        linkLabel: to == null ? null : 'View new session',
-        onLink: to == null ? null : () => context.push('/session/${to.id}'),
-      );
-    }
+    if (s.isRescheduled) return movedNotice(context, s);
     if (isUnderMinimum(s)) {
       return TikumNotice(
         title: 'Not enough participants yet',
@@ -242,7 +239,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
       whenLabel: ticketWhenLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
-      tags: _hostTags(s),
+      tags: [('HOST', TikumTagStyle.strong), ?sessionStatusTag(s)],
       infoRows: [
         TikumInfoRow(
           icon: TikumIcons.calendar,
@@ -319,6 +316,35 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   }
 }
 
+/// The banner of a session replaced by a new one, for everyone who opens it
+/// (app-structure.md § Moved to a new session).
+TikumNotice movedNotice(BuildContext context, Session s) => TikumNotice(
+  tone: TikumTone.neutral,
+  icon: TikumIcons.repeat,
+  title: movedLabel,
+  body: changedNote(s),
+  linkLabel: 'View new session',
+  onLink: () => context.push('/session/${s.rescheduledTo!.id}'),
+);
+
+/// The link above the ticket of a session that replaced an earlier one.
+Widget? earlierSessionLink(BuildContext context, Session s) {
+  final from = s.rescheduledFrom;
+  if (from == null) return null;
+  return Align(
+    alignment: Alignment.centerLeft,
+    child: TikumTextButton(
+      label: 'Moved from an earlier session  ›',
+      onPressed: () => context.push('/session/${from.id}'),
+    ),
+  );
+}
+
+/// The gap below the notices above the ticket. [earlierSessionLink] brings
+/// its own.
+EdgeInsets noticePadding(Session s) =>
+    EdgeInsets.only(bottom: s.rescheduledFrom == null ? TikumSpace.lg : 0);
+
 /// After the confirmation deadline, not started, and fewer people (joined +
 /// reserved) than the minimum: the host must cancel or reschedule (9e).
 /// A confirmed session stays confirmed after a late leave (jobs.md), so
@@ -330,31 +356,29 @@ bool isUnderMinimum(Session s) =>
     s.isPastDeadline &&
     s.takenCount < s.minParticipants;
 
-/// HOST, then the session's status. Until it has one, who can join; nothing
-/// once nobody can (full, or past the deadline).
-List<(String, TikumTagStyle)> _hostTags(Session s) {
-  final second = s.isCancelled
-      ? 'CANCELLED'
-      : s.isRescheduled
-      ? 'MOVED'
-      : s.isEnded
-      ? 'ENDED'
-      : s.isOngoing
-      ? 'ONGOING'
-      : s.isConfirmed
-      ? 'CONFIRMED'
-      : s.isFull || s.isPastDeadline
-      ? null
-      : switch (s.privacy) {
-          'request' => 'REQUEST TO JOIN',
-          'open' => 'OPEN',
-          'friend_only' => 'FRIENDS ONLY',
-          _ => null,
-        };
-  return [
-    ('HOST', TikumTagStyle.strong),
-    if (second != null) (second, TikumTagStyle.outline),
-  ];
+/// The tag that says where a session stands, for the host and everyone else.
+/// Green: there's a spot, and the user is in or may take it. Violet: it's
+/// running. Red: it was cancelled. Null for an upcoming session nobody can
+/// join anymore: full, or past its deadline.
+(String, TikumTagStyle)? sessionStatusTag(Session s) {
+  if (s.isCancelled) return ('CANCELLED', TikumTagStyle.alert);
+  if (s.isRescheduled) return ('MOVED', TikumTagStyle.outline);
+  if (s.isEnded) return ('ENDED', TikumTagStyle.outline);
+  if (s.isOngoing) return ('ONGOING', TikumTagStyle.ongoing);
+  // Only the status: past its deadline an under-minimum session without
+  // auto-cancel stays `open` for the host to decide (jobs.md).
+  if ((s.isHost || s.isJoined) && s.isConfirmed) {
+    return ('CONFIRMED', TikumTagStyle.outline);
+  }
+  if (s.isPastDeadline || s.isFull) return null;
+  return (
+    switch (s.privacy) {
+      'request' => 'REQUEST TO JOIN',
+      'friend_only' => 'FRIENDS ONLY',
+      _ => 'OPEN',
+    },
+    s.joinError == null ? TikumTagStyle.open : TikumTagStyle.outline,
+  );
 }
 
 // ---------------------------------------------------------------- reschedule

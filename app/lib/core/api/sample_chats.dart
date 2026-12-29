@@ -262,7 +262,7 @@ class _ChatStore {
     if (c.contains('to the group')) return 'member_added';
     if (c.contains('joined the session')) return 'joined_session';
     if (c.contains('left the session')) return 'left_session';
-    if (c.contains('rescheduled')) return 'rescheduled';
+    if (c.contains('moved this to a new session')) return 'rescheduled';
     if (c.contains('cancelled')) return 'cancelled';
     return null;
   }

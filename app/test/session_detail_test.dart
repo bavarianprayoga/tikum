@@ -9,12 +9,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart'
     show TikumActionBar, TikumDialog, runOnce;
 import 'package:tikum/core/widgets/icon.dart';
+import 'package:tikum/core/widgets/labels.dart';
+import 'package:tikum/core/widgets/ticket.dart' show TikumSessionTicket;
 import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
@@ -70,6 +73,12 @@ Future<void> _pumpDetail(
   );
   await tester.pumpAndSettle();
 }
+
+/// The tags on the ticket.
+Map<String, TikumTagStyle> _tags(WidgetTester tester) => {
+  for (final tag in tester.widgetList<TikumTag>(find.byType(TikumTag)))
+    tag.label: tag.style,
+};
 
 /// Answers live routes from the sample backend, but refuses every
 /// invitation answer with 409, as the API does for an expired invitation.
@@ -577,7 +586,7 @@ void main() {
       expect(find.text('View chat'), findsNothing);
 
       await _pumpDetail(tester, 's5', api: api);
-      expect(find.text('This session was rescheduled'), findsOneWidget);
+      expect(find.text('Moved to a new session'), findsOneWidget);
       expect(find.text('View chat'), findsNothing);
     });
   });
@@ -629,6 +638,7 @@ void main() {
       await _pumpDetail(tester, 's15', api: _editedApi(reject));
 
       expect(find.text('Raka declined your request'), findsOneWidget);
+      expect(_tags(tester), {'REQUEST TO JOIN': TikumTagStyle.outline});
       expect(find.text('Request to join'), findsNothing);
     });
 
@@ -739,46 +749,70 @@ void main() {
     expect(find.textContaining('You joined'), findsNothing);
   });
 
-  // The API doesn't record why a session moved.
-  group('a reschedule says the date, not a reason', () {
-    testWidgets('on the old session', (tester) async {
-      await _pumpDetail(tester, 's5');
-
-      expect(find.text('This session was rescheduled'), findsOneWidget);
-      expect(
-        find.text('The new session is on Fri 21 Nov, 20:00'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('on the new session', (tester) async {
-      await _pumpDetail(tester, 's10-invited');
-
-      expect(find.text('Lina rescheduled this session'), findsOneWidget);
-      expect(
-        find.text('The old session was on Thu 13 Nov, 17:00'),
-        findsOneWidget,
-      );
-    });
-  });
-
-  // app-structure.md § Rescheduled or replaced: New session, link back.
-  group('link back to the old session', () {
-    testWidgets('a new start says "Rescheduled from"', (tester) async {
-      await _pumpDetail(tester, 's10');
-
-      expect(find.text('Rescheduled from Thu 13 Nov  ›'), findsOneWidget);
-    });
-
-    testWidgets('the same start says "Replaces an earlier session"', (
+  // app-structure.md § Moved to a new session: the new session is a normal
+  // session page with a link back.
+  group('the new session of a moved one', () {
+    testWidgets('reads like any invitation, then like any joined session', (
       tester,
     ) async {
       await _pumpDetail(tester, 's24');
+
+      expect(find.text('Dimas invited you'), findsOneWidget);
+      expect(find.text('Deadline: Sun 30 Nov, 06:00'), findsOneWidget);
+      expect(find.text("Who's going"), findsOneWidget);
+      expect(find.text('About'), findsOneWidget);
+      expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
+
       await tester.tap(find.text('Accept & join'));
       await tester.pumpAndSettle();
+      expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
+    });
 
-      expect(find.text('Replaces an earlier session  ›'), findsOneWidget);
-      expect(find.textContaining('Rescheduled from'), findsNothing);
+    testWidgets('links back for someone who was never invited', (tester) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'invitations') {
+          rows.removeWhere((r) => (r as Map)['session_id'] == 's24');
+        }
+      });
+      await _pumpDetail(tester, 's24', api: api);
+
+      expect(find.text('Dimas invited you'), findsNothing);
+      expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
+    });
+  });
+
+  // app-structure.md § Session page, Status tag.
+  group('the status tag', () {
+    tearDown(() => debugTikumNowOverride = null);
+
+    for (final (what, id, tags) in const [
+      ('open to anyone', 's2', {'OPEN': TikumTagStyle.open}),
+      ('by request', 's14', {'REQUEST TO JOIN': TikumTagStyle.open}),
+      ('full', 's4-full', <String, TikumTagStyle>{}),
+      ('cancelled', 's20', {'CANCELLED': TikumTagStyle.alert}),
+      ('expired invite', 's10-expired', {'EXPIRED': TikumTagStyle.alert}),
+    ]) {
+      testWidgets('$what: $tags', (tester) async {
+        await _pumpDetail(tester, id);
+
+        expect(_tags(tester), tags);
+      });
+    }
+
+    testWidgets('past the deadline nobody reads Open', (tester) async {
+      debugTikumNowOverride = DateTime.utc(2025, 11, 15, 8, 30);
+      await _pumpDetail(tester, 's2');
+
+      expect(_tags(tester), isEmpty);
+    });
+
+    testWidgets('running reads Ongoing for the host too', (tester) async {
+      await _pumpDetail(tester, 's1');
+
+      expect(_tags(tester), {
+        'HOST': TikumTagStyle.strong,
+        'ONGOING': TikumTagStyle.ongoing,
+      });
     });
   });
 
@@ -802,6 +836,11 @@ void main() {
 
       expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('The confirmation deadline has passed'), findsOneWidget);
+      // Above the ticket: it was missed below About.
+      expect(
+        tester.getTopLeft(find.text('Your invitation expired')).dy,
+        lessThan(tester.getTopLeft(find.byType(TikumSessionTicket)).dy),
+      );
       expect(find.text('Find other sessions'), findsOneWidget);
       expect(find.textContaining('Join for '), findsNothing);
     });

@@ -993,7 +993,7 @@ class TikumInfoRow extends StatelessWidget {
 }
 
 /// Full-width ticket at the top of the session details screen.
-/// [tags]: (label, style) pairs, e.g. ('JOINED', strong), ('OPEN', outline).
+/// [tags]: (label, style) pairs, e.g. ('JOINED', strong), ('OPEN', open).
 class TikumSessionTicket extends StatelessWidget {
   const TikumSessionTicket({
     super.key,
@@ -1138,7 +1138,7 @@ class TikumSessionTicket extends StatelessWidget {
   }
 }
 
-/// Fee box under the ticket: label, big amount, detail.
+/// Fee box under the ticket: label and big amount.
 class TikumFeeSummary extends StatelessWidget {
   final String? heroTag;
   const TikumFeeSummary({
@@ -1146,12 +1146,10 @@ class TikumFeeSummary extends StatelessWidget {
     super.key,
     required this.label,
     required this.amount,
-    this.detail,
   });
 
   final String label;
   final String amount;
-  final String? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -1181,11 +1179,6 @@ class TikumFeeSummary extends StatelessWidget {
               style: TikumText.title20.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
-          if (detail != null)
-            Text(
-              detail!,
-              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
-            ),
         ],
       ),
     );
@@ -1334,7 +1327,7 @@ class TikumPhotoStub extends StatelessWidget {
 
 /// 84px row: photo stub with the time or status, vertical perforation, info.
 /// [untilLabel] is the small stub line ("to 21:00", or "19:00–21:00" when ended).
-/// [note] e.g. "Cancelled, too few people joined" or "Rescheduled to Sun 16 Nov".
+/// [note] e.g. "Cancelled, too few people joined" or "Moved to a new session".
 class TikumSessionListRow extends StatelessWidget {
   const TikumSessionListRow({
     super.key,

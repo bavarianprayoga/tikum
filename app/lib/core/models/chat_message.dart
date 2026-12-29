@@ -323,7 +323,7 @@ class ChatMessage {
       'left_group' => '$who left the group',
       'joined_session' => '$who joined the session',
       'left_session' => '$who left the session',
-      'rescheduled' => '$who rescheduled the session',
+      'rescheduled' => '$who moved this to a new session',
       'cancelled' => '$who cancelled the session',
       'message_pinned' => '$who pinned a message',
       _ => content ?? '',

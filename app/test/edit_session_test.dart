@@ -112,7 +112,7 @@ void main() {
     },
   );
 
-  // app-structure.md § Rescheduled or replaced: the word on the host's page.
+  // app-structure.md § Moved to a new session.
   testWidgets('the dialog says this session shows as moved', (tester) async {
     await _pumpEdit(tester, 's19');
     await _type(tester, 'Price per person', '70000');

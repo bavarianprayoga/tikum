@@ -42,6 +42,7 @@ List<(String, Color)> _colourSwatches(TikumPalette p) => [
   ('violet', TikumColors.violet),
   ('alert', TikumColors.alert),
   ('alertSubtle', p.alertSubtle),
+  ('open', TikumColors.open),
   ('scrim', TikumColors.scrim),
 ];
 
@@ -689,7 +690,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         imagePath: _categoryImage('sports'),
         tags: const [
           ('JOINED', TikumTagStyle.strong),
-          ('REQUEST TO JOIN', TikumTagStyle.outline),
+          ('REQUEST TO JOIN', TikumTagStyle.open),
         ],
         infoRows: const [
           TikumInfoRow(
@@ -715,7 +716,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       const TikumFeeSummary(
         label: 'Split the total',
         amount: 'Rp62.5k / person',
-        detail: 'Rp50k–100k for 5–10 people',
       ),
       TikumParticipantsStrip(
         avatars: [
@@ -798,7 +798,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         locationLine: 'Futsal Arena, Ciputat',
         filled: 3,
         max: 10,
-        note: 'Rescheduled to Sun 16 Nov',
+        note: 'Moved to a new session',
         imagePath: _categoryImage('sports'),
         categoryColor: sports,
         onTap: () => _toast('Row tapped'),

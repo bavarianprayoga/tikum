@@ -278,10 +278,16 @@ abstract final class TikumColors {
   /// Avatars, the map pin and the ongoing-photo tint: under [onColor] or on
   /// the light map in both modes, so it doesn't follow the accent.
   static const violet = Color(0xFF613DC1);
-  static const alert = Color(0xFFD7263D);
+
+  /// [onColor] reads on it at tag size (4.5:1 or more).
+  static const alert = Color(0xFFD0253B);
 
   /// Switch on.
   static const success = Color(0xFF2F855A);
+
+  /// The tag of a session people can still join: [success], darkened so
+  /// [onColor] reads on it at tag size (4.5:1 or more).
+  static const open = Color(0xFF27734C);
   static const scrim = Color(0x99000000); // black 60%
 
   /// Read ✓✓ over media (on the black meta pill): the Entertainment hue

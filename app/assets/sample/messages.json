@@ -193,7 +193,7 @@
     "id": "m-s9-4",
     "chat_room_id": "c-s9",
     "sender_id": "u-lina",
-    "content": "Lina rescheduled the session to Sun 16 Nov",
+    "content": "Lina moved this to a new session",
     "sent_at": "2025-11-13T16:30:00+07:00",
     "unsent_at": null,
     "kind": "system"
@@ -229,7 +229,7 @@
     "id": "m-s12-4",
     "chat_room_id": "c-s12",
     "sender_id": "u-raka",
-    "content": "Raka rescheduled the session to Sun 16 Nov",
+    "content": "Raka moved this to a new session",
     "sent_at": "2025-11-08T15:30:00+07:00",
     "unsent_at": null,
     "kind": "system"
@@ -265,7 +265,7 @@
     "id": "m-s5-4",
     "chat_room_id": "c-s5",
     "sender_id": "u-kevin",
-    "content": "Kevin rescheduled the session to Fri 21 Nov",
+    "content": "Kevin moved this to a new session",
     "sent_at": "2025-11-20T19:02:00+07:00",
     "unsent_at": null,
     "kind": "system"

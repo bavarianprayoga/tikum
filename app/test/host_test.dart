@@ -71,8 +71,7 @@ class _Transport implements ApiTransport {
 }
 
 /// s19 Coffee Cupping (Sat 22 Nov, 10:00, hosted by the user) moved to a new
-/// session: at the same start with another venue (a replacement), or a
-/// week later (a reschedule).
+/// session: at the same start with another venue, or a week later.
 Future<SampleBackend> _moveS19({required bool sameStart}) async {
   final backend = _testBackend();
   await backend.handle(
@@ -428,45 +427,41 @@ void main() {
     expect(find.text('Session cancelled'), findsOneWidget);
   });
 
-  // app-structure.md § Rescheduled or replaced: one text on the host's page,
-  // two in the Sessions tab and the chat.
-  group('s19 moved to a new session:', () {
-    for (final (label, sameStart, listNote, chatNote) in [
-      (
-        'at the same start',
-        true,
-        'Replaced by a new session',
-        'Coffee Cupping was replaced by a new session',
-      ),
-      (
-        'a week later',
-        false,
-        'Rescheduled to Sat 29 Nov',
-        'Coffee Cupping was rescheduled to Sat 29 Nov',
-      ),
+  // app-structure.md § Moved to a new session: whatever the host changed,
+  // every place says "moved", which stays true when the time didn't change.
+  group('s19 moved to a new session', () {
+    for (final (sameStart, changed) in const [
+      (true, 'The venue changed'),
+      (false, 'The time and deadline changed'),
     ]) {
-      testWidgets(label, (tester) async {
+      testWidgets(changed, (tester) async {
         final backend = await _moveS19(sameStart: sameStart);
+        final old = Session.fromJson(
+          (await backend.handle('GET', '/sessions/s19'))!
+              as Map<String, Object?>,
+        );
+        expect(listNoteOf(old), 'Moved to a new session');
+
         await _pump(
           tester,
           const SessionDetailScreen(sessionId: 's19'),
           api: TikumApi(backend: backend),
         );
-
         expect(find.text('Moved to a new session'), findsOneWidget);
+        expect(find.text(changed), findsOneWidget);
         expect(find.text('View new session'), findsOneWidget);
         expect(find.text('MOVED'), findsOneWidget);
-        expect(find.textContaining('eplaced'), findsNothing);
-        expect(find.textContaining('escheduled'), findsNothing);
-
-        final old = Session.fromJson(
-          (await backend.handle('GET', '/sessions/s19'))!
-              as Map<String, Object?>,
-        );
-        expect(listNoteOf(old), listNote);
 
         await _pumpChat(tester, backend);
-        expect(find.text(chatNote), findsOneWidget);
+        expect(find.text('Moved to a new session'), findsOneWidget);
+        expect(find.text('View new session'), findsOneWidget);
+
+        await _pump(
+          tester,
+          SessionDetailScreen(sessionId: old.rescheduledTo!.id),
+          api: TikumApi(backend: backend),
+        );
+        expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
       });
     }
   });

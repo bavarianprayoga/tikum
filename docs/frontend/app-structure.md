@@ -135,7 +135,7 @@ Data: [chats.md](../backend/api/chats.md).
 - One list in one column, grouped by date, earliest first: Today, then the upcoming dates. A session that started yesterday and still runs is under Today. Past dates are hidden when the app opens. Past in the top bar shows them above Today, with a divider line in between, and tapping it again hides them.
 - Only dates with sessions have a header. With no sessions today, there is no Today header and the list starts at the next upcoming date. With only past sessions, the tab shows "No upcoming sessions" until Past shows them.
 - A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), spots taken including reserved spots, and the fee. Rows show no distance.
-- A past session that didn't take place keeps its start time, and the row gives the reason: "Rescheduled to Sun 16 Nov", "Replaced by a new session", "Cancelled · under minimum", "Cancelled · removed by Tikum".
+- A past session that didn't take place keeps its start time, and the row gives the reason: "Moved to a new session", "Cancelled · under minimum", "Cancelled · removed by Tikum".
 
 Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 
@@ -143,16 +143,17 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 
 | Element | Rule |
 | --- | --- |
+| Status tag | Where the session stands, in colour. Green: Open, Request to join or Friends only, while a spot is left before the deadline and the user is in or may take it (grey when they may not, e.g. Friends only for a non-friend). Violet: Ongoing. Red: Cancelled, and Expired for the user's invitation. Confirmed, Ended and Moved have no colour. An upcoming session that is full or past its deadline has no tag. Next to it, Host, Joined, Invited or Requested says where the user stands. |
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Spots | Taken of maximum, reserved spots included: "4/6 spots taken · incl. 1 reserved", then "min 4" on its own row. |
 | Host | "Hosted by Raka" with the host's attendance and hosting record. Tapping it opens their profile. |
 | Who's going | Avatars and a caption ("You, Raka and 6 others"). Tapping opens the list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host also answers requests and invites friends there ([below](#whos-going)). |
-| Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
+| Fee | One price with nothing below it: Free, the price per person, or for Split total what each person pays with the current participant count (`fee_per_person`). The Split total range is on the session card, the Sessions row and the Join button. |
 | Join | Join and Request to join open a confirmation popup over the session page first, for free and paid sessions alike: "Join `<name>`?" (or "Request to join `<name>`?"), Cancel and a confirm button. The page behind it already shows the details, so the popup repeats none of them. The one exception is a Split total session above its minimum, where joining lowers the share: "Your share drops to Rp83.4k." After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. When the user can't join, the button says why, from [`join_error`](../backend/api/objects.md#session): "Full", "Friends only" or "Joining is closed". |
 | Joined action bar | Chat is the main button. Leave and Chat split the space 5:8. Once the session starts, Contact host and Chat get equal space. |
 | Leave | Until the start, after the deadline too. Leave asks for a reason, which is required (up to 300 characters) and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
-| Replacement link | "Rescheduled from Sat 8 Nov ›" or "Replaces an earlier session ›" ([below](#rescheduled-or-replaced)). |
-| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined. Otherwise the notice adds "The confirmation deadline has passed", "This session is full" or "Ask Raka to invite you again". A request the host rejected shows "Raka declined your request" instead. Joined and hosted sessions show neither. |
+| Link to the earlier session | "Moved from an earlier session ›", above the ticket of a session that replaced another one ([below](#moved-to-a-new-session)). |
+| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined. Otherwise an Expired tag appears, and the notice adds "The confirmation deadline has passed", "This session is full" or "Ask Raka to invite you again". A request the host rejected shows "Raka declined your request" instead. Joined and hosted sessions show neither. |
 | Host actions | On [Your session](#your-session). Cancel session needs a reason (up to 300 characters), which everyone who joined sees, and closes the chat. |
 | Options | A menu that grows out of ⋯ (as in a chat and in the photo viewer): Add to calendar (hosted or joined, until the session ends), Share link and Copy link (neither on Friends only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
 
@@ -168,8 +169,8 @@ The host's page has the same parts in the same order in every state: a notice (o
 
 | Part | Rule |
 | --- | --- |
-| Notice | "This session was cancelled" with the reason, "Moved to a new session" with View new session, or "Not enough participants yet" with Cancel session and Reschedule. The last one shows on a session under its minimum from the confirmation deadline until the start, when Tikum cancels it. |
-| Tags | HOST, then the status: CANCELLED, MOVED, ENDED, ONGOING or CONFIRMED. A session without one of these shows who can join: OPEN, REQUEST TO JOIN or FRIENDS ONLY. Once it is full or past its deadline nobody can, and HOST stands alone. |
+| Notice | "This session was cancelled" with the reason, "Moved to a new session" with what changed and View new session, or "Not enough participants yet" with Cancel session and Reschedule. The last one shows on a session under its minimum from the confirmation deadline until the start, when Tikum cancels it. |
+| Tags | HOST, then the status in its [colour](#session-page): CANCELLED, MOVED, ENDED, ONGOING or CONFIRMED. A session without one of these shows who can join: OPEN, REQUEST TO JOIN or FRIENDS ONLY. Once it is full or past its deadline nobody can, and HOST stands alone. |
 | Line under the date | Always "Deadline: Sat 22 Nov, 09:00". |
 | Who's going card | Always, with the number of people who joined. Until the deadline it also counts the requests waiting. Opens [Who's going](#whos-going). |
 | Mark attendance card | Under Who's going while [attendance](#whos-going) is open, with the time it closes: "Until Mon 24 Nov, 12:00". |
@@ -179,21 +180,21 @@ After publishing, the toast "Session created" has Invite, which opens Invite fri
 
 Cancel session asks for the reason under "We'll let everyone know and close the chat": the API tells the people who joined, asked to join or were invited.
 
-### Rescheduled or replaced
+### Moved to a new session
 
-A reschedule and an important edit both leave the old session with status `rescheduled`. [Your session](#your-session) and Edit session call both "moved": the host made the change, and View new session shows it. Everywhere else the wording depends on whether the start time changed, by comparing the new session's `start_time` with the old one's (`rescheduled_from`, `rescheduled_to` on [Session](../backend/api/objects.md#session)). "Rescheduled" means a new time, so a venue or fee change is called a replacement.
+A reschedule and an important edit both replace the session with a new one and leave the old one with status `rescheduled`. The app says "Moved to a new session" for both, whatever the host changed: "rescheduled" would be false when only the venue or the fee changed.
 
-| Place | Start time changed | Start time unchanged (e.g. only the venue changed) |
-| --- | --- | --- |
-| Sessions tab row | Rescheduled to Sun 16 Nov | Replaced by a new session |
-| Old session, participant's page: banner title | This session was rescheduled | This session was replaced |
-| Old session, participant's page: status tag | Rescheduled | Replaced |
-| Old session, participant's page: line under the date | Rescheduled to Fri 21 Nov | Replaced by a new session |
-| New session: link back | Rescheduled from Sat 8 Nov › | Replaces an earlier session › |
-| Archived chat banner | Karaoke Night was rescheduled to Fri 21 Nov. | Sunday Badminton was replaced by a new session. |
-| Social Archived row | Moved to a new session | Moved to a new session |
+| Place | Text |
+| --- | --- |
+| Sessions tab row | Moved to a new session |
+| Old session: banner | Moved to a new session, with what changed and View new session |
+| Old session: status tag, and the line under the date on a participant's page | Moved |
+| Archived chat: banner, and its row in Social | Moved to a new session. The banner has View new session |
+| Archived chat: last line | Lina moved this to a new session |
 
-The banner of a replaced session says what changed, e.g. "Dimas changed the venue to GOR Cilandak." (`replacement_changes`). The banner of a rescheduled session gives the new date, "The new session is on Fri 21 Nov, 20:00", and the one on the new session gives the old date, "The old session was on Thu 20 Nov, 20:00"; neither gives a reason, because the API doesn't record one. Both versions offer View new session and View chat (read-only), as on a cancelled session.
+What changed is one sentence that names the changed fields, without their values: "The venue changed", "The time and deadline changed" (`replacement_changes` on [Session](../backend/api/objects.md#session)). The new session shows the values. Participants also get View chat (read-only) on the old session, as on a cancelled one.
+
+The new session is a normal session page. Everyone who opens it, the host included, also gets the link "Moved from an earlier session ›" above the ticket. The people it was moved for see the usual [invitation](#session-page).
 
 ## Who's going
 
