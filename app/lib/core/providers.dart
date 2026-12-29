@@ -921,9 +921,9 @@ class HostActions {
 
   /// POST /sessions/{id}/reschedule. Returns the new session; the old one
   /// becomes rescheduled and its participants are invited again. [changes]
-  /// carries other "NEW SESSION" edits (location, category, fee type,
-  /// privacy, ...). 422 with `startTooSoonMessage` when [start] is less than
-  /// 1 hour from now.
+  /// carries the other edits (location, category, fee type, privacy, ...).
+  /// 422 with `startTooSoonMessage` when [start] is less than 1 hour from
+  /// now.
   Future<Session> reschedule(
     String id, {
     required DateTime start,

@@ -49,7 +49,12 @@ class _RefusingTransport implements ApiTransport {
 }
 
 Finder _errorUnder(String label) => find.descendant(
-  of: find.widgetWithText(TikumTextField, label),
+  of: find.ancestor(
+    of: find.text(label),
+    matching: find.byWidgetPredicate(
+      (w) => w is TikumTextField || w is SessionPickerField,
+    ),
+  ),
   matching: find.text(apiFieldError),
 );
 
@@ -131,7 +136,7 @@ void main() {
 
       expect(_errorUnder('Confirmation deadline'), findsOneWidget);
       final deadline = find.widgetWithText(
-        TikumTextField,
+        SessionPickerField,
         'Confirmation deadline',
       );
       await tester.ensureVisible(deadline);

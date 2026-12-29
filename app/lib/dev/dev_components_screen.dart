@@ -319,11 +319,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         leadingIcon: TikumIcons.calendar,
         onTap: () => _toast('Date picker tapped'),
       ),
-      const TikumTextField(
-        label: 'Location',
-        tagLabel: 'Optional',
-        hint: 'Where do you meet?',
-      ),
       TikumSearchField(
         controller: _search,
         onFilterTap: () => _toast('Filter tapped'),
@@ -452,10 +447,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
 
   List<Widget> _feedbackSection() {
     return _section('Feedback', [
-      const TikumCallout(
-        title: 'Heads up',
-        body: 'Sessions close for joining one hour before they start.',
-      ),
       const TikumNotice(
         title: 'This session was cancelled',
         body: 'The host cancelled it. You can look for another one.',
@@ -960,9 +951,8 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     return _section('Host widgets', [
       _caption('toggle row'),
       TikumToggleRow(
-        label: 'Auto-cancel if under minimum',
-        description:
-            'Cancel if fewer than 4 have joined at the confirmation deadline',
+        label: 'Auto-cancel if too few join',
+        description: "Cancel if the minimum isn't reached by the deadline",
         value: _autoCancel,
         onChanged: (value) => setState(() => _autoCancel = value),
       ),

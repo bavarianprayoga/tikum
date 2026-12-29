@@ -14,7 +14,6 @@ import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
-import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
@@ -342,7 +341,7 @@ TikumNotice movedNotice(BuildContext context, Session s) => TikumNotice(
   tone: TikumTone.neutral,
   icon: TikumIcons.repeat,
   title: movedLabel,
-  body: changedNote(s),
+  body: changedNote(s.replacementChanges ?? const []),
   linkLabel: 'View new session',
   onLink: () => context.push('/session/${s.rescheduledTo!.id}'),
 );
@@ -615,11 +614,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                           : null,
                       onTap: _pickDeadline,
                     ),
-                    TikumToggleRow(
-                      label: 'Auto-cancel if too few join',
-                      description:
-                          'Cancel if fewer than ${s.minParticipants} people '
-                          'join by the deadline',
+                    AutoCancelRow(
                       value: _autoCancel,
                       onChanged: (v) => setState(() => _autoCancel = v),
                     ),

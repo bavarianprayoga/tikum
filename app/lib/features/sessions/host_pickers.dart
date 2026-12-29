@@ -4,11 +4,12 @@ import '../../core/clock.dart';
 import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/host_widgets.dart' show TikumToggleRow;
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart';
 
-/// Pickers shared by the host screens (edit session, reschedule sheet).
+/// Fields shared by the host screens (session forms, reschedule sheet).
 /// Every time is picked and shown as Asia/Jakarta wall-clock time.
 
 /// Hours before the start the confirmation deadline can be set to.
@@ -129,26 +130,40 @@ Future<int?> pickDeadlineHours(BuildContext context, int current) {
   );
 }
 
-/// Read-only TikumTextField that shows [value] and calls [onTap] (date,
-/// time, deadline, category and location pickers).
+/// The auto-cancel switch of the session forms and the reschedule sheet.
+class AutoCancelRow extends StatelessWidget {
+  const AutoCancelRow({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => TikumToggleRow(
+    label: 'Auto-cancel if too few join',
+    description: "Cancel if the minimum isn't reached by the deadline",
+    value: value,
+    onChanged: onChanged,
+  );
+}
+
+/// Read-only TikumTextField of the reschedule sheet that shows [value] and
+/// calls [onTap] (time and deadline pickers).
 class HostPickerField extends StatefulWidget {
   const HostPickerField({
     super.key,
     required this.label,
     required this.value,
     required this.onTap,
-    this.hint,
     this.errorText,
-    this.helperText,
-    this.tagLabel,
   });
 
   final String label;
   final String? value;
-  final String? hint;
   final String? errorText;
-  final String? helperText;
-  final String? tagLabel;
   final VoidCallback? onTap;
 
   @override
@@ -253,11 +268,8 @@ class _HostPickerFieldState extends State<HostPickerField>
       value: widget.value,
       builder: (context, flashing) => TikumTextField(
         label: widget.label,
-        hint: widget.hint,
         controller: _controller,
         errorText: widget.errorText,
-        helperText: widget.helperText,
-        tagLabel: widget.tagLabel,
         readOnly: true,
         onTap: widget.onTap,
         highlightColor: flashing ? TikumChangeFlash.tintOf(context) : null,

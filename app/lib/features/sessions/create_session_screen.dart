@@ -10,34 +10,22 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/clock.dart';
-import '../../core/format.dart' show formatRupiahShort, shortDateLabel;
 import '../../core/api/api_client.dart' show apiErrorCopy;
 import '../../core/api/media_uploader.dart';
 import '../../core/api/tikum_api.dart' show ApiIssue;
-import '../../core/models/models.dart'
-    as models
-    show Category, Session, geoPointToJson;
+import '../../core/models/models.dart' as models show Session, geoPointToJson;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
-import '../../core/widgets/host_widgets.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/image.dart' show isNetworkImagePath;
-import '../../core/widgets/inputs.dart';
-import '../../core/widgets/labels.dart';
-import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/photo_sheet.dart';
 import 'create_widgets.dart';
-import 'host_pickers.dart'
-    show deadlineHourOptions, deadlineLabel, pickDeadlineHours;
-import 'location_screens.dart';
+import 'host_pickers.dart' show deadlineHourOptions;
 import 'session_detail_screen.dart' show SessionRouteExtra;
-
-const List<String> _feeTypes = ['free', 'per_person', 'split_total'];
-const List<String> _privacies = ['open', 'request', 'friend_only'];
 
 /// Bundled session photos offered as cover photos (the category photos are
 /// added from the categories list).
@@ -53,8 +41,6 @@ const List<String> _sessionImages = [
   'assets/images/sessions/padel-fun-match.jpg',
   'assets/images/sessions/ramen-hunting.jpg',
 ];
-
-const String _othersSlug = 'others';
 
 /// Under a field the API refused (`400 VALIDATION_FAILED`); its own message
 /// is English for developers and isn't shown (conventions.md § Errors).
@@ -111,16 +97,8 @@ class CreateSessionScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
-  final _name = TextEditingController();
-  final _activity = TextEditingController();
-  final _description = TextEditingController();
-  final _price = TextEditingController();
-  final _total = TextEditingController();
-  final _min = TextEditingController(text: '4');
-  final _max = TextEditingController(text: '8');
-  final _reserved = TextEditingController(text: '0');
+  late final SessionForm _form;
 
-  models.Category? _category;
   String? _cover;
 
   /// The new session's id, the same each time this form is sent
@@ -136,48 +114,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   /// [_cover] is still that path (it's no app asset).
   String? _savedCover;
   String? _savedCoverUrl;
-  late DateTime _start;
-  late DateTime _end;
-
-  /// An expired or unscheduled draft: no date and time chosen, so none is
-  /// sent until the host picks one (app-structure.md § Drafts).
-  bool _noTime = false;
-  PickedLocation? _location;
-  int _feeIndex = 0;
-  int _privacyIndex = 0;
-  bool _autoCancel = false;
-
-  /// Hours before the start the host picked; null until they pick one.
-  int? _deadlineHours;
-
-  /// Whether More options (reserved spots, auto-cancel, deadline) is open.
-  bool _moreOpen = false;
 
   // Keep server rejections until the relevant field changes. Local errors
   // are derived from the current values, including dependent fields.
   final Map<String, String> _apiErrors = {};
   final Set<String> _touched = {};
 
-  /// The fields that can show an error, in screen order, so submitting
-  /// scrolls to the first one. 'total' is the split total's price field.
-  final Map<String, GlobalKey> _fieldKeys = {
-    for (final k in const [
-      'name',
-      'category',
-      'activity',
-      'description',
-      'start',
-      'end',
-      'location',
-      'min',
-      'max',
-      'price',
-      'total',
-      'reserved',
-      'deadline',
-    ])
-      k: GlobalKey(),
-  };
   bool _loading = false;
   Object? _loadError;
   bool _busy = false;
@@ -193,7 +135,6 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   /// The session exists: the button shows its check before the page leaves.
   bool _created = false;
-  String? _subtitle;
   Map<String, Object?> _initial = const {};
 
   @override
@@ -201,13 +142,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     super.initState();
     // Default: tomorrow 19:00-21:00 in Asia/Jakarta.
     final j = toJakarta(tikumNow());
-    _start = DateTime.utc(
+    final start = DateTime.utc(
       j.year,
       j.month,
       j.day + 1,
       19,
     ).subtract(jakartaOffset);
-    _end = _start.add(const Duration(hours: 2));
+    _form = SessionForm(start: start, end: start.add(const Duration(hours: 2)));
 
     final sourceId = widget.draftId ?? widget.hostAgainId;
     if (sourceId == null) {
@@ -220,18 +161,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   @override
   void dispose() {
-    for (final c in [
-      _name,
-      _activity,
-      _description,
-      _price,
-      _total,
-      _min,
-      _max,
-      _reserved,
-    ]) {
-      c.dispose();
-    }
+    _form.dispose();
     super.dispose();
   }
 
@@ -280,99 +210,50 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   void _prefill(models.Session s, {required bool hostAgain}) {
-    _name.text = s.name;
-    _category = s.hasCategory ? s.category : null;
-    _activity.text = s.customCategory ?? '';
+    _form.fill(s);
     _cover = s.coverPhotoPath;
     _savedCover = s.coverPhotoPath;
     _savedCoverUrl = s.coverPhotoUrl;
-    _description.text = s.description;
-    if (s.hasLocation) {
-      _location = PickedLocation(
-        placeName: s.placeName,
-        address: s.address,
-        area: s.area,
-        locationNote: s.locationNote,
-        placeId: s.placeId,
-        location: s.location,
-      );
-    }
-
     // A draft without times (none chosen, or its start has passed) opens
     // with the date and time cleared (app-structure.md § Drafts); picking
     // a day starts from the default time.
-    _noTime = !s.hasTime;
-    if (s.hasTime) {
-      var duration = s.endTime.difference(s.startTime);
-      if (duration <= Duration.zero) duration = const Duration(hours: 2);
-      var start = s.startTime;
-      if (hostAgain) {
-        // Same weekday and time, the first week that is at least 1 hour
-        // away (app-structure.md § Host again).
-        while (isStartTooSoon(start)) {
-          start = start.add(const Duration(days: 7));
-        }
-        _subtitle = 'From ${s.name}, ${shortDateLabel(s.startTime)}';
+    if (!s.hasTime) return;
+    var duration = s.endTime.difference(s.startTime);
+    if (duration <= Duration.zero) duration = const Duration(hours: 2);
+    if (hostAgain) {
+      // Same weekday and time, the first week that is at least 1 hour
+      // away (app-structure.md § Host again).
+      while (isStartTooSoon(_form.start)) {
+        _form.start = _form.start.add(const Duration(days: 7));
       }
-      _start = start;
-      _end = start.add(duration);
     }
+    _form.end = _form.start.add(duration);
 
-    final feeIndex = _feeTypes.indexOf(s.feeType);
-    _feeIndex = feeIndex < 0 ? 0 : feeIndex;
-    final amount = s.feeAmount > 0 ? '${s.feeAmount}' : '';
-    if (s.isPerPerson) _price.text = amount;
-    if (s.isSplitTotal) _total.text = amount;
-    _min.text = s.minParticipants > 0 ? '${s.minParticipants}' : '';
-    _max.text = s.maxParticipants > 0 ? '${s.maxParticipants}' : '';
-    _reserved.text = '${s.reservedSlots}';
-    final privacyIndex = _privacies.indexOf(s.privacy);
-    _privacyIndex = privacyIndex < 0 ? 0 : privacyIndex;
-    _autoCancel = s.autoCancel;
-    if (s.hasTime) {
-      final hours = s.startTime.difference(s.confirmationDeadline).inHours;
-      // Hours that would put the deadline in the past (e.g. Host again on
-      // the source's weekday, hours before its start) give the default.
-      final passed = _start
-          .subtract(Duration(hours: hours))
-          .isBefore(tikumNow());
-      _deadlineHours = deadlineHourOptions.contains(hours) && !passed
-          ? hours
-          : null;
+    final hours = s.startTime.difference(s.confirmationDeadline).inHours;
+    // Hours that would put the deadline in the past (e.g. Host again on
+    // the source's weekday, hours before its start) give the default.
+    final passed = _form.start
+        .subtract(Duration(hours: hours))
+        .isBefore(tikumNow());
+    if (deadlineHourOptions.contains(hours) && !passed) {
+      _form.pickedDeadlineHours = hours;
     }
   }
-
-  bool get _isOthers => _category?.slug == _othersSlug;
-
-  int? _fee() => switch (_feeTypes[_feeIndex]) {
-    'per_person' => parseRupiah(_price.text),
-    'split_total' => parseRupiah(_total.text),
-    _ => 0,
-  };
-
-  /// The picked hours, else the default (app-structure.md § Create
-  /// session): 24 for a start at least 48 hours away, else 1.
-  int get _deadlineHoursOrDefault =>
-      _deadlineHours ??
-      (_start.difference(tikumNow()) >= const Duration(hours: 48) ? 24 : 1);
-
-  DateTime get _deadline =>
-      _start.subtract(Duration(hours: _deadlineHoursOrDefault));
 
   /// The `sessions` columns for POST /sessions (create or [draft]). A draft
   /// is saved without a deadline until the host picks one, so it reopens
   /// with the default for its start.
   Map<String, Object?> _body({bool draft = false}) {
-    final location = _location;
+    final location = _form.location;
     return {
-      'category_id': _category?.id,
-      'custom_category': _isOthers ? _blank(_activity.text) : null,
+      'category_id': _form.category?.id,
+      'custom_category': _form.isOthers ? _blank(_form.activity.text) : null,
       'area_id': location?.area.id,
-      'name': _blank(_name.text),
-      'description': _blank(_description.text),
+      'name': _blank(_form.name.text),
+      'description': _blank(_form.description.text),
       'cover_photo_path': _cover,
-      'start_time': _noTime ? null : jakartaIso(_start),
-      'end_time': _noTime ? null : jakartaIso(_end),
+      'start_time': _form.noTime ? null : jakartaIso(_form.start),
+      'end_time': _form.noTime ? null : jakartaIso(_form.end),
       'place_name': location?.placeName,
       'address': location == null ? null : _blank(location.address),
       'location_note': location?.locationNote,
@@ -381,16 +262,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         final l? => models.geoPointToJson(l),
         null => null,
       },
-      'fee_type': _feeTypes[_feeIndex],
-      'fee_amount': _fee() ?? 0,
-      'min_participants': int.tryParse(_min.text.trim()),
-      'max_participants': int.tryParse(_max.text.trim()),
-      'reserved_slots': int.tryParse(_reserved.text.trim()) ?? 0,
-      'privacy': _privacies[_privacyIndex],
-      'auto_cancel': _autoCancel,
-      'confirmation_deadline': _noTime || (draft && _deadlineHours == null)
+      'fee_type': _form.feeType,
+      'fee_amount': _form.feeAmount ?? 0,
+      'min_participants': int.tryParse(_form.min.text.trim()),
+      'max_participants': int.tryParse(_form.max.text.trim()),
+      'reserved_slots': int.tryParse(_form.reserved.text.trim()) ?? 0,
+      'privacy': _form.privacy,
+      'auto_cancel': _form.autoCancel,
+      'confirmation_deadline':
+          _form.noTime || (draft && _form.pickedDeadlineHours == null)
           ? null
-          : jakartaIso(_deadline),
+          : jakartaIso(_form.deadline),
     };
   }
 
@@ -411,37 +293,39 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   /// maximum and room beside the reserved spots.
   Map<String, String> _validate({bool draft = false}) {
     final e = <String, String>{};
-    final name = _name.text.trim();
+    final name = _form.name.text.trim();
     if (name.isEmpty) {
       if (!draft) e['name'] = 'Give your session a name';
     } else if (name.length > 80) {
       e['name'] = sessionNameTooLongMessage;
     }
-    if (_category == null) {
+    if (_form.category == null) {
       if (!draft) e['category'] = 'Choose a category so people can find it';
-    } else if (_isOthers) {
-      final activity = _activity.text.trim();
+    } else if (_form.isOthers) {
+      final activity = _form.activity.text.trim();
       if (activity.isEmpty) {
         if (!draft) e['activity'] = 'Name the activity, e.g. Camping';
       } else if (activity.length > 30) {
         e['activity'] = activityTooLongMessage;
       }
     }
-    if (!draft && _location == null) {
+    if (!draft && _form.location == null) {
       e['location'] = 'Add where the session happens';
     }
 
     final now = tikumNow();
-    if (_noTime) {
+    if (_form.noTime) {
       if (!draft) e['start'] = 'Choose a date and time';
     } else {
-      if (!draft && isStartTooSoon(_start)) e['start'] = startTooSoonMessage;
-      if (!_end.isAfter(_start)) e['end'] = endBeforeStartMessage;
+      if (!draft && isStartTooSoon(_form.start)) {
+        e['start'] = startTooSoonMessage;
+      }
+      if (!_form.end.isAfter(_form.start)) e['end'] = endBeforeStartMessage;
     }
 
-    final min = int.tryParse(_min.text.trim());
-    final max = int.tryParse(_max.text.trim());
-    final reservedText = _reserved.text.trim();
+    final min = int.tryParse(_form.min.text.trim());
+    final max = int.tryParse(_form.max.text.trim());
+    final reservedText = _form.reserved.text.trim();
     final reserved = reservedText.isEmpty ? 0 : int.tryParse(reservedText);
     if (min == null ? !draft : min < 2) {
       e['min'] = minTooLowMessage;
@@ -464,14 +348,14 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       e['reserved'] = 'Reserve fewer spots to leave room for you and others';
     }
 
-    if (!draft && _feeTypes[_feeIndex] != 'free') {
-      final fee = _fee();
+    if (!draft && _form.feeType != 'free') {
+      final fee = _form.feeAmount;
       if (fee == null || fee < 1000) {
         e['price'] = priceTooLowMessage;
       }
     }
 
-    if (!draft && e['start'] == null && !_deadline.isAfter(now)) {
+    if (!draft && e['start'] == null && !_form.deadline.isAfter(now)) {
       e['deadline'] = deadlinePassedMessage;
     }
     return e;
@@ -481,41 +365,24 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
 
   void _touch(String key) => setState(() => _touched.add(key));
 
-  void _edited(String key) => setState(() {
-    _touched.add(key);
-    _apiErrors.remove(key);
-    if (key == 'max') {
-      _apiErrors
-        ..remove('min')
-        ..remove('reserved');
-    }
+  void _edited(String field) => setState(() {
+    _touched.add(field);
+    // The amount of another fee type starts without an error.
+    if (field == 'fee_type') _touched.remove('price');
+    errorsClearedBy(field).forEach(_apiErrors.remove);
   });
 
   Map<String, String> _publishErrors() => {..._apiErrors, ..._validate()};
 
   void _showErrors(Map<String, String> errors) {
     setState(() => _touched.addAll(errors.keys));
-    _scrollToFirstError(errors);
-  }
-
-  /// Scrolls the first field with an error into view, opening More options
-  /// when the error is in it.
-  void _scrollToFirstError(Map<String, String> errors) {
-    final opens = !_moreOpen && hasMoreOptionsError(errors);
-    if (opens) setState(() => _moreOpen = true);
-    final fee = _feeTypes[_feeIndex];
     unawaited(
-      scrollToSessionError(context, errors, [
-        for (final MapEntry(:key, :value) in _fieldKeys.entries)
-          (
-            switch (key) {
-              'price' => fee == 'per_person' && errors.containsKey('price'),
-              'total' => fee == 'split_total' && errors.containsKey('price'),
-              _ => errors.containsKey(key),
-            },
-            value,
-          ),
-      ], opens: opens),
+      scrollToSessionError(
+        context,
+        _form,
+        errors,
+        openMore: () => setState(() => _form.moreOpen = true),
+      ),
     );
   }
 
@@ -557,7 +424,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
         extra: SessionRouteExtra(session: session),
       );
     } on SessionAlreadyCreated catch (e) {
-      _openCreated(e.id, 'Created earlier without your last changes');
+      _openCreated(e.id);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       _refused(e);
@@ -622,7 +489,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       saved = true;
       _leave();
     } on SessionAlreadyCreated catch (e) {
-      _openCreated(e.id, 'This session was already created');
+      _openCreated(e.id);
     } on TikumApiException catch (e) {
       if (!mounted) return;
       _refused(e);
@@ -640,25 +507,17 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     _showErrors(_apiErrors);
   }
 
-  /// Leaves for the session an earlier Create stored, saying so.
-  void _openCreated(String id, String message) {
+  /// Leaves for the session an earlier Create stored, saying so. The last
+  /// changes aren't in it.
+  void _openCreated(String id) {
     if (!mounted) return;
-    unawaited(toastAfterLeaving(Navigator.of(context), message));
+    unawaited(
+      toastAfterLeaving(
+        Navigator.of(context),
+        'This session was already created. Check the details.',
+      ),
+    );
     context.go('/session/$id');
-  }
-
-  /// A new start or end from the When fields.
-  void _setWhen(DateTime start, DateTime end) {
-    setState(() {
-      _start = start;
-      _end = end;
-      _noTime = false;
-      _touched.addAll(['start', 'end']);
-      _apiErrors
-        ..remove('start')
-        ..remove('end')
-        ..remove('deadline');
-    });
   }
 
   /// [_body] with the uploaded cover, which replaces a draft's saved one.
@@ -766,47 +625,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     setState(() => _cover = picked.isEmpty ? null : picked);
   }
 
-  Future<void> _pickLocation() async {
-    _touch('location');
-    final picked = await context.push<PickedLocation>(
-      '/create/location',
-      extra: _location,
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _location = picked;
-      _apiErrors.remove('location');
-    });
-  }
-
-  Future<void> _pickDeadline() async {
-    _touch('deadline');
-    final picked = await pickDeadlineHours(context, _deadlineHoursOrDefault);
-    if (picked == null || !mounted) return;
-    setState(() {
-      _deadlineHours = picked;
-      _apiErrors.remove('deadline');
-    });
-  }
-
   // ------------------------------------------------------------ view
-
-  /// "Rp50k–100k per person" for a split total, or null when the total or
-  /// the participant numbers are missing.
-  String? _splitRange() {
-    final total = parseRupiah(_total.text);
-    final min = int.tryParse(_min.text.trim());
-    final max = int.tryParse(_max.text.trim());
-    if (total == null || total <= 0 || min == null || max == null) {
-      return null;
-    }
-    if (min < 1 || max < min) return null;
-    final low = total ~/ max;
-    final high = total ~/ min;
-    if (low == high) return '${formatRupiahShort(low)} per person';
-    return '${formatRupiahShort(low)}–'
-        '${formatRupiahShort(high).substring(2)} per person';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -837,7 +656,6 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
       child: Scaffold(
         appBar: TikumPageHeader(
           title: 'Create session',
-          subtitle: _subtitle,
           leading: TikumHeaderLeading.close,
           onLeading: _onClose,
         ),
@@ -861,12 +679,8 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
   }
 
   Widget _buildForm(Map<String, String> errors) {
-    final muted11 = TikumText.body11.copyWith(color: context.colors.inkMuted);
-    final location = _location;
     final cover = _cover;
     final coverImage = _coverImage;
-    final split = _feeIndex == 2 ? _splitRange() : null;
-    final minForText = int.tryParse(_min.text.trim()) ?? 4;
 
     return SingleChildScrollView(
       padding: TikumInsets.pageAboveBar,
@@ -884,7 +698,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
                     ),
                     _ => AssetImage(cover),
                   }
-                : switch (_category) {
+                : switch (_form.category) {
                     final c? => AssetImage(c.imagePath),
                     null => null,
                   },
@@ -892,245 +706,13 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
             onTap: _pickCover,
           ),
           const SizedBox(height: TikumSpace.lg),
-          TikumTextField(
-            key: _fieldKeys['name'],
-            label: 'Session name',
-            hint: 'e.g. Badminton Doubles',
-            controller: _name,
-            errorText: errors['name'],
-            textInputAction: TextInputAction.next,
-            onTap: () => _touch('name'),
-            onChanged: (_) => _edited('name'),
-          ),
-          const SizedBox(height: TikumSpace.lg),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SessionCategoryChips(
-                key: _fieldKeys['category'],
-                selected: _category,
-                errorText: errors['category'],
-                onSelected: (c) => setState(() {
-                  _category = c;
-                  _apiErrors
-                    ..remove('category')
-                    ..remove('activity');
-                }),
-              ),
-              TikumReveal(
-                visible: _isOthers,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: TikumSpace.lg),
-                  child: TikumTextField(
-                    key: _fieldKeys['activity'],
-                    label: 'Activity',
-                    hint: 'e.g. Camping',
-                    helperText: 'People see this name instead of Others',
-                    controller: _activity,
-                    errorText: errors['activity'],
-                    onTap: () => _touch('activity'),
-                    onChanged: (_) => _edited('activity'),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: TikumSpace.lg),
-          TikumTextField(
-            key: _fieldKeys['description'],
-            label: 'Description (optional)',
-            hint: 'What will you do and what should people bring?',
-            controller: _description,
-            multiline: true,
-            maxLength: 2000,
-            errorText: errors['description'],
-            onTap: () => _touch('description'),
-            onChanged: (_) => _edited('description'),
-          ),
-          const TikumSectionTitle('When and where'),
-          SessionWhenFields(
-            start: _start,
-            end: _end,
-            startKey: _fieldKeys['start'],
-            endKey: _fieldKeys['end'],
-            startError: errors['start'],
-            endError: errors['end'],
-            unset: _noTime,
-            onStartTouched: () => _touch('start'),
-            onChanged: _setWhen,
-          ),
-          const SizedBox(height: TikumSpace.lg),
-          SessionPickerField(
-            key: _fieldKeys['location'],
-            label: 'Location',
-            value: location?.placeName,
-            subValue: location?.area.name,
-            hint: 'Search for a place or drop a pin',
-            errorText: errors['location'],
-            onTap: _pickLocation,
-          ),
-          const TikumSectionTitle('People and cost'),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: SessionCountField(
-                  key: _fieldKeys['min'],
-                  label: 'Min people',
-                  controller: _min,
-                  min: 2,
-                  max: 100,
-                  errorText: errors['min'],
-                  onTap: () => _touch('min'),
-                  onChanged: (_) => _edited('min'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: SessionCountField(
-                  key: _fieldKeys['max'],
-                  label: 'Max people',
-                  controller: _max,
-                  min: 2,
-                  max: 100,
-                  errorText: errors['max'],
-                  onTap: () => _touch('max'),
-                  onChanged: (_) => _edited('max'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: TikumSpace.lg),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: TikumSpace.xs,
-            children: [
-              const SessionFormLabel('Privacy'),
-              TikumSegmentedControl(
-                segments: const ['Open', 'Request', 'Friends only'],
-                selectedIndex: _privacyIndex,
-                onChanged: (i) => setState(() => _privacyIndex = i),
-              ),
-              Text(privacyHint(_privacies[_privacyIndex]), style: muted11),
-            ],
-          ),
-          const SizedBox(height: TikumSpace.lg),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: TikumSpace.xs,
-                children: [
-                  const SessionFormLabel('Fee type'),
-                  TikumSegmentedControl(
-                    segments: const ['Free', 'Per person', 'Split total'],
-                    selectedIndex: _feeIndex,
-                    onChanged: (i) => setState(() {
-                      _feeIndex = i;
-                      _touched.remove('price');
-                      _apiErrors.remove('price');
-                    }),
-                  ),
-                ],
-              ),
-              TikumReveal(
-                visible: _feeIndex == 1,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: TikumSpace.lg),
-                  child: TikumTextField(
-                    key: _fieldKeys['price'],
-                    label: 'Price per person',
-                    hint: 'Rp50k',
-                    controller: _price,
-                    keyboardType: TextInputType.number,
-                    errorText: errors['price'],
-                    onTap: () => _touch('price'),
-                    onChanged: (_) => _edited('price'),
-                  ),
-                ),
-              ),
-              TikumReveal(
-                visible: _feeIndex == 2,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: TikumSpace.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TikumTextField(
-                        key: _fieldKeys['total'],
-                        label: 'Total cost',
-                        hint: 'Rp400k',
-                        controller: _total,
-                        keyboardType: TextInputType.number,
-                        errorText: errors['price'],
-                        onTap: () => _touch('price'),
-                        onChanged: (_) => _edited('price'),
-                      ),
-                      // Only its appearance animates; the range follows
-                      // each keystroke.
-                      TikumReveal(
-                        visible: split != null,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: TikumSpace.sm),
-                          child: split == null
-                              ? const SizedBox.shrink()
-                              : TikumCallout(
-                                  title: split,
-                                  body:
-                                      'The price per person depends on how '
-                                      'many '
-                                      'people join',
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: TikumSpace.lg),
-          const TikumDivider(),
-          const SizedBox(height: TikumSpace.lg),
-          SessionMoreOptions(
-            open: _moreOpen,
-            onToggle: () => setState(() => _moreOpen = !_moreOpen),
-            summary: moreOptionsSummary(
-              deadlineHours: _deadlineHoursOrDefault,
-              autoCancel: _autoCancel,
-              reserved: _reserved.text,
-            ),
-            children: [
-              SessionCountField(
-                key: _fieldKeys['reserved'],
-                label: 'Reserved spots',
-                controller: _reserved,
-                min: 0,
-                max: 99,
-                helperText:
-                    'People joining outside Tikum count toward min and '
-                    'max',
-                errorText: errors['reserved'],
-                onTap: () => _touch('reserved'),
-                onChanged: (_) => _edited('reserved'),
-              ),
-              TikumToggleRow(
-                label: 'Auto-cancel if too few join',
-                description:
-                    'Cancel if fewer than $minForText people join by the '
-                    'deadline',
-                value: _autoCancel,
-                onChanged: (v) => setState(() => _autoCancel = v),
-              ),
-              SessionPickerField(
-                key: _fieldKeys['deadline'],
-                label: 'Confirmation deadline',
-                value: deadlineLabel(_deadlineHoursOrDefault),
-                errorText: errors['deadline'],
-                onTap: _pickDeadline,
-              ),
-            ],
+          SessionFormFields(
+            form: _form,
+            errors: errors,
+            onTouched: _touch,
+            onEdited: _edited,
+            onToggleMore: () =>
+                setState(() => _form.moreOpen = !_form.moreOpen),
           ),
         ],
       ),
@@ -1204,8 +786,8 @@ class _CoverHeader extends StatelessWidget {
                         spacing: 6,
                         children: [
                           TikumIcon(TikumIcons.camera, size: 16),
-                          Text(
-                            chosen ? 'Change photo' : 'Add a cover photo',
+                          const Text(
+                            'Cover photo',
                             style: TikumText.body13Medium,
                           ),
                         ],

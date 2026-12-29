@@ -110,15 +110,25 @@ int _share(int fee, int divisor) =>
   return (low, high);
 }
 
+/// "Rp50k–100k", or "Rp50k" when both ends are the same.
+String _rangeShort((int, int) range) {
+  final (low, high) = range;
+  if (low == high) return formatRupiahShort(low);
+  return '${formatRupiahShort(low)}–${_shortNumber(high)}';
+}
+
+/// What [min] to [max] people each pay of a split [total], written as
+/// [feeLine] does: "Rp50k–100k / person".
+String splitLine(int total, {required int min, required int max}) =>
+    '${_rangeShort((_share(total, max), _share(total, min)))} / person';
+
 /// Fee without the "/ person" tail: "Free", "Rp40k", "Rp50k–100k".
 String feeShort(Session s) {
   switch (s.feeType) {
     case 'free':
       return 'Free';
     case 'split_total':
-      final (low, high) = splitRange(s);
-      if (low == high) return formatRupiahShort(low);
-      return '${formatRupiahShort(low)}–${_shortNumber(high)}';
+      return _rangeShort(splitRange(s));
     default:
       return formatRupiahShort(s.feeAmount);
   }
@@ -355,11 +365,10 @@ String _joinAnd(List<String> parts) => parts.length <= 1
     ? parts.join()
     : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
 
-/// What the new session changed, from `replacement_changes`: "The venue
-/// changed", "The time and deadline changed". Null when nothing listed here
-/// did.
-String? changedNote(Session s) {
-  final fields = s.replacementChanges ?? const <String>[];
+/// What a new session changes, from [fields] (`replacement_changes`, or the
+/// edits Edit session is about to send): "The venue changed", "The time and
+/// deadline changed". Null when nothing listed here did.
+String? changedNote(Iterable<String> fields) {
   bool any(List<String> names) => names.any(fields.contains);
   final parts = <String>[
     if (any(const ['category_id', 'custom_category'])) 'category',
@@ -368,8 +377,9 @@ String? changedNote(Session s) {
     if (any(const ['place_id', 'place_name', 'address', 'location', 'area_id']))
       'venue',
     if (any(const ['fee_type', 'fee_amount'])) 'fee',
-    if (any(const ['min_participants', 'max_participants', 'reserved_slots']))
-      'number of spots',
+    if (any(const ['min_participants'])) 'minimum',
+    if (any(const ['max_participants'])) 'maximum',
+    if (any(const ['reserved_slots'])) 'reserved spots',
     if (any(const ['privacy'])) 'privacy',
   ];
   return parts.isEmpty ? null : 'The ${_joinAnd(parts)} changed';

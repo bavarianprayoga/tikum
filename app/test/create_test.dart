@@ -259,11 +259,7 @@ void main() {
     await tester.enterText(_field('Max people'), '8');
     await tester.pumpAndSettle();
 
-    expect(find.text('Rp50k–100k per person'), findsOneWidget);
-    expect(
-      find.text('The price per person depends on how many people join'),
-      findsOneWidget,
-    );
+    expect(find.text('Rp50k–100k / person'), findsOneWidget);
   });
 
   // app-structure.md § Create session: one page, required fields first and

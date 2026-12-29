@@ -29,7 +29,6 @@ class TikumTextField extends StatefulWidget {
     this.leadingIcon,
     this.trailingIcon,
     this.trailing,
-    this.tagLabel,
     this.readOnly = false,
     this.onTap,
     this.onChanged,
@@ -61,7 +60,6 @@ class TikumTextField extends StatefulWidget {
   final String? hint;
   final String? errorText;
   final String? helperText;
-  final String? tagLabel;
   final TextEditingController? controller;
   final bool multiline;
   final bool readOnly;
@@ -127,7 +125,6 @@ class _TikumTextFieldState extends State<TikumTextField> {
       borderWidth = 1;
     }
 
-    final hasLabel = widget.label != null || widget.tagLabel != null;
     final colors = context.colors;
 
     Widget icon(TikumIcons value) {
@@ -233,25 +230,13 @@ class _TikumTextFieldState extends State<TikumTextField> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (hasLabel) ...[
-          Row(
-            children: [
-              if (widget.label != null)
-                Flexible(
-                  // Read with the field itself, not twice.
-                  child: ExcludeSemantics(
-                    child: Text(
-                      widget.label!,
-                      style: TikumText.body12Medium.copyWith(
-                        color: colors.inkMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              if (widget.label != null && widget.tagLabel != null)
-                const SizedBox(width: 6),
-              if (widget.tagLabel != null) _InlineTag(widget.tagLabel!),
-            ],
+        if (widget.label case final label?) ...[
+          // Read with the field itself, not twice.
+          ExcludeSemantics(
+            child: Text(
+              label,
+              style: TikumText.body12Medium.copyWith(color: colors.inkMuted),
+            ),
           ),
           const SizedBox(height: TikumSpace.xs),
         ],
@@ -291,30 +276,6 @@ class _TikumTextFieldState extends State<TikumTextField> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Small Accent tag drawn next to a field label.
-class _InlineTag extends StatelessWidget {
-  const _InlineTag(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.accent,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Text(
-          label.toUpperCase(),
-          style: TikumText.tag11.copyWith(color: context.colors.onAccent),
-        ),
-      ),
     );
   }
 }

@@ -917,39 +917,6 @@ class TikumNotice extends StatelessWidget {
   }
 }
 
-class TikumCallout extends StatelessWidget {
-  const TikumCallout({super.key, required this.title, this.body});
-
-  final String title;
-  final String? body;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceMuted,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: TikumText.body15SemiBold),
-          if (body != null) ...[
-            const SizedBox(height: TikumSpace.xs),
-            Text(
-              body!,
-              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// Bottom action bar (Surface, 1px Border top edge, bottom safe-area aware).
 /// The left slot can hold a secondary action or a summary such as recipients.
 ///

@@ -100,11 +100,10 @@ void main() {
     final uploader = _FakeUploader(photo: _photo());
     await _open(tester, uploader, '/create/new');
 
-    await _takePhoto(tester, 'Add a cover photo');
+    await _takePhoto(tester, 'Cover photo');
 
     expect(uploader.picks, [(camera: true, maxWidth: 2048.0)]);
     expect(_memoryImage(), findsOneWidget);
-    expect(find.text('Change photo'), findsOneWidget);
   });
 
   testWidgets('Create session: closing the camera keeps the form as it was', (
@@ -112,10 +111,10 @@ void main() {
   ) async {
     await _open(tester, _FakeUploader(), '/create/new');
 
-    await _takePhoto(tester, 'Add a cover photo');
+    await _takePhoto(tester, 'Cover photo');
 
     expect(_memoryImage(), findsNothing);
-    expect(find.text('Add a cover photo'), findsOneWidget);
+    expect(find.text('Cover photo'), findsOneWidget);
   });
 
   testWidgets('a device without a camera says so', (tester) async {
@@ -124,7 +123,7 @@ void main() {
     );
     await _open(tester, uploader, '/create/new');
 
-    await tester.tap(find.text('Add a cover photo'));
+    await tester.tap(find.text('Cover photo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take photo'));
     await tester.pump();
@@ -160,7 +159,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     final cover = _FakeUploader(photo: _photo());
     await _open(tester, cover, '/create/new');
-    await _takePhoto(tester, 'Add a cover photo', from: 'Choose a photo');
+    await _takePhoto(tester, 'Cover photo', from: 'Choose a photo');
     expect(cover.picks, [(camera: false, maxWidth: 2048.0)]);
   });
 }
