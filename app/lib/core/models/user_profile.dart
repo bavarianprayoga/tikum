@@ -143,13 +143,13 @@ class UserListEntry {
   String get id => user.id;
   bool get isFriend => user.isFriend;
 
-  /// Suggestions: "2 sessions together · Coffee Cupping", the latest of
-  /// them. Otherwise "@raka · 2 mutual friends", or "@raka".
+  /// Suggestions: "2 sessions together" and under it the latest of them,
+  /// "Coffee Cupping". Otherwise "@raka · 2 mutual friends", or "@raka".
   String get subtitle {
     final shared = lastSharedSession;
     if (shared != null) {
       final n = sharedSessionCount;
-      return '$n ${n == 1 ? 'session' : 'sessions'} together · '
+      return '$n ${n == 1 ? 'session' : 'sessions'} together\n'
           '${shared.name}';
     }
     final n = mutualFriendsCount;

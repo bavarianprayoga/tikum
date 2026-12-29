@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/models/models.dart' show ProfileSummary;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -34,30 +35,26 @@ class ReportTarget {
   const ReportTarget.session({required String sessionId})
     : kind = ReportKind.session,
       id = sessionId,
-      name = null,
-      senderId = null;
+      person = null;
 
   const ReportTarget.message({
     required String messageId,
-    required String this.senderId,
-    required String this.name,
+    required ProfileSummary sender,
   }) : kind = ReportKind.message,
-       id = messageId;
+       id = messageId,
+       person = sender;
 
-  const ReportTarget.user({required String userId, required String this.name})
+  ReportTarget.user(ProfileSummary user)
     : kind = ReportKind.user,
-      id = userId,
-      senderId = null;
+      id = user.id,
+      person = user;
 
   final ReportKind kind;
   final String id;
 
-  /// First name of the person, or of a message's sender; null for a session.
-  final String? name;
-
-  /// A message's sender, blocked by "Also block": POST /reports takes
-  /// `block_user` on user reports only (social.md).
-  final String? senderId;
+  /// The reported person or the message's sender, whom "Also block" blocks;
+  /// null for a session.
+  final ProfileSummary? person;
 }
 
 /// A reason's label and the `reason` code POST /reports takes for it
@@ -156,7 +153,7 @@ class _ReportSheetState extends State<ReportSheet> {
   String get _title => switch (_t.kind) {
     ReportKind.session => 'Report session',
     ReportKind.message => 'Report message',
-    ReportKind.user => 'Report ${_t.name}',
+    ReportKind.user => 'Report ${_t.person!.firstName}',
   };
 
   List<_Reason> get _reasons => switch (_t.kind) {
@@ -167,7 +164,7 @@ class _ReportSheetState extends State<ReportSheet> {
 
   String get _toggleLabel => _t.kind == ReportKind.session
       ? 'Hide this session'
-      : 'Also block ${_t.name}';
+      : 'Also block ${_t.person!.firstName}';
 
   String get _toggleDescription => _t.kind == ReportKind.session
       ? "You won't see it in Home or Discover again"
@@ -190,7 +187,7 @@ class _ReportSheetState extends State<ReportSheet> {
         sessionId: isSession ? _t.id : null,
         userId: _t.kind == ReportKind.user ? _t.id : null,
         alsoBlock: !isSession && _toggle,
-        blockUserId: _t.senderId,
+        blockUserId: _t.person?.id,
         hideSession: isSession && _toggle,
       );
       if (!mounted) return;
@@ -270,12 +267,14 @@ class _ReportSheetState extends State<ReportSheet> {
                         multiline: true,
                         maxLength: 500,
                       ),
-                      TikumToggleRow(
-                        label: _toggleLabel,
-                        description: _toggleDescription,
-                        value: _toggle,
-                        onChanged: (v) => setState(() => _toggle = v),
-                      ),
+                      // Someone I blocked already can't be blocked again.
+                      if (!(_t.person?.isBlocked ?? false))
+                        TikumToggleRow(
+                          label: _toggleLabel,
+                          description: _toggleDescription,
+                          value: _toggle,
+                          onChanged: (v) => setState(() => _toggle = v),
+                        ),
                     ],
                   ),
                 ),

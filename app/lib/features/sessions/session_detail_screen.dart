@@ -479,10 +479,7 @@ class _SessionDetailBody extends ConsumerWidget {
               onPressed: () => showReportSheet(
                 context,
                 ref,
-                target: ReportTarget.user(
-                  userId: s.host.id,
-                  name: s.host.firstName,
-                ),
+                target: ReportTarget.user(s.host),
               ),
             ),
           ),

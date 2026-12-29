@@ -1903,8 +1903,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ref,
                 target: ReportTarget.message(
                   messageId: current.id,
-                  senderId: current.sender.id,
-                  name: current.sender.firstName,
+                  sender: current.sender,
                 ),
               ),
             ),
@@ -2310,11 +2309,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           icon: TikumIcons.flag,
           label: 'Report $name',
           alert: true,
-          value: () => showReportSheet(
-            context,
-            ref,
-            target: ReportTarget.user(userId: other.id, name: name),
-          ),
+          value: () =>
+              showReportSheet(context, ref, target: ReportTarget.user(other)),
         ),
         TikumMenuItem(
           icon: TikumIcons.ban,

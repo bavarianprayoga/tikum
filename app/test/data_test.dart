@@ -978,8 +978,8 @@ void main() {
         'dita.w',
       ]);
       expect(suggestions.map((s) => s.subtitle).toList(), [
-        '2 sessions together · Coffee Cupping',
-        '1 session together · Coffee Cupping',
+        '2 sessions together\nCoffee Cupping',
+        '1 session together\nCoffee Cupping',
       ]);
 
       Future<List<UserListEntry>> search(String q) async =>

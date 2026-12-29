@@ -258,8 +258,8 @@ Data: [chats.md](../backend/api/chats.md).
 
   Cancelling and unfriending act as soon as they're confirmed, without Undo. Unfriending, declining and cancelling aren't announced to the other person.
 - **Friends page** (from the friend count on Profile): search, then the same list as [Social → Friends](#social), People search included, with + for Add friends. Back returns to Profile.
-- **Add friends** (from Social → Friends, the Friends page, or Find friends on Home): search by name or username, and People from your sessions ("2 sessions together · Coffee Cupping", the latest of them), each with the friend button.
-- **Report** opens the same sheet from a profile, a direct chat, a message and a session page: "Report" with what is reported (Raka, message or session), "They won't know it was you", the reasons for that target ([social.md § POST /reports](../backend/api/social.md#post-reports)), optional details, and one switch: Also block, or Hide this session for a session.
+- **Add friends** (from Social → Friends, the Friends page, or Find friends on Home): search by name or username, and People from your sessions ("2 sessions together", with the latest of them, "Coffee Cupping", on the line below), each with the friend button.
+- **Report** opens the same sheet from a profile, a direct chat, a message and a session page: "Report" with what is reported (Raka, message or session), "They won't know it was you", the reasons for that target ([social.md § POST /reports](../backend/api/social.md#post-reports)), optional details, and one switch: Also block (not for someone already blocked), or Hide this session for a session.
 
 Data: [social.md](../backend/api/social.md).
 

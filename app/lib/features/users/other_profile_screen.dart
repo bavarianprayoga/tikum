@@ -89,11 +89,8 @@ class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
       icon: TikumIcons.flag,
       label: 'Report ${p.firstName}',
       alert: true,
-      value: () => showReportSheet(
-        context,
-        ref,
-        target: ReportTarget.user(userId: p.id, name: p.firstName),
-      ),
+      value: () =>
+          showReportSheet(context, ref, target: ReportTarget.user(p.user)),
     ),
     if (!p.isBlocked)
       TikumMenuItem(

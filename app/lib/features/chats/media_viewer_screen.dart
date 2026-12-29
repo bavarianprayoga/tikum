@@ -276,8 +276,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
           ref,
           target: ReportTarget.message(
             messageId: message.id,
-            senderId: message.sender.id,
-            name: message.sender.firstName,
+            sender: message.sender,
           ),
         ),
       ),
