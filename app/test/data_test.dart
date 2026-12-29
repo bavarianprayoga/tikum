@@ -243,7 +243,6 @@ void main() {
     test('Session.fromJson reads the objects.md example', () {
       final s = Session.fromJson(sessionJson);
       expect(s.friendsGoing.single.firstName, 'Dimas');
-      expect(s.friendsGoingCount, 1);
       expect(s.coverPhotoUrl, sessionJson['cover_photo_url']);
       expect(s.coverImage, sessionJson['cover_photo_url']);
       expect(s.feePerPerson?.current, 62500);
@@ -470,6 +469,13 @@ void main() {
   });
 
   group('sample backend', () {
+    // As the API, which sends no distance for a session nobody can go to.
+    for (final id in const ['s20', 's5', 's21']) {
+      test('$id is over, so it has no distance', () async {
+        expect((await getSession(id)).distanceKm, isNull);
+      });
+    }
+
     test('full and deadline rules', () async {
       await expectLater(
         api.post('/sessions/s4-full/join'),

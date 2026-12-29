@@ -1,9 +1,6 @@
 import 'json.dart';
-import 'profile_summary.dart';
 
-/// Row of `invitations` for the current user, plus the computed
-/// `valid_until` (= the session's confirmation deadline) and `invited_by`
-/// (the host, for source `friend`).
+/// Row of `invitations` for the current user.
 class Invitation {
   const Invitation({
     required this.id,
@@ -11,8 +8,6 @@ class Invitation {
     required this.source,
     required this.status,
     required this.sentAt,
-    this.validUntil,
-    this.invitedBy,
   });
 
   factory Invitation.fromJson(Json json) => Invitation(
@@ -21,10 +16,6 @@ class Invitation {
     source: json['source'] as String,
     status: json['status'] as String,
     sentAt: parseTime(json['sent_at']),
-    validUntil: parseTimeOrNull(json['valid_until']),
-    invitedBy: json['invited_by'] == null
-        ? null
-        : ProfileSummary.fromJson(asJson(json['invited_by'])),
   );
 
   final String id;
@@ -36,8 +27,6 @@ class Invitation {
   /// `pending`, `accepted`, `declined` or `expired`.
   final String status;
   final DateTime sentAt;
-  final DateTime? validUntil;
-  final ProfileSummary? invitedBy;
 
   bool get isPending => status == 'pending';
   bool get isAccepted => status == 'accepted';
@@ -51,7 +40,5 @@ class Invitation {
     'source': source,
     'status': status,
     'sent_at': timeToJson(sentAt),
-    'valid_until': timeToJson(validUntil),
-    'invited_by': invitedBy?.toJson(),
   };
 }

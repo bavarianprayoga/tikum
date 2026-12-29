@@ -14,10 +14,11 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart'
-    show TikumActionBar, TikumDialog, runOnce;
+    show TikumActionBar, TikumDialog, TikumNotice, runOnce;
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/labels.dart';
-import 'package:tikum/core/widgets/ticket.dart' show TikumSessionTicket;
+import 'package:tikum/core/widgets/ticket.dart'
+    show TikumFeeSummary, TikumSessionTicket;
 import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
@@ -56,6 +57,31 @@ Map<String, Object?> _invitation(String sessionId, String status) => {
   'status': status,
   'sent_at': '2025-11-14T08:00:00+07:00',
 };
+
+/// The host rejected my request to join s15.
+void _reject(String name, List<Object?> rows) {
+  if (name != 'participations') return;
+  rows.add({
+    'id': 'p-test-rejected',
+    'session_id': 's15',
+    'user_id': 'u-alvin',
+    'status': 'rejected',
+    'joined_at': null,
+    'attended': null,
+  });
+}
+
+/// I never joined [sessionIds].
+void _notJoined(String name, List<Object?> rows, Set<String> sessionIds) {
+  if (name != 'participations') return;
+  rows.removeWhere(
+    (r) =>
+        (r as Map)['user_id'] == 'u-alvin' &&
+        sessionIds.contains(r['session_id']),
+  );
+}
+
+final _notice = find.byType(TikumNotice);
 
 Future<void> _pumpDetail(
   WidgetTester tester,
@@ -238,7 +264,7 @@ void main() {
   // The action's answer is the whole updated session, so the page shows it
   // without asking for the session again.
   for (final (name, id, taps, reason, shown) in [
-    ('Join', 's26', ['Join for ', 'Join session'], null, 'Leave'),
+    ('Join', 's26', ['Join', 'Join session'], null, 'Leave'),
     (
       'Request to join',
       's15',
@@ -255,7 +281,7 @@ void main() {
     ),
     ('Leave', 's11', ['Leave', 'Leave'], 'misclick', 'Request to join'),
     ('Accept & join', 's4', ['Accept & join'], null, 'Leave'),
-    ('Decline', 's4', ['Decline'], null, 'Join for '),
+    ('Decline', 's4', ['Decline'], null, 'Join'),
     ('Undo of a decline', 's4', ['Decline', 'Undo'], null, 'Accept & join'),
   ]) {
     testWidgets("$id: $name shows the action's own answer", (tester) async {
@@ -294,7 +320,7 @@ void main() {
       's26',
       api: TikumApi(backend: backend, live: transport),
     );
-    await tester.tap(find.textContaining('Join for '));
+    await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Join session'));
     await tester.pumpAndSettle();
@@ -348,7 +374,7 @@ void main() {
     Future<void> join() async {
       unawaited(router.push('/session/s26'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Join for '));
+      await tester.tap(find.text('Join'));
       await tester.pumpAndSettle();
       if (transport.full) transport.down.add('/sessions/s26');
       await tester.tap(find.text('Join session'));
@@ -441,10 +467,6 @@ void main() {
     expect(find.text('Request to join'), findsNothing);
     final cancel = find.widgetWithText(TikumButton, 'Cancel request');
     expect(
-      find.ancestor(of: cancel, matching: find.byType(TikumActionBar)),
-      findsNothing,
-    );
-    expect(
       tester.widget<TikumButton>(cancel).variant,
       TikumButtonVariant.secondaryDestructive,
     );
@@ -519,154 +541,151 @@ void main() {
     expect(find.text("Couldn't open the calendar"), findsOneWidget);
   });
 
-  testWidgets('s4-full: shows the full notice', (tester) async {
-    await _pumpDetail(tester, 's4-full');
+  // app-structure.md § Session page: one notice, with the sentence a refused
+  // join gives, and no button.
+  group("when I can't join, the notice says why:", () {
+    for (final (reason, id, edit) in [
+      ('This session is full', 's4-full', null),
+      (
+        'The confirmation deadline has passed',
+        's4-full',
+        (String name, List<Object?> rows) {
+          if (name == 'sessions') {
+            _row(rows, 's4-full')['sample_now'] = '2025-11-16T05:30:00+07:00';
+          }
+        },
+      ),
+      (
+        "Only the host's friends can join this session",
+        's26',
+        (String name, List<Object?> rows) {
+          if (name == 'sessions') _row(rows, 's26')['privacy'] = 'friend_only';
+        },
+      ),
+      // BB-02-07: participation.md § POST /sessions/{id}/join, check 6.
+      ('The host declined your request to join', 's15', _reject),
+      // s21 Chess Meetup ended on Thu 13 Nov.
+      (
+        'The confirmation deadline has passed',
+        's21',
+        (String name, List<Object?> rows) => _notJoined(name, rows, {'s21'}),
+      ),
+    ]) {
+      testWidgets('$id: $reason', (tester) async {
+        await _pumpDetail(
+          tester,
+          id,
+          api: edit == null ? null : _editedApi(edit),
+        );
 
-    expect(find.text("This session is full"), findsOneWidget);
-    expect(find.text('Full'), findsOneWidget);
+        expect(tester.widget<TikumNotice>(_notice).title, reason);
+        expect(find.byType(TikumActionBar), findsNothing);
+      });
+    }
   });
 
-  testWidgets("a friends-only session of someone I'm not friends with", (
+  testWidgets('a rejected requester can still accept an invitation', (
     tester,
   ) async {
     final api = _editedApi((name, rows) {
-      if (name == 'sessions') _row(rows, 's26')['privacy'] = 'friend_only';
+      _reject(name, rows);
+      if (name == 'invitations') rows.add(_invitation('s15', 'pending'));
     });
-    await _pumpDetail(tester, 's26', api: api);
+    await _pumpDetail(tester, 's15', api: api);
 
-    expect(find.text("Only Nadia's friends can join"), findsOneWidget);
-    expect(find.widgetWithText(TikumActionBar, 'Friends only'), findsOneWidget);
-    expect(find.textContaining('Join for '), findsNothing);
+    expect(find.text('Accept & join'), findsOneWidget);
+    expect(_notice, findsNothing);
   });
 
-  testWidgets('a full session past its deadline says joining is closed', (
-    tester,
-  ) async {
-    final api = _editedApi((name, rows) {
-      if (name == 'sessions') {
-        _row(rows, 's4-full')['sample_now'] = '2025-11-16T05:30:00+07:00';
-      }
-    });
-    await _pumpDetail(tester, 's4-full', api: api);
+  // BB-02-08 / UC-08 2a: the chat is for members only, and it stays their
+  // main button whatever became of the session.
+  group('Chat', () {
+    for (final (what, id) in const [
+      ('ended', 's21'),
+      ('cancelled', 's20'),
+      ('moved', 's5'),
+    ]) {
+      testWidgets('is the only button of a member once $what', (tester) async {
+        await _pumpDetail(tester, id);
 
-    expect(find.text('Joining is closed'), findsOneWidget);
-    expect(find.text('Full'), findsNothing);
+        final bar = tester.widget<TikumActionBar>(find.byType(TikumActionBar));
+        expect((bar.secondaryLabel, bar.primaryLabel), (null, 'Chat'));
+      });
+
+      testWidgets('is not offered to a non-member once $what', (tester) async {
+        await _pumpDetail(
+          tester,
+          id,
+          api: _editedApi((name, rows) => _notJoined(name, rows, {id})),
+        );
+
+        expect(_notice, findsOneWidget);
+        expect(find.byType(TikumActionBar), findsNothing);
+      });
+    }
   });
 
-  // BB-02-08 / UC-08 2a: the chat is for members only.
-  group('cancelled or rescheduled session', () {
-    testWidgets('a member sees View chat and the built-in reason', (
-      tester,
-    ) async {
+  group('the reason of a cancelled session', () {
+    testWidgets('is a sentence when Tikum cancelled it', (tester) async {
       await _pumpDetail(tester, 's20');
 
       expect(find.text('Reason: Too few people joined'), findsOneWidget);
-      expect(find.text('View chat'), findsOneWidget);
     });
 
-    testWidgets('a non-member sees no chat and the reason as written', (
-      tester,
-    ) async {
+    testWidgets('is as the host wrote it', (tester) async {
       final api = _editedApi((name, rows) {
         if (name == 'sessions') {
           _row(rows, 's20')['cancel_reason'] = 'Lapangan tutup';
-        }
-        if (name == 'participations') {
-          rows.removeWhere(
-            (r) =>
-                (r as Map)['user_id'] == 'u-alvin' &&
-                (r['session_id'] == 's20' || r['session_id'] == 's5'),
-          );
         }
       });
       await _pumpDetail(tester, 's20', api: api);
 
       expect(find.text('This session was cancelled'), findsOneWidget);
       expect(find.text('Reason: Lapangan tutup'), findsOneWidget);
-      expect(find.text('View chat'), findsNothing);
-
-      await _pumpDetail(tester, 's5', api: api);
-      expect(find.text('Moved to a new session'), findsOneWidget);
-      expect(find.text('View chat'), findsNothing);
     });
   });
 
-  // The chat is for members only, on an ended session too. s21 Chess
-  // Meetup ended on Thu 13 Nov.
-  group('ended session', () {
-    testWidgets('a member gets Chat and Contact host', (tester) async {
-      await _pumpDetail(tester, 's21');
+  // app-structure.md § Session page: the same parts in the same order.
+  for (final (what, id) in const [
+    ('I can join', 's26'),
+    ('requested', 's15-requested'),
+    ('invited', 's4'),
+    ('joined', 's11'),
+    ('full', 's4-full'),
+    ('ended', 's21'),
+    ('cancelled', 's20'),
+    ('moved', 's5'),
+  ]) {
+    testWidgets('$what: the page keeps its parts in order', (tester) async {
+      await _pumpDetail(tester, id);
 
-      expect(find.text('Chat'), findsOneWidget);
-      expect(find.text('Contact host'), findsOneWidget);
+      final parts = [
+        if (_notice.evaluate().isNotEmpty) _notice,
+        find.byType(TikumSessionTicket),
+        find.byType(TikumFeeSummary),
+        find.text("Who's going"),
+        find.text('About'),
+        find.text('Report host'),
+      ];
+      final tops = [for (final part in parts) tester.getTopLeft(part).dy];
+      expect(tops, [...tops]..sort());
+      expect(find.textContaining('Deadline: '), findsOneWidget);
     });
+  }
 
-    testWidgets('a non-member gets Contact host and no Chat', (tester) async {
-      final api = _editedApi((name, rows) {
-        if (name == 'participations') {
-          rows.removeWhere(
-            (r) =>
-                (r as Map)['user_id'] == 'u-alvin' && r['session_id'] == 's21',
-          );
-        }
-      });
-      await _pumpDetail(tester, 's21', api: api);
+  // Two names, always the same way round: me, my friends, the host.
+  for (final (id, caption) in const [
+    ('s11', 'You, Raka and 6 others'),
+    ('s15', 'Raka, Tika and 3 others'),
+    ('s14', 'Andre and 1 other'),
+    ('s20', 'You and Nadia'),
+  ]) {
+    testWidgets("$id: who's going reads $caption", (tester) async {
+      await _pumpDetail(tester, id);
 
-      expect(find.text('Chat'), findsNothing);
-      expect(find.text('Contact host'), findsOneWidget);
+      expect(find.text(caption), findsOneWidget);
     });
-  });
-
-  // BB-02-07: participation.md § POST /sessions/{id}/join, check 6.
-  group('rejected requester', () {
-    void reject(String name, List<Object?> rows) {
-      if (name == 'participations') {
-        rows.add({
-          'id': 'p-test-rejected',
-          'session_id': 's15',
-          'user_id': 'u-alvin',
-          'status': 'rejected',
-          'joined_at': null,
-          'attended': null,
-        });
-      }
-    }
-
-    testWidgets('sees the host declined and no Request to join', (
-      tester,
-    ) async {
-      await _pumpDetail(tester, 's15', api: _editedApi(reject));
-
-      expect(find.text('Raka declined your request'), findsOneWidget);
-      expect(_tags(tester), {'REQUEST TO JOIN': TikumTagStyle.outline});
-      expect(find.text('Request to join'), findsNothing);
-    });
-
-    testWidgets('can still accept a pending invitation', (tester) async {
-      final api = _editedApi((name, rows) {
-        reject(name, rows);
-        if (name == 'invitations') rows.add(_invitation('s15', 'pending'));
-      });
-      await _pumpDetail(tester, 's15', api: api);
-
-      expect(find.text('Accept & join'), findsOneWidget);
-      expect(find.text('Raka declined your request'), findsNothing);
-    });
-
-    // The API expires the invitation when the host rejects the request.
-    testWidgets('with an expired invitation still sees the host declined', (
-      tester,
-    ) async {
-      final api = _editedApi((name, rows) {
-        reject(name, rows);
-        if (name == 'invitations') rows.add(_invitation('s15', 'expired'));
-      });
-      await _pumpDetail(tester, 's15', api: api);
-
-      expect(find.text('Raka declined your request'), findsOneWidget);
-      expect(find.text('Your invitation expired'), findsNothing);
-    });
-  });
+  }
 
   // BB-02-13 (D1 = A): Rp500.000, min 5, 5 taken (2 joined + 3 reserved).
   testWidgets('Join confirmation says the split share drops once you join', (
@@ -716,7 +735,7 @@ void main() {
   testWidgets('s26: Join opens a popup and joins on confirm', (tester) async {
     await _pumpDetail(tester, 's26');
 
-    await tester.tap(find.textContaining('Join for '));
+    await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     expect(find.byType(TikumDialog), findsOneWidget);
 
@@ -724,7 +743,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TikumDialog), findsNothing);
     expect(find.textContaining('You joined'), findsOneWidget);
-    expect(find.textContaining('Join for '), findsNothing);
+    expect(find.text('Join'), findsNothing);
   });
 
   testWidgets('s26: a refused join closes the popup and says why', (
@@ -739,7 +758,7 @@ void main() {
       api: TikumApi(backend: backend, live: _FullTransport(backend)),
     );
 
-    await tester.tap(find.textContaining('Join for '));
+    await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Join session'));
     await tester.pumpAndSettle();
@@ -757,7 +776,7 @@ void main() {
     ) async {
       await _pumpDetail(tester, 's24');
 
-      expect(find.text('Dimas invited you'), findsOneWidget);
+      expect(find.text('INVITED'), findsOneWidget);
       expect(find.text('Deadline: Sun 30 Nov, 06:00'), findsOneWidget);
       expect(find.text("Who's going"), findsOneWidget);
       expect(find.text('About'), findsOneWidget);
@@ -776,7 +795,7 @@ void main() {
       });
       await _pumpDetail(tester, 's24', api: api);
 
-      expect(find.text('Dimas invited you'), findsNothing);
+      expect(find.text('INVITED'), findsNothing);
       expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
     });
   });
@@ -789,7 +808,16 @@ void main() {
       ('open to anyone', 's2', {'OPEN': TikumTagStyle.open}),
       ('by request', 's14', {'REQUEST TO JOIN': TikumTagStyle.open}),
       ('full', 's4-full', <String, TikumTagStyle>{}),
-      ('cancelled', 's20', {'CANCELLED': TikumTagStyle.alert}),
+      (
+        'cancelled after I joined',
+        's20',
+        {'JOINED': TikumTagStyle.strong, 'CANCELLED': TikumTagStyle.alert},
+      ),
+      (
+        'moved after I joined',
+        's5',
+        {'JOINED': TikumTagStyle.strong, 'MOVED': TikumTagStyle.outline},
+      ),
       ('expired invite', 's10-expired', {'EXPIRED': TikumTagStyle.alert}),
     ]) {
       testWidgets('$what: $tags', (tester) async {
@@ -798,6 +826,12 @@ void main() {
         expect(_tags(tester), tags);
       });
     }
+
+    testWidgets('by request, once the host declined mine', (tester) async {
+      await _pumpDetail(tester, 's15', api: _editedApi(_reject));
+
+      expect(_tags(tester), {'REQUEST TO JOIN': TikumTagStyle.outline});
+    });
 
     testWidgets('past the deadline nobody reads Open', (tester) async {
       debugTikumNowOverride = DateTime.utc(2025, 11, 15, 8, 30);
@@ -817,7 +851,7 @@ void main() {
   });
 
   group('expired invitation', () {
-    testWidgets('a joinable session keeps Join with a short notice', (
+    testWidgets('a session I can still join shows Join and no notice', (
       tester,
     ) async {
       final api = _editedApi((name, rows) {
@@ -825,24 +859,16 @@ void main() {
       });
       await _pumpDetail(tester, 's26', api: api);
 
-      expect(find.text('Your invitation expired'), findsOneWidget);
-      expect(find.textContaining('Join for '), findsOneWidget);
+      expect(_notice, findsNothing);
+      expect(find.text('Join'), findsOneWidget);
     });
 
-    testWidgets('a session past its deadline shows the expired view', (
-      tester,
-    ) async {
+    testWidgets('a session past its deadline gives the reason', (tester) async {
       await _pumpDetail(tester, 's10-expired');
 
       expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('The confirmation deadline has passed'), findsOneWidget);
-      // Above the ticket: it was missed below About.
-      expect(
-        tester.getTopLeft(find.text('Your invitation expired')).dy,
-        lessThan(tester.getTopLeft(find.byType(TikumSessionTicket)).dy),
-      );
-      expect(find.text('Find other sessions'), findsOneWidget);
-      expect(find.textContaining('Join for '), findsNothing);
+      expect(find.byType(TikumActionBar), findsNothing);
     });
 
     // s4-full's deadline, Sun 16 Nov, is still ahead.
@@ -854,7 +880,6 @@ void main() {
 
       expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('This session is full'), findsOneWidget);
-      expect(find.text('Full'), findsNothing);
     });
 
     testWidgets('joining after it expired shows the joined view', (

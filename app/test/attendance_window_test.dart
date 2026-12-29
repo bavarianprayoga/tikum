@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/features/notifications/notifications_screen.dart';
 
-// app-structure.md § Your session: Mark attendance on a confirmed or
+// app-structure.md § The host's page: Mark attendance on a confirmed or
 // finished session, from the start until 48 hours after the end. The
 // attendance reminder at the end opens it only then.
 

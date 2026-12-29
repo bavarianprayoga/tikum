@@ -192,7 +192,7 @@ const _groups = <(String, List<_Frame>)>[
   (
     'Host',
     [
-      _Frame.session('9i Your session', 's19'),
+      _Frame.session('9i Upcoming', 's19'),
       _Frame.session('9e Under minimum', 's17'),
       _Frame.session('9u Ongoing', 's1'),
       _Frame.session('9w Ended', 's22'),
