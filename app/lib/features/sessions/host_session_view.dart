@@ -122,7 +122,8 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   void _showCreatedToast() => showTikumToast(
     context,
     'Session created',
-    actionLabel: 'Invite',
+    // Reserved spots can fill a session before anyone joins.
+    actionLabel: widget.session.isFull ? null : 'Invite',
     onAction: () {
       if (!mounted) return;
       unawaited(context.push('/session/${widget.session.id}/invite'));
@@ -329,7 +330,8 @@ bool isUnderMinimum(Session s) =>
     s.isPastDeadline &&
     s.takenCount < s.minParticipants;
 
-/// HOST, then the session's status. Until it has one, who can join.
+/// HOST, then the session's status. Until it has one, who can join; nothing
+/// once nobody can (full, or past the deadline).
 List<(String, TikumTagStyle)> _hostTags(Session s) {
   final second = s.isCancelled
       ? 'CANCELLED'
@@ -341,6 +343,8 @@ List<(String, TikumTagStyle)> _hostTags(Session s) {
       ? 'ONGOING'
       : s.isConfirmed
       ? 'CONFIRMED'
+      : s.isFull || s.isPastDeadline
+      ? null
       : switch (s.privacy) {
           'request' => 'REQUEST TO JOIN',
           'open' => 'OPEN',
@@ -351,12 +355,6 @@ List<(String, TikumTagStyle)> _hostTags(Session s) {
     ('HOST', TikumTagStyle.strong),
     if (second != null) (second, TikumTagStyle.outline),
   ];
-}
-
-/// Participants other than the host.
-int _othersCount(Session s) {
-  final n = s.joinedCount - 1;
-  return n < 0 ? 0 : n;
 }
 
 // ---------------------------------------------------------------- reschedule
@@ -633,21 +631,13 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.session;
-    final others = _othersCount(s);
-    final String body;
-    if (others == 0) {
-      body = 'No one else has joined yet. The chat closes.';
-    } else {
-      final who = others == 1 ? '1 person' : '$others people';
-      body = "We'll tell $who, and the chat closes";
-    }
-
     return PopScope(
       canPop: !_saving,
       child: TikumDialog(
-        title: 'Cancel ${s.name}?',
-        body: body,
+        title: 'Cancel ${widget.session.name}?',
+        // Also people with a pending request or invitation (sessions.md §
+        // POST /sessions/{id}/cancel).
+        body: "We'll let everyone know and close the chat",
         cancelLabel: 'Keep session',
         onCancel: () => Navigator.of(context).maybePop(),
         confirmLabel: 'Cancel session',

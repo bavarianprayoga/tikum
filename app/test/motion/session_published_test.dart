@@ -163,6 +163,15 @@ void main() {
       expect(find.text('Session created'), findsNothing);
     });
 
+    // Every invitation to a full session is refused.
+    testWidgets('the toast has no Invite on a full session', (tester) async {
+      await _pump(tester, '/session/s1-full?created=1');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Session created'), findsOneWidget);
+      expect(find.text('Invite'), findsNothing);
+    });
+
     testWidgets('visiting the host view normally plays nothing', (
       tester,
     ) async {

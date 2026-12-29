@@ -170,7 +170,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 5. Host tools (as the host account)
 
 - [ ] Your session keeps the same parts in every state, with Chat always in the bar ([app-structure § Your session](frontend/app-structure.md#your-session)).
-- [ ] Who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count. At the confirmation deadline the requests and Invite friends go, also while the page is open, and the list of who joined stays.
+- [ ] Who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count. On a full session Approve is off and Invite friends is gone, until the maximum is raised in Edit session. At the confirmation deadline the requests and Invite friends go, also while the page is open, and the list of who joined stays.
 - [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Create a new session?" and, on confirm, the old session shows Moved on the host's page, and Rescheduled or Replaced on a participant's, with the wording in [app-structure § Rescheduled or replaced](frontend/app-structure.md#rescheduled-or-replaced).
 - [ ] Cancel session (from the options of any upcoming session you host, or the under-minimum notice): a reason is required, participants see it, and the chat becomes read-only.
 - [ ] Reschedule appears only for a session under its minimum after the deadline. It creates a new session and invites the old participants.

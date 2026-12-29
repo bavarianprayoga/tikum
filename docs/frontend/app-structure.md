@@ -169,13 +169,15 @@ The host's page has the same parts in the same order in every state: a notice (o
 | Part | Rule |
 | --- | --- |
 | Notice | "This session was cancelled" with the reason, "Moved to a new session" with View new session, or "Not enough participants yet" with Cancel session and Reschedule. The last one shows on a session under its minimum from the confirmation deadline until the start, when Tikum cancels it. |
-| Tags | HOST, then the status: CANCELLED, MOVED, ENDED, ONGOING or CONFIRMED. A session without one of these shows who can join: OPEN, REQUEST TO JOIN or FRIENDS ONLY. |
+| Tags | HOST, then the status: CANCELLED, MOVED, ENDED, ONGOING or CONFIRMED. A session without one of these shows who can join: OPEN, REQUEST TO JOIN or FRIENDS ONLY. Once it is full or past its deadline nobody can, and HOST stands alone. |
 | Line under the date | Always "Deadline: Sat 22 Nov, 09:00". |
 | Who's going card | Always, with the number of people who joined. Until the deadline it also counts the requests waiting. Opens [Who's going](#whos-going). |
 | Mark attendance card | Under Who's going while [attendance](#whos-going) is open, with the time it closes: "Until Mon 24 Nov, 12:00". |
 | Bar | Chat is always the main button. To its left: Edit before the start, Host again after the end, nothing while the session is under way, cancelled or moved. |
 
-After publishing, the toast "Session created" has Invite, which opens Invite friends.
+After publishing, the toast "Session created" has Invite, which opens Invite friends. A session its reserved spots already fill has no Invite.
+
+Cancel session asks for the reason under "We'll let everyone know and close the chat": the API tells the people who joined, asked to join or were invited.
 
 ### Rescheduled or replaced
 
@@ -195,9 +197,9 @@ The banner of a replaced session says what changed, e.g. "Dimas changed the venu
 
 ## Who's going
 
-Who's going, Attendance and Invite friends name the session and its start under the title: "Coffee Cupping · Sat 22 Nov, 10:00". People can join until the confirmation deadline, unless the session was cancelled or moved. The host has Requests and Invite friends exactly as long; after that, both are gone and the list of who joined stays.
+Who's going, Attendance and Invite friends name the session and its start under the title: "Coffee Cupping · Sat 22 Nov, 10:00". People can join until the confirmation deadline, unless the session was cancelled or moved. The host has Requests and Invite friends exactly as long; after that, both are gone and the list of who joined stays. While the session is full, Approve is off, Invite friends is gone, and a notice says "Raise the maximum in Edit session to add more people".
 
-- **Requests** (Request sessions): "Approve before Sat 22 Nov, 09:00", then Approve and Decline for each, with the requester's attendance record. Requests still pending at the deadline expire. On a full session, Approve is off and a notice says "Raise the maximum in Edit session to approve more".
+- **Requests** (Request sessions): "Approve before Sat 22 Nov, 09:00", then Approve and Decline for each, with the requester's attendance record. Requests still pending at the deadline expire.
 - **Invite friends**, with the invite link. The link follows the privacy: on Open sessions it joins, on Request sessions it sends a request ("People who open it still need your approval"), and Friends only sessions have no link.
 - **Reserved spots** are listed after the people who joined ("1 reserved spot") and changed in Edit session.
 - **Mark attendance** on a confirmed or finished session, from the start until 48 hours after the end: the people who joined A–Z with Check all, all checked as came by default, so the host unchecks the no-shows. The page says until when they can be changed. Each row shows the person's attendance record as it is now. The reminder at the end opens the page while that window lasts, and the session page once it has closed or the session was cancelled ([jobs.md § session-reminder](../backend/jobs.md#session-reminder)).

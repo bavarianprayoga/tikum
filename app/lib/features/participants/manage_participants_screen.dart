@@ -27,9 +27,9 @@ import 'participant_avatars.dart';
 /// full, 11d approve, 11e reject; Figma's Undo on reject is left out: a
 /// rejection is final, only a pending request can be answered,
 /// participation.md § PATCH /sessions/{id}/participants/{user_id}): joined
-/// people with the host first, and reserved spots. While people can still
-/// join, the host also gets the join requests and Invite friends; the API
-/// sends requests to the host only.
+/// people with the host first, and reserved spots. Until the deadline the host
+/// also gets the join requests and, while a spot is left, Invite friends; the
+/// API sends requests to the host only.
 class ManageParticipantsScreen extends ConsumerWidget {
   const ManageParticipantsScreen({super.key, required this.sessionId});
 
@@ -44,6 +44,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
     final async = ref.watch(participantsProvider(sessionId));
     final participants = async.value;
     final managing = session != null && session.isHost && session.takesPeople;
+    final canInvite = managing && participants != null && !participants.isFull;
 
     final Widget? body;
     if (session != null && participants != null) {
@@ -77,7 +78,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
         ),
         child: body,
       ),
-      bottomNavigationBar: managing
+      bottomNavigationBar: canInvite
           ? TikumActionBar(
               primaryLabel: 'Invite friends',
               onPrimary: () => context.push('/session/$sessionId/invite'),
@@ -97,7 +98,7 @@ class _ParticipantsBody extends ConsumerWidget {
   final Session session;
   final SessionParticipants participants;
 
-  /// The host, while people can still join: with the requests.
+  /// The host, until the deadline: with the requests.
   final bool managing;
 
   /// An answered request stays, with its answer, this long before it folds.
@@ -112,12 +113,12 @@ class _ParticipantsBody extends ConsumerWidget {
         e.id == meId || (e.isHost && session.isHost);
     final p = participants;
     final requests = managing ? p.requests : const <ParticipantEntry>[];
-    final full = p.isFull;
+    final full = managing && p.isFull;
     final reserved = p.reservedSlots;
 
     return SingleChildScrollView(
-      padding: (managing ? TikumInsets.pageAboveBar : TikumInsets.page)
-          .copyWith(top: full && requests.isNotEmpty ? TikumSpace.sm : 0),
+      padding: (managing && !full ? TikumInsets.pageAboveBar : TikumInsets.page)
+          .copyWith(top: full ? TikumSpace.sm : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -126,11 +127,13 @@ class _ParticipantsBody extends ConsumerWidget {
           TikumAnimatedColumn(
             removeHold: _answerHold,
             children: [
-              if (full && requests.isNotEmpty)
-                TikumNotice(
-                  key: const ValueKey('full-notice'),
-                  title: "This session is full",
-                  body: 'Raise the maximum in Edit session to approve more',
+              if (full)
+                const TikumNotice(
+                  key: ValueKey('full-notice'),
+                  tone: TikumTone.neutral,
+                  icon: TikumIcons.users,
+                  title: 'This session is full',
+                  body: 'Raise the maximum in Edit session to add more people',
                 ),
               if (requests.isNotEmpty)
                 TikumSectionTitle(
@@ -329,6 +332,7 @@ class _RequestRowState extends State<_RequestRow> {
         avatarHero: avatarHeroTag('requests', r.id),
         name: r.user.name,
         subtitle: r.subtitle,
+        subtitleLines: 2,
         trailing: AnimatedSwitcher(
           duration: TikumMotion.fadeOf(context, TikumMotion.short),
           reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),

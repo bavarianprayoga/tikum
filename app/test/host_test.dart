@@ -228,6 +228,12 @@ void main() {
     await tester.tap(find.text('Cancel session'));
     await tester.pumpAndSettle();
     expect(find.text('Cancel Car Meetup?'), findsOneWidget);
+    // The API also tells people who asked or were invited, so no count of
+    // who joined.
+    expect(
+      find.text("We'll let everyone know and close the chat"),
+      findsOneWidget,
+    );
     expect(
       find.text('e.g. Not enough people could join this week'),
       findsOneWidget,
@@ -492,7 +498,7 @@ void main() {
             String,
             DateTime,
             Map<String, Object?>, {
-            String tag,
+            String? tag,
             String? notice,
             bool requests,
             bool attendance,
@@ -504,6 +510,16 @@ void main() {
             before,
             {},
             tag: 'REQUEST TO JOIN',
+            notice: null,
+            requests: true,
+            attendance: false,
+            left: 'Edit',
+          ),
+          (
+            'full before the deadline',
+            before,
+            {'joined_count': 5},
+            tag: null,
             notice: null,
             requests: true,
             attendance: false,
@@ -523,7 +539,7 @@ void main() {
             'under the minimum',
             afterDeadline,
             {'joined_count': 2},
-            tag: 'REQUEST TO JOIN',
+            tag: null,
             notice: 'Not enough participants yet',
             requests: false,
             attendance: false,
@@ -600,7 +616,7 @@ void main() {
                     .tags)
               text,
           ],
-          ['HOST', tag],
+          ['HOST', ?tag],
         );
         expect(find.text('Deadline: Sat 22 Nov, 09:00'), findsOneWidget);
         final shown = find.byType(TikumNotice);
@@ -660,6 +676,25 @@ void main() {
     expect(find.textContaining('spots taken'), findsOneWidget);
     expect(find.text('Requests'), findsNothing);
     expect(find.text('Invite friends'), findsNothing);
+  });
+
+  // The API refuses invitations to a full session (participation.md § POST
+  // /sessions/{id}/invitations). s1-full is the user's, 8 of 8.
+  testWidgets('Invite friends goes when the session is full', (tester) async {
+    await _pump(tester, const ManageParticipantsScreen(sessionId: 's1-full'));
+
+    expect(find.text('This session is full'), findsOneWidget);
+    expect(find.text('Requests'), findsOneWidget);
+    expect(find.text('Invite friends'), findsNothing);
+  });
+
+  testWidgets("a full session gives a participant no host's notice", (
+    tester,
+  ) async {
+    await _pump(tester, const ManageParticipantsScreen(sessionId: 's4-full'));
+
+    expect(find.text('30 of 30 spots taken'), findsOneWidget);
+    expect(find.text('This session is full'), findsNothing);
   });
 
   // BB-05-04: s19 Coffee Cupping (Request, hosted by the user), deadline
