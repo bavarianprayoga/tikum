@@ -176,44 +176,18 @@ _View _viewOf(Session s) {
 bool _friendsOnlyToMe(Session s) =>
     s.joinError == JoinError.friendsOnly && !s.isPastDeadline;
 
-String? _privacyLabel(Session s) => switch (s.privacy) {
-  'request' => 'REQUEST TO JOIN',
-  'open' => 'OPEN',
-  'friend_only' => 'FRIENDS ONLY',
-  _ => null,
-};
-
-List<(String, TikumTagStyle)> _tags(Session s, _View v) {
-  final String? status = switch (v) {
-    _View.host => 'HOST',
-    _View.rescheduledOld => 'MOVED',
-    _View.cancelled => 'CANCELLED',
-    _View.ended => s.isJoined ? 'JOINED' : null,
-    _View.joined => 'JOINED',
-    _View.requested => 'REQUESTED',
-    _View.invited => 'INVITED',
-    _View.invitationExpired => 'EXPIRED',
-    _ => null,
-  };
-
-  final String? second;
-  if (v == _View.rescheduledOld || v == _View.cancelled) {
-    second = null;
-  } else if (v == _View.ended) {
-    second = 'ENDED';
-  } else if ((v == _View.joined || v == _View.host) && s.isConfirmed) {
-    // Only the status: past its deadline an under-minimum session without
-    // auto-cancel stays `open` for the host to decide (jobs.md).
-    second = 'CONFIRMED';
-  } else {
-    second = _privacyLabel(s);
-  }
-
-  return [
-    if (status != null) (status, TikumTagStyle.strong),
-    if (second != null) (second, TikumTagStyle.outline),
-  ];
-}
+/// Where the user stands with the session, then where the session stands.
+List<(String, TikumTagStyle)> _tags(Session s, _View v) => [
+  if (v == _View.invitationExpired)
+    ('EXPIRED', TikumTagStyle.alert)
+  else if (v == _View.invited)
+    ('INVITED', TikumTagStyle.strong)
+  else if (v == _View.requested)
+    ('REQUESTED', TikumTagStyle.strong)
+  else if (s.isJoined && !s.isInactive)
+    ('JOINED', TikumTagStyle.strong),
+  ?sessionStatusTag(s),
+];
 
 String _calendarDetail(Session s, _View v) {
   if (v == _View.rescheduledOld) return 'Moved';
@@ -652,6 +626,20 @@ class _SessionDetailBody extends ConsumerWidget {
             title: 'Your invitation expired',
           ),
         ];
+      case _View.invitationExpired:
+        return [
+          TikumNotice(
+            title: 'Your invitation expired',
+            // The API doesn't send when or why the invitation ended. This
+            // gives what keeps the host from inviting again, else suggests
+            // asking.
+            body: s.isPastDeadline
+                ? 'The confirmation deadline has passed'
+                : s.isFull
+                ? 'This session is full'
+                : 'Ask $host to invite you again',
+          ),
+        ];
       case _View.full:
         return [
           TikumNotice(
@@ -712,16 +700,6 @@ class _SessionDetailBody extends ConsumerWidget {
       ),
       _View.canJoin => privacyNotice(),
       _View.invited => s.isRequestPrivacy ? null : privacyNotice(),
-      _View.invitationExpired => TikumNotice(
-        title: 'Your invitation expired',
-        // The API doesn't send when or why the invitation ended. This gives
-        // what keeps the host from inviting again, else suggests asking.
-        body: s.isPastDeadline
-            ? 'The confirmation deadline has passed'
-            : s.isFull
-            ? 'This session is full'
-            : 'Ask $host to invite you again',
-      ),
       _View.ended => neutral(
         TikumIcons.check,
         'This session has ended',

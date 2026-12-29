@@ -5,7 +5,16 @@ import '../theme.dart';
 import 'image.dart';
 import 'motion_widgets.dart';
 
-enum TikumTagStyle { strong, neutral, category, alert, accent, outline }
+enum TikumTagStyle {
+  strong,
+  neutral,
+  category,
+  alert,
+  accent,
+  outline,
+  open,
+  ongoing,
+}
 
 /// Uppercase Barlow Condensed label. accent and outline always render Small;
 /// others Regular unless small = true.
@@ -53,6 +62,12 @@ class TikumTag extends StatelessWidget {
       case TikumTagStyle.outline:
         fill = null;
         textColor = colors.inkMuted;
+      case TikumTagStyle.open:
+        fill = TikumColors.open;
+        textColor = TikumColors.onColor;
+      case TikumTagStyle.ongoing:
+        fill = TikumColors.violet;
+        textColor = TikumColors.onColor;
     }
 
     final textStyle = (isSmall ? TikumText.tag11 : TikumText.tag12).copyWith(

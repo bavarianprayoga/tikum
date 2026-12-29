@@ -249,7 +249,10 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
       whenLabel: ticketWhenLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
-      tags: _hostTags(s),
+      tags: [
+        if (!s.isInactive) ('HOST', TikumTagStyle.strong),
+        ?sessionStatusTag(s),
+      ],
       infoRows: [
         TikumInfoRow(
           icon: TikumIcons.calendar,
@@ -376,28 +379,29 @@ bool isUnderMinimum(Session s) =>
     s.isPastDeadline &&
     s.takenCount < s.minParticipants;
 
-String? _privacyTag(Session s) => switch (s.privacy) {
-  'request' => 'REQUEST TO JOIN',
-  'open' => 'OPEN',
-  'friend_only' => 'FRIENDS ONLY',
-  _ => null,
-};
-
-List<(String, TikumTagStyle)> _hostTags(Session s) {
-  if (s.isCancelled) return const [('CANCELLED', TikumTagStyle.strong)];
-  if (s.isRescheduled) return const [('MOVED', TikumTagStyle.strong)];
-  final String? second;
-  if (s.isEnded) {
-    second = 'ENDED';
-  } else if (s.isConfirmed && !s.isOngoing) {
-    second = 'CONFIRMED';
-  } else {
-    second = _privacyTag(s);
+/// The tag that says where a session stands, for the host and everyone else.
+/// Green: there's a spot, and the user is in or may take it. Violet: it's
+/// running. Red: it was cancelled. Null for an upcoming session nobody can
+/// join anymore: full, or past its deadline.
+(String, TikumTagStyle)? sessionStatusTag(Session s) {
+  if (s.isCancelled) return ('CANCELLED', TikumTagStyle.alert);
+  if (s.isRescheduled) return ('MOVED', TikumTagStyle.strong);
+  if (s.isEnded) return ('ENDED', TikumTagStyle.outline);
+  if (s.isOngoing) return ('ONGOING', TikumTagStyle.ongoing);
+  // Only the status: past its deadline an under-minimum session without
+  // auto-cancel stays `open` for the host to decide (jobs.md).
+  if ((s.isHost || s.isJoined) && s.isConfirmed) {
+    return ('CONFIRMED', TikumTagStyle.outline);
   }
-  return [
-    ('HOST', TikumTagStyle.strong),
-    if (second != null) (second, TikumTagStyle.outline),
-  ];
+  if (s.isPastDeadline || s.isFull) return null;
+  return (
+    switch (s.privacy) {
+      'request' => 'REQUEST TO JOIN',
+      'friend_only' => 'FRIENDS ONLY',
+      _ => 'OPEN',
+    },
+    s.joinError == null ? TikumTagStyle.open : TikumTagStyle.outline,
+  );
 }
 
 String _whenDetail(Session s) {

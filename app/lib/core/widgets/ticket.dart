@@ -993,7 +993,7 @@ class TikumInfoRow extends StatelessWidget {
 }
 
 /// Full-width ticket at the top of the session details screen.
-/// [tags]: (label, style) pairs, e.g. ('JOINED', strong), ('OPEN', outline).
+/// [tags]: (label, style) pairs, e.g. ('JOINED', strong), ('OPEN', open).
 class TikumSessionTicket extends StatelessWidget {
   const TikumSessionTicket({
     super.key,

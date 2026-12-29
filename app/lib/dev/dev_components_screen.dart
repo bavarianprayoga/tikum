@@ -42,6 +42,7 @@ List<(String, Color)> _colourSwatches(TikumPalette p) => [
   ('violet', TikumColors.violet),
   ('alert', TikumColors.alert),
   ('alertSubtle', p.alertSubtle),
+  ('open', TikumColors.open),
   ('scrim', TikumColors.scrim),
 ];
 
@@ -689,7 +690,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         imagePath: _categoryImage('sports'),
         tags: const [
           ('JOINED', TikumTagStyle.strong),
-          ('REQUEST TO JOIN', TikumTagStyle.outline),
+          ('REQUEST TO JOIN', TikumTagStyle.open),
         ],
         infoRows: const [
           TikumInfoRow(

@@ -9,12 +9,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
+import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart'
     show TikumActionBar, TikumDialog, runOnce;
 import 'package:tikum/core/widgets/icon.dart';
+import 'package:tikum/core/widgets/labels.dart';
+import 'package:tikum/core/widgets/ticket.dart' show TikumSessionTicket;
 import 'package:tikum/features/participants/manage_participants_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 
@@ -70,6 +73,12 @@ Future<void> _pumpDetail(
   );
   await tester.pumpAndSettle();
 }
+
+/// The tags on the ticket.
+Map<String, TikumTagStyle> _tags(WidgetTester tester) => {
+  for (final tag in tester.widgetList<TikumTag>(find.byType(TikumTag)))
+    tag.label: tag.style,
+};
 
 /// Answers live routes from the sample backend, but refuses every
 /// invitation answer with 409, as the API does for an expired invitation.
@@ -629,6 +638,7 @@ void main() {
       await _pumpDetail(tester, 's15', api: _editedApi(reject));
 
       expect(find.text('Raka declined your request'), findsOneWidget);
+      expect(_tags(tester), {'REQUEST TO JOIN': TikumTagStyle.outline});
       expect(find.text('Request to join'), findsNothing);
     });
 
@@ -771,6 +781,41 @@ void main() {
     });
   });
 
+  // app-structure.md § Session page, Status tag.
+  group('the status tag', () {
+    tearDown(() => debugTikumNowOverride = null);
+
+    for (final (what, id, tags) in const [
+      ('open to anyone', 's2', {'OPEN': TikumTagStyle.open}),
+      ('by request', 's14', {'REQUEST TO JOIN': TikumTagStyle.open}),
+      ('full', 's4-full', <String, TikumTagStyle>{}),
+      ('cancelled', 's20', {'CANCELLED': TikumTagStyle.alert}),
+      ('expired invite', 's10-expired', {'EXPIRED': TikumTagStyle.alert}),
+    ]) {
+      testWidgets('$what: $tags', (tester) async {
+        await _pumpDetail(tester, id);
+
+        expect(_tags(tester), tags);
+      });
+    }
+
+    testWidgets('past the deadline nobody reads Open', (tester) async {
+      debugTikumNowOverride = DateTime.utc(2025, 11, 15, 8, 30);
+      await _pumpDetail(tester, 's2');
+
+      expect(_tags(tester), isEmpty);
+    });
+
+    testWidgets('running reads Ongoing for the host too', (tester) async {
+      await _pumpDetail(tester, 's1');
+
+      expect(_tags(tester), {
+        'HOST': TikumTagStyle.strong,
+        'ONGOING': TikumTagStyle.ongoing,
+      });
+    });
+  });
+
   group('expired invitation', () {
     testWidgets('a joinable session keeps Join with a short notice', (
       tester,
@@ -791,6 +836,11 @@ void main() {
 
       expect(find.text('Your invitation expired'), findsOneWidget);
       expect(find.text('The confirmation deadline has passed'), findsOneWidget);
+      // Above the ticket: it was missed below About.
+      expect(
+        tester.getTopLeft(find.text('Your invitation expired')).dy,
+        lessThan(tester.getTopLeft(find.byType(TikumSessionTicket)).dy),
+      );
       expect(find.text('Find other sessions'), findsOneWidget);
       expect(find.textContaining('Join for '), findsNothing);
     });
