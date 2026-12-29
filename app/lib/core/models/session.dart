@@ -322,10 +322,8 @@ class Session {
   String get displayName => name.trim().isEmpty ? 'Untitled session' : name;
 
   bool get isFree => feeType == 'free';
-  bool get isPerPerson => feeType == 'per_person';
   bool get isSplitTotal => feeType == 'split_total';
 
-  bool get isOpenPrivacy => privacy == 'open';
   bool get isRequestPrivacy => privacy == 'request';
   bool get isFriendOnly => privacy == 'friend_only';
 
@@ -374,7 +372,6 @@ class Session {
 
   bool get isJoined => myParticipationStatus == 'joined';
   bool get isPending => myParticipationStatus == 'pending';
-  bool get hasLeft => myParticipationStatus == 'left';
 
   /// A pending invitation for me.
   bool get isInvited => myInvitation?.isPending ?? false;
