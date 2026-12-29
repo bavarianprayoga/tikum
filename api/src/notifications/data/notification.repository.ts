@@ -185,7 +185,7 @@ export class NotificationRepository {
       .execute();
     await sql`
       update notifications n
-      set content = regexp_replace(n.content, '^.*? (?=' || t.words || ' )', ${name} || ' ')
+      set content = regexp_replace(n.content, '^.*? (?=' || t.words || '[ .])', ${name} || ' ')
       from jsonb_each_text(${JSON.stringify(AFTER_ACTOR)}::jsonb) as t (type, words)
       where n.actor_id = ${userId} and n.type = t.type
     `.execute(db);

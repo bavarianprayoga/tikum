@@ -1002,7 +1002,7 @@ describe('Blocks and reports (e2e)', () => {
           type: 'account_warning',
           session_id: null,
           actor_id: null,
-          content: 'We removed your message for spam or scams.',
+          content: 'You got a warning for spam or scams.',
         },
       ]);
     });
@@ -1041,7 +1041,7 @@ describe('Blocks and reports (e2e)', () => {
         type: 'session_cancelled',
         session_id: session.id,
         actor_id: null,
-        content: 'Tikum removed Badminton Doubles.',
+        content: 'The session was cancelled.',
       };
       await expect(noticesOf(guest)).resolves.toEqual([
         expect.objectContaining({ type: 'report_reviewed' }),
@@ -1055,8 +1055,7 @@ describe('Blocks and reports (e2e)', () => {
           type: 'account_warning',
           session_id: null,
           actor_id: null,
-          content:
-            'We removed Badminton Doubles for misleading or fake details.',
+          content: 'You got a warning for misleading or fake details.',
         },
       ]);
       await expect(strikesOf(host)).resolves.toEqual([true]);
@@ -1106,18 +1105,14 @@ describe('Blocks and reports (e2e)', () => {
       expect(
         (await noticesOf(guest)).filter((n) => n.type === 'session_cancelled'),
       ).toEqual([
-        expect.objectContaining({
-          content: 'Tikum removed Badminton Doubles.',
-        }),
+        expect.objectContaining({ content: 'The session was cancelled.' }),
       ]);
       expect(await participation(joined.id, offender)).toBe('left');
       expect(
         (await noticesOf(otherHost)).filter(
           (n) => n.type === 'participant_left',
         ),
-      ).toEqual([
-        expect.objectContaining({ content: 'Bima left Badminton Doubles.' }),
-      ]);
+      ).toEqual([expect.objectContaining({ content: 'Bima left.' })]);
       await expect(strikesOf(offender)).resolves.toEqual([true]);
       expect(
         (await noticesOf(offender)).filter((n) => n.type === 'account_warning'),

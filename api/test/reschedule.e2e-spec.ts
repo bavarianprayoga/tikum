@@ -210,7 +210,7 @@ describe('Reschedule (e2e)', () => {
         user_id,
         actor_id: host.id,
         type: 'invitation',
-        content: 'Lina rescheduled Badminton Doubles to Sat 9 Jan at 12:00.',
+        content: 'Lina invited you.',
       })),
     );
     for (const hidden of [blocker, blockedByHost])
@@ -345,7 +345,7 @@ describe('Reschedule (e2e)', () => {
           user_id: user.id,
           actor_id: host.id,
           type: 'invitation',
-          content: 'Lina replaced Badminton Doubles with a new session.',
+          content: 'Lina invited you.',
         }))
         .sort(byUser),
     );

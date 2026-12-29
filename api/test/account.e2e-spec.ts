@@ -499,12 +499,12 @@ describe('Account (e2e)', () => {
         {
           user_id: otherHost.id,
           type: 'participant_left',
-          content: 'Deleted user left Badminton Doubles.',
+          content: 'Deleted user left.',
         },
         {
           user_id: guest.id,
           type: 'session_cancelled',
-          content: 'The host cancelled Badminton Doubles.',
+          content: 'The session was cancelled.',
         },
       ]);
 
@@ -665,6 +665,16 @@ describe('Account (e2e)', () => {
       await as(third).post(`/v1/sessions/${session}/join`).expect(200);
       await as(caller).patch('/v1/me', { name: 'Raka left' }).expect(200);
       await as(caller).post('/v1/friends', { user_id: other.id }).expect(201);
+      // Written before every invitation read the same.
+      await db
+        .insertInto('notifications')
+        .values({
+          user_id: other.id,
+          actor_id: caller.id,
+          type: 'invitation',
+          content: 'Raka rescheduled Morning Run to Sat 9 Jan at 12:00.',
+        })
+        .execute();
 
       await as(caller).delete('/v1/me').expect(204);
 
@@ -678,8 +688,9 @@ describe('Account (e2e)', () => {
         'Deleted user sent you a friend request.',
       ]);
       expect(await contents('sessions')).toEqual([
-        'Test asked to join Badminton Doubles.',
-        'Deleted user asked to join Badminton Doubles.',
+        'Deleted user rescheduled Morning Run to Sat 9 Jan at 12:00.',
+        'Test asked to join.',
+        'Deleted user asked to join.',
       ]);
     });
 

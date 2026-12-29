@@ -106,7 +106,7 @@ describe('Notifications (e2e)', () => {
           id: expect.any(String),
           type: 'join_request',
           tab: 'sessions',
-          content: 'Test asked to join Badminton Doubles.',
+          content: 'Test asked to join.',
           is_read: false,
           sent_at: expect.any(String),
           session: {
@@ -192,7 +192,7 @@ describe('Notifications (e2e)', () => {
 
       expect(await itemOf(guest, 'invitation')).toMatchObject({
         tab: 'sessions',
-        content: 'Test invited you to Badminton Doubles.',
+        content: 'Test invited you.',
         session: { id: session.id },
         actor: { id: host.id, relationship: 'friends' },
         needs_action: true,
@@ -602,9 +602,7 @@ describe('Notifications (e2e)', () => {
         {
           session_id: session.id,
           actor_id: host.id,
-          content: expect.stringMatching(
-            /^New near you: Badminton Doubles, .+ at GOR Kelapa Dua\.$/,
-          ),
+          content: 'New session near you.',
         },
       ]);
       for (const user of [far, otherInterest, blocked, host])
@@ -757,7 +755,7 @@ describe('Notifications (e2e)', () => {
               id,
               user_id: user.id,
               type: 'session_updated',
-              content: 'The host updated Badminton Doubles.',
+              content: 'The session was updated.',
             })),
           )
           .execute();
@@ -790,7 +788,7 @@ describe('Notifications (e2e)', () => {
         expect(pushedFor(id)).toContainEqual({
           token,
           title: 'Badminton Doubles',
-          body: 'Test asked to join Badminton Doubles.',
+          body: 'Test asked to join.',
           data: {
             type: 'join_request',
             notification_id: id,

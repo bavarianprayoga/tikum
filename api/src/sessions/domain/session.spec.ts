@@ -789,6 +789,16 @@ describe('Session', () => {
       expect(due('deadline_3h', at(44), at(44))).toBe(true);
     });
 
+    it('reminds the host of the deadline only while participants are missing', () => {
+      expect(
+        stored({ reservedSlots: 2 }).isReminderDue(
+          'deadline_3h',
+          at(44),
+          at(44),
+        ),
+      ).toBe(false);
+    });
+
     it('sends start reminders unless the session is under the minimum after its deadline', () => {
       // start_1h is due with the deadline; the deadline job may not have run.
       expect(stored().isReminderDue('start_1h', at(47), at(47))).toBe(false);

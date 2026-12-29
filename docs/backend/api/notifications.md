@@ -9,10 +9,10 @@ Chat messages aren't notifications. They live in Social, and only produce push (
 | Param | Values | Notes |
 | --- | --- | --- |
 | `tab` | `sessions` (default) \| `friends` \| `system` | The Notifications screen tabs. |
-| `needs_action` | `true` \| `false` | Optional. `true` returns the "Needs your action" group, `false` the rest. Omit for both. Any other value is `400 VALIDATION_FAILED`. |
+| `needs_action` | `true` \| `false` | Optional. `true` returns the ones that still need the user's answer, `false` the rest. Omit for both. Any other value is `400 VALIDATION_FAILED`. |
 | `cursor`, `limit` | | [Cursor pagination](conventions.md#collections-and-pagination). Newest first: `sent_at` descending, then `id` descending, with a keyset cursor on both. |
 
-The Notifications screen makes two calls per tab: `needs_action=true` (small, unpaginated in practice) for the top group, then `needs_action=false` paginated below it.
+The Notifications screen makes two calls per tab: `needs_action=true` (small, unpaginated in practice), then `needs_action=false` paginated, and shows both as one list. One that needs an answer stays under "New" after it's read.
 
 ```json
 {
@@ -26,7 +26,7 @@ The Notifications screen makes two calls per tab: `needs_action=true` (small, un
 
 **Blocks.** A notification whose `actor_id` and the caller are blocked in either direction is left out: of `items`, of `unread_counts` and of Me's `unread_notification_count` ([me.md](me.md#get-me)), so the badge matches the feed. `PATCH /notifications/{id}` answers `404 NOT_FOUND` for it, and `POST /notifications/read` leaves it unread. The row is kept, so unblocking brings it back as it was ([social.md § Blocks apply everywhere](social.md#blocks-apply-everywhere)). Its push isn't sent either, when the block exists by the time the delivery job runs ([notifications.md § Delivery](../notifications.md#delivery)). Notifications without an actor are never hidden, but their `session` is `null` while a block hides the session from the caller ([sessions.md § Visibility](sessions.md#visibility)), so they don't show its current name and status.
 
-`needs_action` is recomputed on every read, so an invitation that expired or a request already answered drops out of the group without anyone updating the row. It is computed in SQL from the current rows, which is what lets it filter and paginate together:
+`needs_action` is recomputed on every read, so an invitation that expired or a request already answered stops needing an answer without anyone updating the row. It is computed in SQL from the current rows, which is what lets it filter and paginate together:
 
 | `type` | `needs_action` is `true` while |
 | --- | --- |

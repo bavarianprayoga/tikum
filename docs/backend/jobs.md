@@ -144,13 +144,13 @@ Tabel 3.39 ("Pemeriksaan tenggat konfirmasi"). Request expiry runs first, in the
 
 | Condition | Result | Notifications |
 | --- | --- | --- |
-| `filled ≥ min_participants` | `status = confirmed` | Joined participants and host: `session_updated` ("… is confirmed") |
+| `filled ≥ min_participants` | `status = confirmed` | Joined participants and host: `session_updated` |
 | below minimum, `auto_cancel = true` | `status = cancelled`, `cancel_reason = 'under_minimum'`, session chat archived without a system message ([chats.md § System messages](api/chats.md#system-messages)) | Joined participants, host and the invitees of step 2: `session_cancelled` |
 | below minimum, `auto_cancel = false` | stays `open` | Host: `under_minimum` (needs action: reschedule or cancel; with no action by the start, [`session-start`](#session-start) cancels) |
 
 The outcome is the one at the deadline, although the job runs up to 30 s later, or later still after a retry. A leave in between would turn a session that had its minimum at the deadline into `under_minimum` or an auto-cancel, so the leave itself first confirms an undecided session that is at its minimum ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)): the joined participants and the host get the confirmation `session_updated`, and the job then finds the session `confirmed` and runs steps 1 and 2 only. A participation that ends because its account was deleted or suspended ([me.md § DELETE /me](api/me.md#delete-me)) confirms nothing; the job counts without it.
 
-After the deadline nobody can join ([participation.md](api/participation.md)), so the count only rises through the host's regular edits (more `reserved_slots`, a lower `min_participants`). Participants can still leave until the start, as an absence on their attendance record, which lowers `joined_count`; a `confirmed` session stays `confirmed` ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)). A regular edit on an `open` session after its deadline that brings `joined_count + reserved_slots` to the minimum confirms the session in the same transaction. The joined participants then get the confirmation `session_updated` instead of the edit's, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
+After the deadline nobody can join ([participation.md](api/participation.md)), so the count only rises through the host's regular edits (more `reserved_slots`, a lower `min_participants`). Participants can still leave until the start, as an absence on their attendance record, which lowers `joined_count`; a `confirmed` session stays `confirmed` ([participation.md § POST /sessions/{id}/leave](api/participation.md#post-sessionsidleave)). A regular edit on an `open` session after its deadline that brings `joined_count + reserved_slots` to the minimum confirms the session in the same transaction. The joined participants get one `session_updated` for both, and the host, who made the edit, gets none. If that edit lands before the deadline job runs (the job is retrying, or the edit came within the polling interval), the job finds the session `confirmed` and runs steps 1 and 2 only, so the pending requests still expire.
 
 ### `session-start`
 
@@ -171,7 +171,7 @@ Tabel 3.39 ("Pengingat"): three hours before the confirmation deadline for the h
 
 | `kind` | When | Recipients | Condition at run time |
 | --- | --- | --- | --- |
-| `deadline_3h` | `confirmation_deadline − 3 h` | Host ("3 of 4 minimum joined") | `open` |
+| `deadline_3h` | `confirmation_deadline − 3 h` | Host | `open` and `filled < min_participants` |
 | `start_72h` | `start_time − 72 h` | Host and joined participants | `confirmed`, or `open` and not under the minimum after its deadline |
 | `start_24h` | `start_time − 24 h` | Host and joined participants | As `start_72h` |
 | `start_1h` | `start_time − 1 h` | Host and joined participants | As `start_72h` |
