@@ -827,7 +827,10 @@ class TikumNotice extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      // The link's 48 px tap area is its own space above and below.
+      padding: linkLabel != null && !hasActions
+          ? const EdgeInsets.fromLTRB(14, 14, 14, 0)
+          : const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: tone == TikumTone.alert
             ? context.colors.alertSubtle
@@ -858,8 +861,7 @@ class TikumNotice extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (linkLabel != null) ...[
-                      const SizedBox(height: TikumSpace.sm),
+                    if (linkLabel != null)
                       Semantics(
                         button: true,
                         child: InkWell(
@@ -877,7 +879,6 @@ class TikumNotice extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ],
                   ],
                 ),
               ),

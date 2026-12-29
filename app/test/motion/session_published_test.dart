@@ -1,15 +1,14 @@
 import 'dart:async' show unawaited;
 
-import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tikum/core/models/models.dart' show Session;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart' show TikumTabBar;
 import 'package:tikum/core/widgets/ticket.dart';
+import 'package:tikum/features/participants/invite_friends_screen.dart';
 import 'package:tikum/features/sessions/create_session_screen.dart';
 import 'package:tikum/features/sessions/host_session_view.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
@@ -30,12 +29,10 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
   expect(finder, findsWidgets);
 }
 
-/// The app's `/session/:id` and invite routes at [location]. [host] replaces
-/// the session details with a host view of that session.
+/// The app's `/session/:id` at [location].
 Future<GoRouter> _pump(
   WidgetTester tester,
   String location, {
-  Session? host,
   bool reduced = false,
 }) async {
   tester.view.physicalSize = const Size(412, 917);
@@ -46,14 +43,8 @@ Future<GoRouter> _pump(
     routes: [
       GoRoute(
         path: '/session/:id',
-        builder: (context, state) => host != null
-            ? HostSessionView(session: host)
-            : SessionDetailScreen(sessionId: state.pathParameters['id']!),
-      ),
-      GoRoute(
-        path: '/session/:id/invite',
         builder: (context, state) =>
-            const Scaffold(body: Center(child: Text('Invite page'))),
+            SessionDetailScreen(sessionId: state.pathParameters['id']!),
       ),
     ],
   );
@@ -73,26 +64,6 @@ Future<GoRouter> _pump(
     ),
   );
   return router;
-}
-
-/// s19 (hosted by the user) with [privacy].
-Future<Session> _s19(WidgetTester tester, String privacy) async {
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        apiProvider.overrideWithValue(TikumApi(backend: fileBackedBackend())),
-      ],
-      child: MaterialApp(
-        theme: tikumTheme(),
-        home: const SessionDetailScreen(sessionId: 's19'),
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-  final s = tester
-      .widget<HostSessionView>(find.byType(HostSessionView))
-      .session;
-  return Session.fromJson({...s.toJson(), 'privacy': privacy});
 }
 
 GoRouter _router(WidgetTester tester) =>
@@ -115,22 +86,6 @@ Future<void> _showsOnce(WidgetTester tester) async {
 
 void main() {
   group('Session published', () {
-    testWidgets('friend-only toast offers Invite friends', (tester) async {
-      final friendOnly = await _s19(tester, 'friend_only');
-      await _pump(tester, '/session/s19?created=1', host: friendOnly);
-      await tester.pump();
-      await tester.pumpAndSettle();
-
-      expect(find.text('Session created'), findsOneWidget);
-      final invite = find.widgetWithText(SnackBarAction, 'Invite friends');
-      expect(invite, findsOneWidget);
-      expect(find.widgetWithText(SnackBarAction, 'Share'), findsNothing);
-
-      await tester.tap(invite);
-      await tester.pumpAndSettle();
-      expect(find.text('Invite page'), findsOneWidget);
-    });
-
     // It showed on the page that was leaving, went with it and came back.
     // Every way in goes through the app's own router and Create.
     for (final (way, open) in <(String, Future<void> Function(WidgetTester))>[
@@ -181,14 +136,6 @@ void main() {
       testWidgets('the toast shows once, after Create has left: $way', (
         tester,
       ) async {
-        var shares = 0;
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          const MethodChannel('dev.fluttercommunity.plus/share'),
-          (_) async {
-            shares++;
-            return null;
-          },
-        );
         await pumpTikumApp(tester);
         await open(tester);
         await tester.pumpAndSettle();
@@ -196,9 +143,9 @@ void main() {
         await tester.tap(find.text('Create session').last);
 
         await _showsOnce(tester);
-        await tester.tap(find.text('Share').last);
+        await tester.tap(find.widgetWithText(SnackBarAction, 'Invite'));
         await tester.pumpAndSettle();
-        expect(shares, 1);
+        expect(find.byType(InviteFriendsScreen), findsOneWidget);
       });
     }
 
@@ -214,6 +161,15 @@ void main() {
           .invalidate(sessionProvider);
       await tester.pumpAndSettle();
       expect(find.text('Session created'), findsNothing);
+    });
+
+    // Every invitation to a full session is refused.
+    testWidgets('the toast has no Invite on a full session', (tester) async {
+      await _pump(tester, '/session/s1-full?created=1');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Session created'), findsOneWidget);
+      expect(find.text('Invite'), findsNothing);
     });
 
     testWidgets('visiting the host view normally plays nothing', (

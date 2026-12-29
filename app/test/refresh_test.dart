@@ -441,7 +441,7 @@ void main() {
   // BB-05-04: the host's session page keeps its participants, so
   // Participants and Mark attendance load them again each time they open.
   for (final (id, card) in [
-    ('s19', "Manage who's going"),
+    ('s19', "Who's going"),
     // s1 is under way at the sample "now", so attendance is open.
     ('s1', 'Mark attendance'),
   ]) {
@@ -481,7 +481,7 @@ void main() {
 
     unawaited(router.push('/session/s19'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("Manage who's going"));
+    await tester.tap(find.text("Who's going"));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Invite friends'));
     await tester.pumpAndSettle();
@@ -508,7 +508,7 @@ void main() {
       final router = GoRouter.of(tester.element(find.byType(Scaffold).first));
       unawaited(router.push('/session/s19'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text("Manage who's going"));
+      await tester.tap(find.text("Who's going"));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Invite friends'));
       await tester.pumpAndSettle();

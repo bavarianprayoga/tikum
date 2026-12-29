@@ -12,12 +12,16 @@ import 'package:tikum/core/clock.dart';
 import 'package:tikum/core/models/models.dart' show Session;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/bars.dart' show TikumPageHeader;
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/rows.dart';
+import 'package:tikum/core/widgets/ticket.dart' show TikumSessionTicket;
 import 'package:tikum/features/chats/chat_screen.dart';
+import 'package:tikum/features/participants/invite_friends_screen.dart';
 import 'package:tikum/features/participants/manage_participants_screen.dart';
+import 'package:tikum/features/participants/mark_attendance_screen.dart';
 import 'package:tikum/features/sessions/host_session_view.dart';
 import 'package:tikum/features/sessions/my_sessions_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
@@ -136,8 +140,9 @@ void main() {
     await _pump(tester, const SessionDetailScreen(sessionId: 's19'));
 
     expect(find.text('Your session'), findsOneWidget);
-    expect(find.text("Manage who's going"), findsOneWidget);
-    expect(find.textContaining('2 requests waiting'), findsOneWidget);
+    expect(find.text("Who's going"), findsOneWidget);
+    expect(find.text('3 joined'), findsOneWidget);
+    expect(find.text('2 requests waiting'), findsOneWidget);
     expect(find.text('Edit'), findsOneWidget);
   });
 
@@ -204,7 +209,7 @@ void main() {
       findsOneWidget,
     );
     final button = tester.widget<TikumButton>(
-      find.widgetWithText(TikumButton, 'Reschedule & invite 1'),
+      find.widgetWithText(TikumButton, 'Reschedule'),
     );
     expect(button.onPressed, isNull);
   });
@@ -223,6 +228,12 @@ void main() {
     await tester.tap(find.text('Cancel session'));
     await tester.pumpAndSettle();
     expect(find.text('Cancel Car Meetup?'), findsOneWidget);
+    // The API also tells people who asked or were invited, so no count of
+    // who joined.
+    expect(
+      find.text("We'll let everyone know and close the chat"),
+      findsOneWidget,
+    );
     expect(
       find.text('e.g. Not enough people could join this week'),
       findsOneWidget,
@@ -239,7 +250,7 @@ void main() {
     expect(find.text('Session cancelled'), findsNothing);
     expect(transport.calls, isNot(contains(('POST', '/sessions/s17/cancel'))));
     // The session is still under minimum (not cancelled).
-    expect(find.text('2 joined, 4 needed'), findsOneWidget);
+    expect(find.text('Not enough participants yet'), findsOneWidget);
   });
 
   // sessions.md § POST /sessions/{id}/cancel: up to 300 characters, as a
@@ -294,11 +305,16 @@ void main() {
     );
     await tester.tap(find.text('Reschedule'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Reschedule & invite 1'));
+    final sheet = find.byType(RescheduleSheet);
+    // A week later (Sat 15 Nov, 14:00–16:00), as long as before.
+    expect(find.text('Sat 22 Nov, 14:00'), findsOneWidget);
+    expect(find.text('Sat 22 Nov, 16:00'), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('Reschedule')),
+    );
     await tester.pumpAndSettle();
 
     expect(transport.calls, contains(('POST', '/sessions/s17/reschedule')));
-    final sheet = find.byType(RescheduleSheet);
     expect(sheet, findsOneWidget);
     expect(
       find.descendant(
@@ -327,9 +343,12 @@ void main() {
       (
         'Reschedule',
         'Reschedule',
-        find.text('Reschedule & invite 1'),
+        find.descendant(
+          of: find.byType(RescheduleSheet),
+          matching: find.text('Reschedule'),
+        ),
         'Reschedule Car Meetup',
-        'New session created. We invited everyone who joined.',
+        'New session created',
       ),
     ]) {
       testWidgets(name, (tester) async {
@@ -409,109 +428,279 @@ void main() {
     expect(find.text('Session cancelled'), findsOneWidget);
   });
 
-  group('s19 moved to a new session', () {
-    testWidgets('at the same start, the host sees "replaced"', (tester) async {
-      final backend = await _moveS19(sameStart: true);
-      await _pump(
-        tester,
-        const SessionDetailScreen(sessionId: 's19'),
-        api: TikumApi(backend: backend),
-      );
+  // app-structure.md § Rescheduled or replaced: one text on the host's page,
+  // two in the Sessions tab and the chat.
+  group('s19 moved to a new session:', () {
+    for (final (label, sameStart, listNote, chatNote) in [
+      (
+        'at the same start',
+        true,
+        'Replaced by a new session',
+        'Coffee Cupping was replaced by a new session',
+      ),
+      (
+        'a week later',
+        false,
+        'Rescheduled to Sat 29 Nov',
+        'Coffee Cupping was rescheduled to Sat 29 Nov',
+      ),
+    ]) {
+      testWidgets(label, (tester) async {
+        final backend = await _moveS19(sameStart: sameStart);
+        await _pump(
+          tester,
+          const SessionDetailScreen(sessionId: 's19'),
+          api: TikumApi(backend: backend),
+        );
 
-      expect(find.text('This session was replaced'), findsOneWidget);
-      expect(
-        find.text('You changed the venue to Kopi Kenangan'),
-        findsOneWidget,
-      );
-      expect(find.text('REPLACED'), findsOneWidget);
-      expect(find.text('Replaced by a new session'), findsOneWidget);
-      expect(find.textContaining('escheduled'), findsNothing);
-      expect(find.text('RESCHEDULED'), findsNothing);
+        expect(find.text('Moved to a new session'), findsOneWidget);
+        expect(find.text('View new session'), findsOneWidget);
+        expect(find.text('MOVED'), findsOneWidget);
+        expect(find.textContaining('eplaced'), findsNothing);
+        expect(find.textContaining('escheduled'), findsNothing);
 
-      final old = Session.fromJson(
-        (await backend.handle('GET', '/sessions/s19'))! as Map<String, Object?>,
-      );
-      expect(listNoteOf(old), 'Replaced by a new session');
+        final old = Session.fromJson(
+          (await backend.handle('GET', '/sessions/s19'))!
+              as Map<String, Object?>,
+        );
+        expect(listNoteOf(old), listNote);
 
-      await _pumpChat(tester, backend);
-      expect(
-        find.text('Coffee Cupping was replaced by a new session'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('a week later, the host sees "rescheduled to"', (tester) async {
-      final backend = await _moveS19(sameStart: false);
-      await _pump(
-        tester,
-        const SessionDetailScreen(sessionId: 's19'),
-        api: TikumApi(backend: backend),
-      );
-
-      expect(find.text('This session was rescheduled'), findsOneWidget);
-      expect(
-        find.text('The new session is on Sat 29 Nov, 10:00'),
-        findsOneWidget,
-      );
-      expect(find.text('RESCHEDULED'), findsOneWidget);
-      expect(find.text('Rescheduled to Sat 29 Nov'), findsOneWidget);
-      expect(find.textContaining('eplaced'), findsNothing);
-
-      final old = Session.fromJson(
-        (await backend.handle('GET', '/sessions/s19'))! as Map<String, Object?>,
-      );
-      expect(listNoteOf(old), 'Rescheduled to Sat 29 Nov');
-
-      await _pumpChat(tester, backend);
-      expect(
-        find.text('Coffee Cupping was rescheduled to Sat 29 Nov'),
-        findsOneWidget,
-      );
-    });
+        await _pumpChat(tester, backend);
+        expect(find.text(chatNote), findsOneWidget);
+      });
+    }
   });
 
-  // app-structure.md § Manage participants: Mark attendance from the start
-  // until 48 hours after the end. s1 Board Game Night (hosted by the user):
-  // Fri 14 Nov, 19:00–21:00 Jakarta = 12:00–14:00 UTC.
-  group('s1 Mark attendance window', () {
+  // app-structure.md § Your session: the same parts in every state. s19
+  // Coffee Cupping: Sat 22 Nov, 10:00–12:00 Jakarta = 03:00–05:00 UTC,
+  // deadline 09:00, 3 joined, 1 reserved, 4 needed, 2 requests.
+  group('Your session,', () {
     tearDown(() => debugTikumNowOverride = null);
 
-    for (final (label, now, open) in [
-      ('10 min after the start', DateTime.utc(2025, 11, 14, 12, 10), true),
-      ('47 h after the end', DateTime.utc(2025, 11, 16, 13), true),
-      ('49 h after the end', DateTime.utc(2025, 11, 16, 15), false),
-    ]) {
-      testWidgets(
-        '$label: ${open ? 'Mark attendance' : "Manage who's going"}',
-        (tester) async {
-          debugTikumNowOverride = now;
-          await _pump(tester, const SessionDetailScreen(sessionId: 's1'));
+    final before = DateTime.utc(2025, 11, 21, 2);
+    final afterDeadline = DateTime.utc(2025, 11, 22, 2, 30);
+    final during = DateTime.utc(2025, 11, 22, 4);
+    final after = DateTime.utc(2025, 11, 22, 6);
+    const newSession = {'id': 's-new', 'start_time': '2025-11-29T03:00:00Z'};
 
-          expect(
-            find.text('Mark attendance'),
-            open ? findsOneWidget : findsNothing,
-          );
-          expect(
-            find.text("Manage who's going"),
-            open ? findsNothing : findsOneWidget,
-          );
-        },
-      );
+    for (final (
+          state,
+          now,
+          changes,
+          :tag,
+          :notice,
+          :requests,
+          :attendance,
+          :left,
+        )
+        in <
+          (
+            String,
+            DateTime,
+            Map<String, Object?>, {
+            String? tag,
+            String? notice,
+            bool requests,
+            bool attendance,
+            String? left,
+          })
+        >[
+          (
+            'before the deadline',
+            before,
+            {},
+            tag: 'REQUEST TO JOIN',
+            notice: null,
+            requests: true,
+            attendance: false,
+            left: 'Edit',
+          ),
+          (
+            'full before the deadline',
+            before,
+            {'joined_count': 5},
+            tag: null,
+            notice: null,
+            requests: true,
+            attendance: false,
+            left: 'Edit',
+          ),
+          (
+            'confirmed',
+            afterDeadline,
+            {'status': 'confirmed'},
+            tag: 'CONFIRMED',
+            notice: null,
+            requests: false,
+            attendance: false,
+            left: 'Edit',
+          ),
+          (
+            'under the minimum',
+            afterDeadline,
+            {'joined_count': 2},
+            tag: null,
+            notice: 'Not enough participants yet',
+            requests: false,
+            attendance: false,
+            left: 'Edit',
+          ),
+          (
+            'under way',
+            during,
+            {'status': 'confirmed'},
+            tag: 'ONGOING',
+            notice: null,
+            requests: false,
+            attendance: true,
+            left: null,
+          ),
+          (
+            'ended',
+            after,
+            {'status': 'finished'},
+            tag: 'ENDED',
+            notice: null,
+            requests: false,
+            attendance: true,
+            left: 'Host again',
+          ),
+          (
+            'ended, 49 hours later',
+            DateTime.utc(2025, 11, 24, 6),
+            {'status': 'finished'},
+            tag: 'ENDED',
+            notice: null,
+            requests: false,
+            attendance: false,
+            left: 'Host again',
+          ),
+          (
+            'cancelled before the deadline',
+            before,
+            {'status': 'cancelled', 'cancel_reason': 'Rain'},
+            tag: 'CANCELLED',
+            notice: 'This session was cancelled',
+            requests: false,
+            attendance: false,
+            left: null,
+          ),
+          (
+            'moved before the deadline',
+            before,
+            {'status': 'rescheduled', 'rescheduled_to': newSession},
+            tag: 'MOVED',
+            notice: 'Moved to a new session',
+            requests: false,
+            attendance: false,
+            left: null,
+          ),
+        ]) {
+      testWidgets(state, (tester) async {
+        debugTikumNowOverride = now;
+        final backend = _testBackend();
+        final s19 =
+            (await backend.handle('GET', '/sessions/s19'))!
+                as Map<String, Object?>;
+        await _pump(
+          tester,
+          HostSessionView(session: Session.fromJson({...s19, ...changes})),
+          api: TikumApi(backend: backend),
+        );
+
+        expect(
+          [
+            for (final (text, _)
+                in tester
+                    .widget<TikumSessionTicket>(find.byType(TikumSessionTicket))
+                    .tags)
+              text,
+          ],
+          ['HOST', ?tag],
+        );
+        expect(find.text('Deadline: Sat 22 Nov, 09:00'), findsOneWidget);
+        final shown = find.byType(TikumNotice);
+        expect(
+          [
+            if (shown.evaluate().isNotEmpty)
+              tester.widget<TikumNotice>(shown).title,
+          ],
+          [?notice],
+        );
+        expect(
+          [
+            for (final card in tester.widgetList<TikumNavCard>(
+              find.byType(TikumNavCard),
+            ))
+              (card.title, card.detail, card.extraDetail, card.badgeCount),
+          ],
+          [
+            (
+              "Who's going",
+              '${changes['joined_count'] ?? 3} joined',
+              requests ? '2 requests waiting' : null,
+              requests ? 2 : null,
+            ),
+            if (attendance)
+              ('Mark attendance', 'Until Mon 24 Nov, 12:00', null, null),
+          ],
+        );
+        final bar = tester.widget<TikumActionBar>(find.byType(TikumActionBar));
+        expect((bar.secondaryLabel, bar.primaryLabel), (left, 'Chat'));
+      });
     }
+  });
+
+  // app-structure.md § Who's going.
+  for (final (title, page) in [
+    ("Who's going", const ManageParticipantsScreen(sessionId: 's19')),
+    ('Attendance', const MarkAttendanceScreen(sessionId: 's19')),
+    ('Invite friends', const InviteFriendsScreen(sessionId: 's19')),
+  ]) {
+    testWidgets('$title names the session and its start', (tester) async {
+      await _pump(tester, page);
+      final header = tester.widget<TikumPageHeader>(
+        find.byType(TikumPageHeader),
+      );
+      expect(header.title, title);
+      expect(header.subtitle, 'Coffee Cupping · Sat 22 Nov, 10:00');
+    });
+  }
+
+  // s13 Futsal 5v5 is Raka's; the user joined it.
+  testWidgets('a participant gets no requests and no Invite friends', (
+    tester,
+  ) async {
+    await _pump(tester, const ManageParticipantsScreen(sessionId: 's13'));
+
+    expect(find.textContaining('spots taken'), findsOneWidget);
+    expect(find.text('Requests'), findsNothing);
+    expect(find.text('Invite friends'), findsNothing);
+  });
+
+  // The API refuses invitations to a full session (participation.md § POST
+  // /sessions/{id}/invitations). s1-full is the user's, 8 of 8.
+  testWidgets('Invite friends goes when the session is full', (tester) async {
+    await _pump(tester, const ManageParticipantsScreen(sessionId: 's1-full'));
+
+    expect(find.text('This session is full'), findsOneWidget);
+    expect(find.text('Requests'), findsOneWidget);
+    expect(find.text('Invite friends'), findsNothing);
+  });
+
+  testWidgets("a full session gives a participant no host's notice", (
+    tester,
+  ) async {
+    await _pump(tester, const ManageParticipantsScreen(sessionId: 's4-full'));
+
+    expect(find.text('30 of 30 spots taken'), findsOneWidget);
+    expect(find.text('This session is full'), findsNothing);
   });
 
   // BB-05-04: s19 Coffee Cupping (Request, hosted by the user), deadline
   // Sat 22 Nov 09:00 Jakarta = 02:00 UTC. Andre and Dita are pending.
   group('s19 requests', () {
     tearDown(() => debugTikumNowOverride = null);
-
-    TikumApproveButtons andreButtons(WidgetTester tester) =>
-        tester.widget<TikumApproveButtons>(
-          find.descendant(
-            of: find.byKey(const ValueKey('request-u-andre')),
-            matching: find.byType(TikumApproveButtons),
-          ),
-        );
 
     testWidgets('a refused approval loads the participants again', (
       tester,
@@ -553,30 +742,45 @@ void main() {
       expect(loads(), 2);
     });
 
-    testWidgets('after the deadline Approve is disabled', (tester) async {
-      debugTikumNowOverride = DateTime.utc(2025, 11, 22, 2, 30);
+    // app-structure.md § Who's going.
+    testWidgets('requests and Invite friends go at the deadline', (
+      tester,
+    ) async {
+      debugTikumNowOverride = DateTime.utc(2025, 11, 22, 1, 59);
       await _pump(tester, const ManageParticipantsScreen(sessionId: 's19'));
 
-      expect(
-        find.textContaining('Requests expired at the deadline'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Approve before'), findsNothing);
-      expect(andreButtons(tester).onApprove, isNull);
-      // Rejecting needs only a pending request (participation.md).
-      expect(andreButtons(tester).onReject, isNotNull);
+      expect(find.text('Approve before Sat 22 Nov, 09:00'), findsOneWidget);
+      expect(find.byType(TikumApproveButtons), findsNWidgets(2));
+      expect(find.text('Invite friends'), findsOneWidget);
+
+      // The page is still open when the minute turns.
+      debugTikumNowOverride = DateTime.utc(2025, 11, 22, 2);
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Requests'), findsNothing);
+      expect(find.byType(TikumApproveButtons), findsNothing);
+      expect(find.text('Invite friends'), findsNothing);
+      expect(find.text('4 of 6 spots taken'), findsOneWidget);
     });
 
-    // Ends Sat 22 Nov 12:00 Jakarta = 05:00 UTC; 49 h later the requests
-    // are long expired.
-    testWidgets('an ended session shows no request count', (tester) async {
-      debugTikumNowOverride = DateTime.utc(2025, 11, 24, 6);
-      await _pump(tester, const SessionDetailScreen(sessionId: 's19'));
+    testWidgets('a session cancelled before its deadline has none', (
+      tester,
+    ) async {
+      final backend = _testBackend();
+      await backend.handle(
+        'POST',
+        '/sessions/s19/cancel',
+        body: {'reason': 'Rain'},
+      );
+      await _pump(
+        tester,
+        const ManageParticipantsScreen(sessionId: 's19'),
+        api: TikumApi(backend: backend),
+      );
 
-      expect(find.text("Manage who's going"), findsOneWidget);
-      expect(find.textContaining('request'), findsNothing);
-      final card = tester.widget<TikumNavCard>(find.byType(TikumNavCard));
-      expect(card.badgeCount, isNull);
+      expect(find.text('Requests'), findsNothing);
+      expect(find.text('Invite friends'), findsNothing);
+      expect(find.text('4 of 6 spots taken'), findsOneWidget);
     });
   });
 }

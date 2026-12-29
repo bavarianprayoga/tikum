@@ -22,15 +22,15 @@ import '../../core/widgets/menu.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
+import 'create_widgets.dart' show SessionWhenFields;
 import 'host_pickers.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
 /// Wraps the ticket while it rises in after publishing.
 const _printKey = ValueKey('host-ticket-print');
 
-/// Opens the share sheet with the session's invite link: the options sheet's
-/// "Share link" and the toast after publishing. Friend-only sessions have no
-/// link.
+/// Opens the share sheet with the session's invite link ("Share link" in the
+/// options). Friend-only sessions have no link.
 Future<void> shareSessionInvite(BuildContext context, Session s) async {
   final text =
       '${s.name} at ${s.placeName}, ${dayTimeLabel(s.startTime)}\n'
@@ -44,13 +44,15 @@ Future<void> shareSessionInvite(BuildContext context, Session s) async {
   }
 }
 
-/// "Your session": the host's view of a session (Figma 9i upcoming, 9e
-/// under minimum after the deadline, 9u ongoing, 9w ended). Shown by
-/// SessionDetailScreen when the current user hosts the session.
+/// "Your session": the host's view of a session (app-structure.md § Your
+/// session; Figma 9i upcoming, 9e under minimum after the deadline, 9u
+/// ongoing, 9w ended). Every state has the ticket, the fee, Who's going and
+/// Chat in the same place. Shown by SessionDetailScreen when the current
+/// user hosts the session.
 ///
 /// Opened from Create as `/session/<id>?created=1`, the ticket prints out
-/// once and a toast offers the next step: Share, or Invite friends for a
-/// friend-only session. Other visits (no flag) show it as it is.
+/// once and a toast offers the next step, Invite friends. Other visits (no
+/// flag) show it as it is.
 class HostSessionView extends ConsumerStatefulWidget {
   final String? heroTag;
   const HostSessionView({
@@ -117,24 +119,16 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     super.dispose();
   }
 
-  void _showCreatedToast() {
-    final friendOnly = widget.session.isFriendOnly;
-    showTikumToast(
-      context,
-      'Session created',
-      // Friend-only sessions have no link to share.
-      actionLabel: friendOnly ? 'Invite friends' : 'Share',
-      onAction: () {
-        if (!mounted) return;
-        final s = widget.session;
-        if (friendOnly) {
-          unawaited(context.push('/session/${s.id}/invite'));
-        } else {
-          unawaited(shareSessionInvite(context, s));
-        }
-      },
-    );
-  }
+  void _showCreatedToast() => showTikumToast(
+    context,
+    'Session created',
+    // Reserved spots can fill a session before anyone joins.
+    actionLabel: widget.session.isFull ? null : 'Invite',
+    onAction: () {
+      if (!mounted) return;
+      unawaited(context.push('/session/${widget.session.id}/invite'));
+    },
+  );
 
   /// After publishing, [ticket] feeds out from under the header once, like a
   /// printed ticket: its bottom edge leads, and what's under it on the page
@@ -180,12 +174,6 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     final onOptions = widget.onOptions;
     final participants = ref.watch(participantsProvider(s.id)).value;
     final requests = participants?.requests.length ?? 0;
-    // A replaced session's banner names the new values ("You changed the
-    // venue to GOR Cilandak."), so it reads the replacement.
-    final to = s.rescheduledTo;
-    final replacement = (to != null && s.isReplaced)
-        ? ref.watch(sessionProvider(to.id)).value
-        : null;
 
     return Scaffold(
       appBar: TikumPageHeader(title: 'Your session', actionMenu: onOptions),
@@ -195,7 +183,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: TikumSpace.lg,
           children: [
-            ..._notices(context, s, replacement),
+            ?_notice(context, s),
             _print(_ticket(s)),
             TikumFeeSummary(
               heroTag: widget.heroTag,
@@ -203,7 +191,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
               amount: feeSummaryAmount(s),
               detail: feeSummaryDetail(s),
             ),
-            _navCard(context, ref, s, requests),
+            ..._navCards(context, ref, s, requests),
           ],
         ),
       ),
@@ -211,51 +199,39 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     );
   }
 
-  List<Widget> _notices(BuildContext context, Session s, Session? replacement) {
+  /// Only when the session won't take place, or needs the host's decision.
+  Widget? _notice(BuildContext context, Session s) {
     if (s.isCancelled) {
       final reason = cancelReasonLabel(s);
-      return [
-        TikumNotice(
-          title: 'This session was cancelled',
-          body: reason == null ? null : reasonLine(reason),
-        ),
-      ];
+      return TikumNotice(
+        title: 'This session was cancelled',
+        body: reason == null ? null : reasonLine(reason),
+      );
     }
     if (s.isRescheduled) {
       final to = s.rescheduledTo;
-      return [
-        TikumNotice(
-          tone: TikumTone.neutral,
-          icon: TikumIcons.repeat,
-          title: s.isReplaced
-              ? 'This session was replaced'
-              : 'This session was rescheduled',
-          body: s.isReplaced
-              ? replacementNote('You', s.replacementChanges, replacement)
-              : to == null
-              ? null
-              : 'The new session is on ${dayTimeLabel(to.startTime)}',
-          linkLabel: to == null ? null : 'View new session',
-          onLink: to == null ? null : () => context.push('/session/${to.id}'),
-        ),
-      ];
+      return TikumNotice(
+        tone: TikumTone.neutral,
+        icon: TikumIcons.repeat,
+        title: 'Moved to a new session',
+        linkLabel: to == null ? null : 'View new session',
+        onLink: to == null ? null : () => context.push('/session/${to.id}'),
+      );
     }
     if (isUnderMinimum(s)) {
-      return [
-        TikumNotice(
-          title: '${s.takenCount} joined, ${s.minParticipants} needed',
-          body:
-              'Choose before ${dayTimeLabel(s.startTime)}, or Tikum cancels '
-              'it',
-          secondaryLabel: 'Cancel session',
-          secondaryTone: TikumTone.alert,
-          onSecondary: () => showCancelSessionDialog(context, s),
-          primaryLabel: 'Reschedule',
-          onPrimary: () => showRescheduleSheet(context, s),
-        ),
-      ];
+      return TikumNotice(
+        title: 'Not enough participants yet',
+        body:
+            'Reschedule or cancel before ${dayTimeLabel(s.startTime)}, or '
+            'Tikum cancels it',
+        secondaryLabel: 'Cancel session',
+        secondaryTone: TikumTone.alert,
+        onSecondary: () => showCancelSessionDialog(context, s),
+        primaryLabel: 'Reschedule',
+        onPrimary: () => showRescheduleSheet(context, s),
+      );
     }
-    return const [];
+    return null;
   }
 
   Widget _ticket(Session s) {
@@ -271,7 +247,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
         TikumInfoRow(
           icon: TikumIcons.calendar,
           title: sessionRangeLabel(s),
-          detail: _whenDetail(s),
+          detail: 'Deadline: ${dayTimeLabel(s.confirmationDeadline)}',
         ),
         sessionLocationRow(
           s,
@@ -285,7 +261,8 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     );
   }
 
-  Widget _navCard(
+  /// Who's going, and Mark attendance under it while the host can.
+  List<Widget> _navCards(
     BuildContext context,
     WidgetRef ref,
     Session s,
@@ -298,57 +275,46 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
       context.push('/session/${s.id}/$page');
     }
 
-    // An open session at its start is about to be auto-cancelled, so only
-    // a confirmed or finished one has attendance (as the API's
-    // `Session.attendanceWindowOpen`).
-    if (s.isAttendanceOpen) {
-      return TikumNavCard(
-        icon: TikumIcons.check,
-        title: 'Mark attendance',
+    final waiting = s.takesPeople && requests > 0;
+    return [
+      TikumNavCard(
+        icon: TikumIcons.users,
+        title: "Who's going",
         detail: '${s.joinedCount} joined',
-        onTap: () => open('attendance'),
-      );
-    }
-    // Waiting requests matter only before the start.
-    final showRequests = requests > 0 && s.isUpcoming;
-    final parts = [
-      '${s.takenCount} joined',
-      if (s.reservedSlots > 0) 'incl. ${s.reservedSlots} reserved',
-      if (showRequests)
-        requests == 1 ? '1 request waiting' : '$requests requests waiting',
+        extraDetail: !waiting
+            ? null
+            : requests == 1
+            ? '1 request waiting'
+            : '$requests requests waiting',
+        badgeCount: waiting ? requests : null,
+        onTap: () => open('participants'),
+      ),
+      // An open session at its start is about to be auto-cancelled, so only
+      // a confirmed or finished one has attendance (as the API's
+      // `Session.attendanceWindowOpen`).
+      if (s.isAttendanceOpen)
+        TikumNavCard(
+          icon: TikumIcons.check,
+          title: 'Mark attendance',
+          detail: 'Until ${dayTimeLabel(s.attendanceClosesAt)}',
+          onTap: () => open('attendance'),
+        ),
     ];
-    return TikumNavCard(
-      icon: TikumIcons.users,
-      title: "Manage who's going",
-      detail: parts.take(2).join(' · '),
-      extraDetail: parts.length == 3 ? parts.last : null,
-      badgeCount: showRequests ? requests : null,
-      onTap: () => open('participants'),
-    );
   }
 
+  /// Chat, with Edit before the start or Host again after the end to its
+  /// left.
   Widget _actionBar(BuildContext context, WidgetRef ref, Session s) {
-    void chat() => openSessionChat(context, ref, s);
-
-    if (s.isInactive) {
-      return TikumActionBar(primaryLabel: 'View chat', onPrimary: chat);
-    }
-    if (s.isEnded) {
-      return TikumActionBar(
-        secondaryLabel: 'Chat',
-        onSecondary: chat,
-        primaryLabel: 'Host again',
-        onPrimary: () => context.push('/create/new?hostAgain=${s.id}'),
-      );
-    }
-    if (s.isOngoing) {
-      return TikumActionBar(primaryLabel: 'Chat', onPrimary: chat);
-    }
+    final (label, page) = s.isUpcoming
+        ? ('Edit', '/session/${s.id}/edit')
+        : s.isEnded
+        ? ('Host again', '/create/new?hostAgain=${s.id}')
+        : (null, null);
     return TikumActionBar(
-      secondaryLabel: 'Edit',
-      onSecondary: () => context.push('/session/${s.id}/edit'),
+      secondaryLabel: label,
+      onSecondary: page == null ? null : () => context.push(page),
       primaryLabel: 'Chat',
-      onPrimary: chat,
+      onPrimary: () => openSessionChat(context, ref, s),
     );
   }
 }
@@ -364,54 +330,38 @@ bool isUnderMinimum(Session s) =>
     s.isPastDeadline &&
     s.takenCount < s.minParticipants;
 
-String? _privacyTag(Session s) => switch (s.privacy) {
-  'request' => 'REQUEST TO JOIN',
-  'open' => 'OPEN',
-  'friend_only' => 'FRIENDS ONLY',
-  _ => null,
-};
-
+/// HOST, then the session's status. Until it has one, who can join; nothing
+/// once nobody can (full, or past the deadline).
 List<(String, TikumTagStyle)> _hostTags(Session s) {
-  if (s.isCancelled) return const [('CANCELLED', TikumTagStyle.strong)];
-  if (s.isRescheduled) {
-    return [(s.isReplaced ? 'REPLACED' : 'RESCHEDULED', TikumTagStyle.strong)];
-  }
-  final String? second;
-  if (s.isEnded) {
-    second = 'ENDED';
-  } else if (s.isConfirmed && !s.isOngoing) {
-    second = 'CONFIRMED';
-  } else {
-    second = _privacyTag(s);
-  }
+  final second = s.isCancelled
+      ? 'CANCELLED'
+      : s.isRescheduled
+      ? 'MOVED'
+      : s.isEnded
+      ? 'ENDED'
+      : s.isOngoing
+      ? 'ONGOING'
+      : s.isConfirmed
+      ? 'CONFIRMED'
+      : s.isFull || s.isPastDeadline
+      ? null
+      : switch (s.privacy) {
+          'request' => 'REQUEST TO JOIN',
+          'open' => 'OPEN',
+          'friend_only' => 'FRIENDS ONLY',
+          _ => null,
+        };
   return [
     ('HOST', TikumTagStyle.strong),
     if (second != null) (second, TikumTagStyle.outline),
   ];
 }
 
-String _whenDetail(Session s) {
-  if (s.isCancelled) return 'Cancelled';
-  if (s.isRescheduled) return rescheduledLabel(s);
-  if (s.isEnded) return 'Ended at ${timeLabel(s.endTime)}';
-  if (s.isOngoing) return 'Happening now, until ${timeLabel(s.endTime)}';
-  if (s.isPastDeadline) {
-    return 'Deadline was ${dayTimeLabel(s.confirmationDeadline)}';
-  }
-  return 'Deadline: ${dayTimeLabel(s.confirmationDeadline)}';
-}
-
-/// Participants other than the host.
-int _othersCount(Session s) {
-  final n = s.joinedCount - 1;
-  return n < 0 ? 0 : n;
-}
-
 // ---------------------------------------------------------------- reschedule
 
 /// Opens the reschedule sheet (10c). On success the new session replaces
-/// the current one and a toast confirms the invitations. [initialStart]
-/// overrides the suggested start (one week later).
+/// the current one. [initialStart] overrides the suggested start (one week
+/// later).
 Future<void> showRescheduleSheet(
   BuildContext context,
   Session session, {
@@ -423,7 +373,7 @@ Future<void> showRescheduleSheet(
         RescheduleSheet(session: session, initialStart: initialStart),
   );
   if (created == null || !context.mounted) return;
-  const message = 'New session created. We invited everyone who joined.';
+  const message = 'New session created';
   final router = GoRouter.maybeOf(context);
   if (router == null) {
     showTikumToast(context, message);
@@ -434,7 +384,7 @@ Future<void> showRescheduleSheet(
 }
 
 /// Bottom sheet: new start and end, confirmation deadline, auto-cancel and
-/// "Reschedule & invite N". Pops with the new [Session].
+/// Reschedule. Pops with the new [Session].
 class RescheduleSheet extends ConsumerStatefulWidget {
   const RescheduleSheet({super.key, required this.session, this.initialStart});
 
@@ -472,26 +422,6 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
   bool get _deadlinePassed =>
       !_start.subtract(Duration(hours: _deadlineHours)).isAfter(tikumNow());
 
-  Future<void> _pickStart() async {
-    final picked = await pickJakartaDateTime(context, _start);
-    if (picked == null || !mounted) return;
-    final duration = _end.difference(_start);
-    setState(() {
-      _start = picked;
-      _end = picked.add(duration);
-    });
-  }
-
-  Future<void> _pickEnd() async {
-    final picked = await pickJakartaEndTime(
-      context,
-      start: _start,
-      current: _end,
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _end = picked);
-  }
-
   Future<void> _pickDeadline() async {
     final picked = await pickDeadlineHours(context, _deadlineHours);
     if (picked == null || !mounted) return;
@@ -526,7 +456,6 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final others = _othersCount(s);
     final keyboard = MediaQuery.of(context).viewInsets.bottom;
     final blocked = _startPassed || _deadlinePassed || _saving;
 
@@ -572,30 +501,14 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                         ),
                       ],
                     ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: HostPickerField(
-                            label: 'Start time',
-                            value: dayTimeLabel(_start),
-                            errorText: _startPassed
-                                ? startTooSoonMessage
-                                : null,
-                            onTap: _pickStart,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: HostPickerField(
-                            label: 'End time',
-                            value: timeLabel(_end),
-                            onTap: _pickEnd,
-                          ),
-                        ),
-                      ],
+                    SessionWhenFields(
+                      start: _start,
+                      end: _end,
+                      startError: _startPassed ? startTooSoonMessage : null,
+                      onChanged: (start, end) => setState(() {
+                        _start = start;
+                        _end = end;
+                      }),
                     ),
                     HostPickerField(
                       label: 'Confirmation deadline',
@@ -615,9 +528,7 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                     ),
                     if (_error case final error?) TikumErrorLine(error),
                     TikumButton(
-                      label: others > 0
-                          ? 'Reschedule & invite $others'
-                          : 'Reschedule',
+                      label: 'Reschedule',
                       onPressed: blocked ? null : _submit,
                       busy: _saving,
                     ),
@@ -720,21 +631,13 @@ class _CancelSessionDialogState extends ConsumerState<CancelSessionDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.session;
-    final others = _othersCount(s);
-    final String body;
-    if (others == 0) {
-      body = 'No one else has joined yet. The chat closes.';
-    } else {
-      final who = others == 1 ? '1 person' : '$others people';
-      body = "We'll tell $who, and the chat closes";
-    }
-
     return PopScope(
       canPop: !_saving,
       child: TikumDialog(
-        title: 'Cancel ${s.name}?',
-        body: body,
+        title: 'Cancel ${widget.session.name}?',
+        // Also people with a pending request or invitation (sessions.md §
+        // POST /sessions/{id}/cancel).
+        body: "We'll let everyone know and close the chat",
         cancelLabel: 'Keep session',
         onCancel: () => Navigator.of(context).maybePop(),
         confirmLabel: 'Cancel session',

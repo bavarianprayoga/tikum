@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/models/models.dart'
-    show AttendanceRecord, ParticipantEntry, Session;
+import '../../core/models/models.dart' show ParticipantEntry;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -20,8 +19,8 @@ import 'participant_avatars.dart';
 
 /// Mark attendance: the joined participants A–Z, each checked (= came) by
 /// default, with Check all; saved with PUT /sessions/{id}/attendance. Figma
-/// 11b still shows Came / No-show toggles; app-structure.md § Manage
-/// participants wins.
+/// 11b still shows Came / No-show toggles; app-structure.md § Who's
+/// going wins.
 class MarkAttendanceScreen extends ConsumerStatefulWidget {
   const MarkAttendanceScreen({super.key, required this.sessionId});
 
@@ -42,18 +41,6 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
 
   bool _cameOf(ParticipantEntry e) => _came[e.id] ?? e.attended ?? true;
 
-  /// "Attended 7 of 9, will be 7 of 10" for a new no-show. The record of
-  /// someone marked before already counts this session: a saved no-show
-  /// changes nothing, and a saved "came" turns into one.
-  String _subtitle(ParticipantEntry e) {
-    if (_cameOf(e) || e.attended == false) return e.subtitle;
-    final AttendanceRecord(:attended, :recorded) = e.attendance;
-    final after = e.attended == null
-        ? AttendanceRecord(attended: attended, recorded: recorded + 1)
-        : AttendanceRecord(attended: attended - 1, recorded: recorded);
-    return 'Attended ${e.attendance.label}, will be ${after.label}';
-  }
-
   Future<void> _save(List<ParticipantEntry> people) async {
     setState(() => _saving = true);
     try {
@@ -65,12 +52,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       await Future<void>.delayed(TikumMotion.doneHold);
       if (!mounted) return;
       final navigator = Navigator.of(context);
-      unawaited(
-        toastAfterLeaving(
-          navigator,
-          'Attendance saved. You can change it for 48 hours.',
-        ),
-      );
+      unawaited(toastAfterLeaving(navigator, 'Attendance saved'));
       unawaited(navigator.maybePop());
     } on TikumApiException catch (e) {
       if (!mounted) return;
@@ -79,15 +61,10 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     }
   }
 
-  String? _headerSubtitle(Session? s) {
-    if (s == null) return null;
-    final verb = s.isEnded ? 'ended' : 'ends';
-    return '${s.name} · $verb ${timeLabel(s.endTime)}';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(sessionProvider(widget.sessionId)).value;
+    final sessionAsync = ref.watch(sessionProvider(widget.sessionId));
+    final session = sessionAsync.value;
     final async = ref.watch(participantsProvider(widget.sessionId));
     final participants = async.value;
     final people =
@@ -100,19 +77,19 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
         );
 
     final Widget? body;
-    if (participants != null) {
+    if (session != null && participants != null) {
       body = SingleChildScrollView(
         padding: TikumInsets.pageAboveBar,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const TikumNotice(
+            TikumNotice(
               tone: TikumTone.neutral,
               icon: TikumIcons.info,
               title: "Uncheck anyone who didn't come",
               body:
-                  "No-shows show on people's profiles. You can change "
-                  'them for 48 hours.',
+                  "No-shows show on people's profiles. You can change them "
+                  'until ${dayTimeLabel(session.attendanceClosesAt)}.',
             ),
             const SizedBox(height: TikumSpace.sm),
             if (people.isNotEmpty)
@@ -150,7 +127,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                     avatarColor: avatarColorFor(e.id),
                     photoUrl: e.user.photoUrl,
                     name: e.user.name,
-                    subtitle: _subtitle(e),
+                    subtitle: e.subtitle,
                     trailing: Checkbox(
                       value: _cameOf(e),
                       activeColor: context.colors.ink,
@@ -167,11 +144,18 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
           ],
         ),
       );
-    } else if (async.hasError) {
+    } else if (async.hasError || sessionAsync.hasError) {
       body = TikumLoadError(
         title: "Couldn't load who's going",
-        retrying: async.isLoading,
-        onRetry: () => ref.invalidate(participantsProvider(widget.sessionId)),
+        retrying: async.isLoading || sessionAsync.isLoading,
+        onRetry: () {
+          if (sessionAsync.hasError) {
+            ref.invalidate(sessionProvider(widget.sessionId));
+          }
+          if (async.hasError) {
+            ref.invalidate(participantsProvider(widget.sessionId));
+          }
+        },
       );
     } else {
       body = null;
@@ -180,7 +164,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     return Scaffold(
       appBar: TikumPageHeader(
         title: 'Attendance',
-        subtitle: _headerSubtitle(session),
+        subtitle: sessionSubtitle(session),
       ),
       body: TikumHandoff(
         skeleton: const Padding(
@@ -191,7 +175,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       ),
       bottomNavigationBar: TikumActionBar(
         primaryLabel: 'Save attendance',
-        onPrimary: participants == null || people.isEmpty || _saving
+        onPrimary: session == null || people.isEmpty || _saving
             ? null
             : () => _save(people),
         primaryBusy: _saving && !_done,

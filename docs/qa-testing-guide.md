@@ -94,7 +94,7 @@ app/lib/
     ├── home/              Home tab
     ├── discover/          Discover tab, category pages, the filter sheet
     ├── sessions/          Create, edit, drafts, location picker, session page, Sessions tab
-    ├── participants/      Manage who's going, invite friends, mark attendance
+    ├── participants/      Who's going, invite friends, mark attendance
     ├── chats/             Social tab, message requests, chat screen, media viewer, new message and group
     ├── notifications/     Notifications screen
     └── users/             Profiles, friends, settings, blocked users, report sheet
@@ -159,7 +159,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 4. Find and join (as the joiner account)
 
 - [ ] Join the Open session: the slot count goes up, the session appears in the Sessions tab and its chat appears in Social.
-- [ ] Request to join the Request session: it shows as pending. As the host, approve it in Manage who's going.
+- [ ] Request to join the Request session: it shows as pending. As the host, approve it in Who's going.
 - [ ] The Friends only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
 - [ ] Join and Request to join open a confirmation popup first, on free and paid sessions. Cancel joins nothing.
 - [ ] Leave asks for a reason and works until the session starts, after the deadline too. The host sees the reason in the notification. After the start, the button reads Contact host ([app-structure § Session page](frontend/app-structure.md#session-page)).
@@ -169,11 +169,12 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 5. Host tools (as the host account)
 
-- [ ] Manage who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count.
-- [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Create a new session?" and, on confirm, the old session shows Rescheduled or Replaced with the wording in [app-structure § Rescheduled or replaced](frontend/app-structure.md#rescheduled-or-replaced).
+- [ ] Your session keeps the same parts in every state, with Chat always in the bar ([app-structure § Your session](frontend/app-structure.md#your-session)).
+- [ ] Who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count. On a full session Approve is off and Invite friends is gone, until the maximum is raised in Edit session. At the confirmation deadline the requests and Invite friends go, also while the page is open, and the list of who joined stays.
+- [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Create a new session?" and, on confirm, the old session shows Moved on the host's page, and Rescheduled or Replaced on a participant's, with the wording in [app-structure § Rescheduled or replaced](frontend/app-structure.md#rescheduled-or-replaced).
 - [ ] Cancel session (from the options of any upcoming session you host, or the under-minimum notice): a reason is required, participants see it, and the chat becomes read-only.
 - [ ] Reschedule appears only for a session under its minimum after the deadline. It creates a new session and invites the old participants.
-- [ ] After a session ends: Host again opens Create pre-filled ([app-structure § Host again](frontend/app-structure.md#host-again)), and Mark attendance (A–Z, Check all, uncheck no-shows) works until 48 hours after the end.
+- [ ] After a session ends: Host again opens Create pre-filled ([app-structure § Host again](frontend/app-structure.md#host-again)), and Mark attendance (A–Z, Check all, uncheck no-shows) sits under Who's going from the start until 48 hours after the end.
 
 ### 6. Friends, profiles and safety
 
