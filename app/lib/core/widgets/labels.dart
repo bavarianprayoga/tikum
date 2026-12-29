@@ -5,19 +5,10 @@ import '../theme.dart';
 import 'image.dart';
 import 'motion_widgets.dart';
 
-enum TikumTagStyle {
-  strong,
-  neutral,
-  category,
-  alert,
-  accent,
-  outline,
-  open,
-  ongoing,
-}
+enum TikumTagStyle { strong, category, alert, outline, open, ongoing }
 
-/// Uppercase Barlow Condensed label. accent and outline always render Small;
-/// others Regular unless small = true.
+/// Uppercase Barlow Condensed label. outline always renders Small; others
+/// Regular unless small = true.
 class TikumTag extends StatelessWidget {
   const TikumTag(
     this.label, {
@@ -35,10 +26,7 @@ class TikumTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isOutline = style == TikumTagStyle.outline;
-    final isSmall =
-        small ||
-        style == TikumTagStyle.accent ||
-        style == TikumTagStyle.outline;
+    final isSmall = small || isOutline;
 
     final Color? fill;
     final Color textColor;
@@ -47,18 +35,12 @@ class TikumTag extends StatelessWidget {
       case TikumTagStyle.strong:
         fill = colors.ink;
         textColor = colors.onInk;
-      case TikumTagStyle.neutral:
-        fill = colors.surfaceMuted;
-        textColor = colors.ink;
       case TikumTagStyle.category:
         fill = TikumColors.category(categorySlug ?? 'others');
         textColor = TikumColors.onColor;
       case TikumTagStyle.alert:
         fill = TikumColors.alert;
         textColor = TikumColors.onColor;
-      case TikumTagStyle.accent:
-        fill = context.colors.accent;
-        textColor = context.colors.onAccent;
       case TikumTagStyle.outline:
         fill = null;
         textColor = colors.inkMuted;

@@ -13,14 +13,15 @@ import 'package:tikum/features/sessions/edit_session_screen.dart';
 
 import 'test_app.dart';
 
-/// Answers from the sample backend, but refuses PATCH /sessions/s19 and
-/// POST /sessions/s19/reschedule with a `400 VALIDATION_FAILED` on
+/// Answers from the sample backend, but refuses [refused] with a
+/// `400 VALIDATION_FAILED` on
 /// `max_participants`, `address`, `description`, `category_id` and
 /// `confirmation_deadline` (conventions.md § Errors).
 class _RefusingTransport implements ApiTransport {
-  _RefusingTransport(this._backend);
+  _RefusingTransport(this._backend, this.refused);
 
   final SampleBackend _backend;
+  final (String method, String path) refused;
 
   @override
   Future<Object?> request(
@@ -29,8 +30,7 @@ class _RefusingTransport implements ApiTransport {
     Map<String, String>? query,
     Object? body,
   }) {
-    if ((method == 'PATCH' && path == '/sessions/s19') ||
-        (method == 'POST' && path == '/sessions/s19/reschedule')) {
+    if ((method, path) == refused) {
       throw const TikumApiException(
         400,
         'Some details need fixing.',
@@ -49,7 +49,12 @@ class _RefusingTransport implements ApiTransport {
 }
 
 Finder _errorUnder(String label) => find.descendant(
-  of: find.widgetWithText(TikumTextField, label),
+  of: find.ancestor(
+    of: find.text(label),
+    matching: find.byWidgetPredicate(
+      (w) => w is TikumTextField || w is SessionPickerField,
+    ),
+  ),
   matching: find.text(apiFieldError),
 );
 
@@ -72,7 +77,15 @@ void main() {
         ProviderScope(
           overrides: [
             apiProvider.overrideWithValue(
-              TikumApi(backend: backend, live: _RefusingTransport(backend)),
+              TikumApi(
+                backend: backend,
+                live: _RefusingTransport(
+                  backend,
+                  newSession
+                      ? ('POST', '/sessions/s19/reschedule')
+                      : ('PATCH', '/sessions/s19'),
+                ),
+              ),
             ),
           ],
           child: MaterialApp(
@@ -131,7 +144,7 @@ void main() {
 
       expect(_errorUnder('Confirmation deadline'), findsOneWidget);
       final deadline = find.widgetWithText(
-        TikumTextField,
+        SessionPickerField,
         'Confirmation deadline',
       );
       await tester.ensureVisible(deadline);

@@ -258,6 +258,18 @@ void main() {
     expect(tokens.refreshes, 0);
   });
 
+  // Edit session names these in its dialog (sessions.md § Published sessions).
+  test('reads the fields that need a new session', () async {
+    adapter.reply(409, {
+      'code': 'IMPORTANT_CHANGE',
+      'message': 'These changes create a new session.',
+      'important_fields': ['place_name', 'area_id'],
+    });
+
+    final error = await failure(client.request('PATCH', '/sessions/s1'));
+    expect(error.importantFields, ['place_name', 'area_id']);
+  });
+
   test(
     'a code without copy shows the generic copy, never the API message',
     () async {

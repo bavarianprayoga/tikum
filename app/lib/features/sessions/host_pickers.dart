@@ -1,14 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
-import '../../core/motion.dart';
-import '../../core/theme.dart';
 import '../../core/widgets/feedback.dart';
-import '../../core/widgets/inputs.dart';
-import '../../core/widgets/motion_widgets.dart';
+import '../../core/widgets/host_widgets.dart' show TikumToggleRow;
 import '../../core/widgets/rows.dart';
 
-/// Pickers shared by the host screens (edit session, reschedule sheet).
+/// Fields shared by the host screens (session forms, reschedule sheet).
 /// Every time is picked and shown as Asia/Jakarta wall-clock time.
 
 /// Hours before the start the confirmation deadline can be set to.
@@ -129,140 +126,22 @@ Future<int?> pickDeadlineHours(BuildContext context, int current) {
   );
 }
 
-/// Read-only TikumTextField that shows [value] and calls [onTap] (date,
-/// time, deadline, category and location pickers).
-class HostPickerField extends StatefulWidget {
-  const HostPickerField({
+/// The auto-cancel switch of the session forms and the reschedule sheet.
+class AutoCancelRow extends StatelessWidget {
+  const AutoCancelRow({
     super.key,
-    required this.label,
     required this.value,
-    required this.onTap,
-    this.hint,
-    this.errorText,
-    this.helperText,
-    this.tagLabel,
+    required this.onChanged,
   });
 
-  final String label;
-  final String? value;
-  final String? hint;
-  final String? errorText;
-  final String? helperText;
-  final String? tagLabel;
-  final VoidCallback? onTap;
+  final bool value;
+  final ValueChanged<bool> onChanged;
 
   @override
-  State<HostPickerField> createState() => _HostPickerFieldState();
-}
-
-class _HostPickerFieldState extends State<HostPickerField>
-    with SingleTickerProviderStateMixin {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.value ?? '',
+  Widget build(BuildContext context) => TikumToggleRow(
+    label: 'Auto-cancel if too few join',
+    description: "Cancel if the minimum isn't reached by the deadline",
+    value: value,
+    onChanged: onChanged,
   );
-
-  /// The value shown before the last change, fading out while [_swap] runs.
-  String? _previous;
-
-  /// Runs 0 → 1 (short) when the value changes; starts finished.
-  late final AnimationController _swap = AnimationController(
-    vsync: this,
-    duration: TikumMotion.short,
-    value: 1,
-  );
-
-  @override
-  void didUpdateWidget(HostPickerField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.value != oldWidget.value) {
-      _previous = oldWidget.value;
-      _controller.text = widget.value ?? '';
-      _swap
-        ..duration = TikumMotion.fadeOf(context, TikumMotion.short)
-        ..forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _swap.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  /// The new value rises 4 px into place and fades in while the old one
-  /// fades out upwards, gone halfway through (only fades under reduced
-  /// motion).
-  Widget _crossfade(Widget field) {
-    final rise = TikumMotion.reduced(context) ? 0.0 : 4.0;
-    final style = TikumText.body14.copyWith(
-      height: 20 / 14,
-      color: context.colors.ink,
-    );
-    return AnimatedBuilder(
-      animation: _swap,
-      child: field,
-      builder: (context, field) {
-        final t = _swap.value;
-        final movedIn = TikumMotion.enter.transform(t);
-        final movedOut = TikumMotion.exit.transform(t);
-        final old = _previous;
-        return Stack(
-          alignment: AlignmentDirectional.centerStart,
-          children: [
-            if (old != null && old.isNotEmpty && _swap.isAnimating)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: TikumMotion.fadeAway.transform(1 - t),
-                      child: Transform.translate(
-                        offset: Offset(0, -rise * movedOut),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            old,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: style,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Opacity(
-              opacity: TikumMotion.fade.transform(t),
-              child: Transform.translate(
-                offset: Offset(0, rise * (1 - movedIn)),
-                child: field,
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // A value that moves (End after picking Start) crossfades and tints the
-    // border for 400 ms.
-    return TikumChangeFlash(
-      value: widget.value,
-      builder: (context, flashing) => TikumTextField(
-        label: widget.label,
-        hint: widget.hint,
-        controller: _controller,
-        errorText: widget.errorText,
-        helperText: widget.helperText,
-        tagLabel: widget.tagLabel,
-        readOnly: true,
-        onTap: widget.onTap,
-        highlightColor: flashing ? TikumChangeFlash.tintOf(context) : null,
-        fieldWrapper: _crossfade,
-      ),
-    );
-  }
 }

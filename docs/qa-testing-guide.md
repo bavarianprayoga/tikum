@@ -150,7 +150,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 3. Create a session (as the host account)
 
 - [ ] Every field follows [app-structure § Create session](frontend/app-structure.md#create-session). Try the edges: a start less than 1 hour away, a minimum above the maximum, a Split total with reserved spots, an Others session without an activity.
-- [ ] The Split total preview matches the example (Rp500k for 5–10 participants shows Rp50k–Rp100k).
+- [ ] The Split total preview matches the example (Rp500k for 5–10 participants shows "Rp50k–100k / person").
 - [ ] Location picker: search a venue, drag the pin, change the area (only the 6 nearest), edit the venue details, save.
 - [ ] Use current location (the button on the map, and the row in the search) moves the pin to where you are. With location off or denied, it says "Couldn't get your location".
 - [ ] Drafts: change a field, press X, choose Save as draft. + on the bottom bar now opens the drafts sheet. Delete a draft and Undo it.
@@ -171,7 +171,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 - [ ] The host's session page keeps the same parts in every state, with the description and with Chat always in the bar ([app-structure § The host's page](frontend/app-structure.md#the-hosts-page)).
 - [ ] Who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count. On a full session Approve is off and Invite friends is gone, until the maximum is raised in Edit session. At the confirmation deadline the requests and Invite friends go, also while the page is open, and the list of who joined stays.
-- [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Move Futsal Night to a new session?" and, on confirm, the old session says "Moved to a new session" with what changed, and the new one links back to it ([app-structure § Moved to a new session](frontend/app-structure.md#moved-to-a-new-session)).
+- [ ] Edit session: a small change (the description) saves in place. The form itself never warns. Saving an important change (venue, time, a higher fee) asks "Move Futsal Night to a new session?" and names what changed. On confirm, the old session says "Moved to a new session" with what changed, and the new one links back to it ([app-structure § Moved to a new session](frontend/app-structure.md#moved-to-a-new-session)).
 - [ ] Cancel session (from the options of any upcoming session you host, or the under-minimum notice): a reason is required, participants see it, and the chat becomes read-only.
 - [ ] Reschedule appears only for a session under its minimum after the deadline. It creates a new session and invites the old participants.
 - [ ] After a session ends: Host again opens Create pre-filled ([app-structure § Host again](frontend/app-structure.md#host-again)), and Mark attendance (A–Z, Check all, uncheck no-shows) sits under Who's going from the start until 48 hours after the end.

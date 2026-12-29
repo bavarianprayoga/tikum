@@ -198,12 +198,7 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.session('9w Ended', 's22'),
       _Frame.push('10a Edit session', '/session/s19/edit'),
       _Frame.push(
-        '10e Edit session (scrolled)',
-        '/session/s19/edit',
-        hint: 'Scroll down to the Creates a new session fields',
-      ),
-      _Frame.push(
-        '10b Create a new session?',
+        '10b Move to a new session?',
         '/session/s19/edit',
         hint: 'Change the start time, then tap "Save changes"',
       ),

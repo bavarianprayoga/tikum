@@ -248,7 +248,7 @@ void main() {
       GoRouter.of(page).go('/create/new?$from');
       await tester.pumpAndSettle();
       if (from.startsWith('draft')) {
-        await tester.tap(find.text('Add a cover photo'));
+        await tester.tap(find.text('Cover photo'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Choose a photo'));
         await tester.pumpAndSettle();
@@ -406,7 +406,7 @@ void main() {
 
     expect(find.byType(CreateSessionScreen), findsNothing);
     expect(
-      find.text('Created earlier without your last changes'),
+      find.text('This session was already created. Check the details.'),
       findsOneWidget,
     );
     expect(find.text('Board Game Night'), findsWidgets);
@@ -430,7 +430,10 @@ void main() {
 
     expect(transport.patches, isEmpty);
     expect(find.byType(CreateSessionScreen), findsNothing);
-    expect(find.text('This session was already created'), findsOneWidget);
+    expect(
+      find.text('This session was already created. Check the details.'),
+      findsOneWidget,
+    );
     expect(find.text('Board Game Night'), findsWidgets);
   });
 
@@ -465,9 +468,9 @@ void main() {
     await tester.tap(find.text('Create session').last);
     await tester.pump();
 
-    await tester.ensureVisible(find.text('Change photo'));
+    await tester.ensureVisible(find.text('Cover photo'));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Change photo'));
+    await tester.tap(find.text('Cover photo'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Choose a photo'), findsNothing);
 
@@ -527,7 +530,7 @@ void main() {
         (backend) => transport = _Transport(backend),
         uploader: _OfflineUploader(),
       );
-      await tester.tap(find.text('Add a cover photo'));
+      await tester.tap(find.text('Cover photo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Choose a photo'));
       await tester.pumpAndSettle();
@@ -538,7 +541,7 @@ void main() {
       expect(find.byType(CreateSessionScreen), findsOneWidget);
       expect(find.text(connectionErrorMessage), findsOneWidget);
 
-      await tester.tap(find.text('Change photo'));
+      await tester.tap(find.text('Cover photo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove photo'));
       await tester.pumpAndSettle();

@@ -205,7 +205,7 @@ class _AreaSheet extends ConsumerWidget {
                 if (i > 0) const TikumDivider(),
                 TikumAreaRow(
                   name: areas[i].name,
-                  detail: areaRowDetail(areas[i]),
+                  detail: areas[i].nameWithCity,
                   selected: areas[i].id == current.id,
                   onTap: () => Navigator.of(context).pop(areas[i]),
                 ),
@@ -475,7 +475,7 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
         placeName: picked.placeName.isEmpty ? 'Dropped pin' : picked.placeName,
         address: picked.address.isEmpty ? null : picked.address,
         areaName: picked.area.name,
-        areaDetail: areaDistrictCity(picked.area),
+        areaDetail: picked.area.nameWithCity,
         lookingUp: _lookingUp,
         onChangeArea: _changeArea,
         onUse: _use,
@@ -1304,7 +1304,7 @@ class _LocationDetailsScreenState extends State<LocationDetailsScreen> {
             SessionPickerField(
               label: 'Area',
               value: _area.name,
-              subValue: areaDistrictCity(_area),
+              subValue: _area.nameWithCity,
               onTap: _changeArea,
             ),
             TikumTextField(

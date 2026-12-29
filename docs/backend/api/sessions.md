@@ -184,7 +184,7 @@ Any field from `POST /sessions` except `id` can be set or cleared. `"status": "o
 
 Allowed while `status` is `open` or `confirmed` and `now < start_time`: once a session has started, participants are there or on their way. Otherwise `409 SESSION_NOT_EDITABLE`.
 
-The API classifies each changed field. A change participants didn't agree to (when, where, what, or a higher price) is important and needs their consent again; a change that is cosmetic or only benefits them is regular, so fixing a typo never drops anyone. If any change is important, it saves nothing and answers `409 IMPORTANT_CHANGE` with the important fields. The app shows "Create a new session?", and on confirm sends the same edited details to [`POST /sessions/{id}/reschedule`](#post-sessionsidreschedule) (UC-06 S-3 → UC-07 alternate flow 1a).
+The API classifies each changed field. A change participants didn't agree to (when, where, what, or a higher price) is important and needs their consent again; a change that is cosmetic or only benefits them is regular, so fixing a typo never drops anyone. If any change is important, it saves nothing and answers `409 IMPORTANT_CHANGE` with the important fields. The app asks "Move Futsal Night to a new session?", and on confirm sends the same edited details to [`POST /sessions/{id}/reschedule`](#post-sessionsidreschedule) (UC-06 S-3 → UC-07 alternate flow 1a).
 
 ```json
 {

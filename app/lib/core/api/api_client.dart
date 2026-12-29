@@ -223,6 +223,9 @@ class ApiClient implements ApiTransport {
               message: issue['message'] as String?,
             ),
       ],
+      importantFields: [
+        ...?(json['important_fields'] as List<Object?>?)?.cast<String>(),
+      ],
       suggestion: json['suggestion'] as String?,
       suspendedUntil: suspendedUntil,
     );

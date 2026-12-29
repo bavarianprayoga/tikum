@@ -69,11 +69,13 @@ A choice in a list applies at once and closes it. The search results keep the si
 
 ## Create session
 
+Create and Edit session are one form: the same fields, labels and help, and only the values differ (`SessionFormFields`). Create also has the cover photo.
+
 One page: the top fields, When and where, People and cost, then More options, folded. Only the optional fields say so; an empty required field shows its error when the host taps Create session.
 
 | Group | Field | Rule |
 | --- | --- | --- |
-| Top | Cover photo | A header that shows the cover as cards will: the chosen photo, else the category's default image. Its button opens a sheet: Take photo (the camera), Choose from device, and Remove photo once one is set. Optional. |
+| Top | Cover photo | A header that shows the cover as cards will: the chosen photo, else the category's default image. Its button, Cover photo, opens a sheet: Take photo (the camera), Choose from device, and Remove photo once one is set. Optional. |
 | | Name | |
 | | Category | Chips, one tap. |
 | | Activity | Others only: a required short text (e.g. Camping), shown in place of "Others" (`custom_category`). |
@@ -83,20 +85,18 @@ One page: the top fields, When and where, People and cost, then More options, fo
 | | Location | [Location picker](#location-picker). |
 | People and cost | Min people, Max people | Minimum and maximum, each a number with − and +. The host counts as one. |
 | | Privacy | Open, Request, Friends only, with what the chosen one means under it. |
-| | Fee type | Free; Per person (a fixed price, e.g. a ticket); Split total: the host enters the total cost and the app shows the per-person range from the minimum and maximum participants (Rp500k for 5–10 participants is Rp50k–Rp100k). |
+| | Fee type | Free; Per person (a fixed price, e.g. a ticket); Split total: the host enters the total cost, and the line under it shows the per-person range from the minimum and maximum participants (Rp500k for 5–10 participants is "Rp50k–100k / person"). |
 | More options | Reserved spots | Default 0. Spots for people who come without the app. They count toward the minimum and maximum and take a Split total share. |
-| | Auto-cancel if under minimum | Toggle. |
+| | Auto-cancel if too few join | Toggle: "Cancel if the minimum isn't reached by the deadline". |
 | | Confirmation deadline | Default: 24 hours before the start for a session at least 48 hours away, else 1 hour. Latest: 1 hour before the start. |
 
 More options is folded, and its row shows the values ("1 hour before start · Auto-cancel off · 0 reserved"). It opens when one of its fields has an error.
 
 Create session is the only button, fixed at the bottom. Validation: [`POST /sessions`](../backend/api/sessions.md#post-sessions).
 
-Copy about the other people leaves the host out, e.g. "The 7 people who joined get an invite to the new one" when 8 have joined, the host included.
-
 ### Drafts
 
-- Close (X) or back after changing any field opens "Leave without creating?" with Save as draft and Delete. Save as draft first checks what the API also checks on a draft (the lengths, the numbers, the end after the start, the minimum within the maximum, the reserved spots); a field that fails is marked on the form, as on Create, and nothing is saved. Tapping outside the dialog returns to the form. With no changes, Close leaves directly.
+- Close (X) or back after changing any field opens "Leave without creating?" with Save as draft and Discard. Save as draft first checks what the API also checks on a draft (the lengths, the numbers, the end after the start, the minimum within the maximum, the reserved spots); a field that fails is marked on the form, as on Create, and nothing is saved. Tapping outside the dialog returns to the form. With no changes, Close leaves directly.
 - With saved drafts, + on the bottom bar opens a sheet: New session at the top, then the drafts, newest edited first. Each shows its name (or "Untitled session"), category, start time and when it was last edited, with a delete icon. Deleting closes the sheet and offers Undo. The draft is deleted once the toast closes without Undo, as unsending a message waits, so Undo keeps it as it was, cover included; a failed delete says so in a toast and the draft stays. Without drafts, + opens Create directly.
 - A draft whose start time has passed opens with the date and time cleared. Creating the session removes the draft.
 
@@ -166,7 +166,7 @@ Add to calendar and the invite link run on the device ([architecture.md § Calen
 
 **Reschedule sheet.** Only the new start and end time, the confirmation deadline and auto-cancel, with "This creates a new session and invites everyone who joined". Everything else is copied, and any other change goes through Edit session ([sessions.md § POST /sessions/{id}/reschedule](../backend/api/sessions.md#post-sessionsidreschedule)).
 
-**Edit session.** The groups and fields of [Create session](#create-session), without the cover photo. The When and where section and the Category, Privacy and Fee type fields are tagged NEW SESSION. An important change shows a "Move Futsal Night to a new session?" dialog explaining that the change creates a new session. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes to Futsal Night?" with Keep editing and Discard.
+**Edit session.** The form of [Create session](#create-session), without the cover photo. Save changes sends every edit to `PATCH /sessions/{id}`, which saves them in place or answers `409 IMPORTANT_CHANGE`; the app keeps no list of its own. On that answer it asks once: "Move Futsal Night to a new session?", with [what changed](#moved-to-a-new-session) and the same three lines every time (this session shows as moved and its chat closes, everyone who joined gets an invite, new people can join). The form itself doesn't say which edits those are. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes to Futsal Night?" with Keep editing and Discard.
 
 ### The host's page
 
@@ -198,7 +198,7 @@ A reschedule and an important edit both replace the session with a new one and l
 | Archived chat: banner, and its row in Social | Moved to a new session. The banner has View new session |
 | Archived chat: last line | Lina moved this to a new session |
 
-What changed is one sentence that names the changed fields, without their values: "The venue changed", "The time and deadline changed" (`replacement_changes` on [Session](../backend/api/objects.md#session)). The new session shows the values. Participants still get Chat (read-only) on the old session, as on a cancelled one.
+What changed is one sentence that names the changed fields, without their values: "The venue changed", "The minimum and privacy changed" (`replacement_changes` on [Session](../backend/api/objects.md#session)). The new session shows the values. Participants still get Chat (read-only) on the old session, as on a cancelled one.
 
 The new session is a normal session page. Everyone who opens it, the host included, also gets the link "Moved from an earlier session ›" above the ticket. The people it was moved for see the usual [invitation](#session-page).
 

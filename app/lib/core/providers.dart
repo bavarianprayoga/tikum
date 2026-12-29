@@ -908,22 +908,24 @@ class HostActions {
     }
   }
 
-  /// PATCH /sessions/{id} with the in-place edits (price and minimum only
-  /// decrease, maximum and reserved spots only increase).
+  /// PATCH /sessions/{id}. Answers IMPORTANT_CHANGE, with nothing saved,
+  /// when one of [changes] needs a new session ([reschedule]).
   Future<Session> update(String id, Map<String, Object?> changes) async {
     try {
       final json = await _api.patch('/sessions/$id', body: _encode(changes));
-      return Session.fromJson(asJson(json));
-    } finally {
       _refresh(id);
+      return Session.fromJson(asJson(json));
+    } on TikumApiException catch (e) {
+      if (e.code != 'IMPORTANT_CHANGE') _refresh(id);
+      rethrow;
     }
   }
 
   /// POST /sessions/{id}/reschedule. Returns the new session; the old one
   /// becomes rescheduled and its participants are invited again. [changes]
-  /// carries other "NEW SESSION" edits (location, category, fee type,
-  /// privacy, ...). 422 with `startTooSoonMessage` when [start] is less than
-  /// 1 hour from now.
+  /// carries the other edits (location, category, fee type, privacy, ...).
+  /// 422 with `startTooSoonMessage` when [start] is less than 1 hour from
+  /// now.
   Future<Session> reschedule(
     String id, {
     required DateTime start,

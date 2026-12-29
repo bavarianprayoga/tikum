@@ -6,13 +6,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/models/models.dart';
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
+import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/inputs.dart';
+import 'package:tikum/features/sessions/create_session_screen.dart';
+import 'package:tikum/features/sessions/create_widgets.dart';
 import 'package:tikum/features/sessions/edit_session_screen.dart';
-import 'package:tikum/features/sessions/host_pickers.dart';
 
 import 'test_app.dart';
 
-const _newSessionHint = 'This change creates a new session';
+/// Every text on [page], apart from what the text fields hold.
+Set<String?> _texts(WidgetTester tester, Type page) => {
+  for (final t in tester.widgetList<Text>(
+    find.descendant(of: find.byType(page), matching: find.byType(Text)),
+  ))
+    t.data,
+};
 
 Finder _field(String label) => find.descendant(
   of: find.widgetWithText(TikumTextField, label),
@@ -70,22 +78,33 @@ void main() {
   group(
     'important changes go through "Move Coffee Cupping to a new session?"',
     () {
-      for (final (change, label, value) in const [
-        ('raising the price', 'Price per person', '70000'),
-        ('lowering the maximum', 'Max people', '5'),
-        ('raising the minimum', 'Min people', '5'),
-        ('lowering the reserved spots', 'Reserved spots', '0'),
+      for (final (change, label, value, note) in const [
+        ('raising the price', 'Price per person', '70000', 'The fee changed'),
+        ('lowering the maximum', 'Max people', '5', 'The maximum changed'),
+        ('raising the minimum', 'Min people', '5', 'The minimum changed'),
+        (
+          'lowering the reserved spots',
+          'Reserved spots',
+          '0',
+          'The reserved spots changed',
+        ),
       ]) {
         testWidgets(change, (tester) async {
           final api = await _pumpEdit(tester, 's19');
           await _type(tester, label, value);
-          expect(find.text(_newSessionHint), findsOneWidget);
 
           await _save(tester);
-          expect(
-            find.text('Move Coffee Cupping to a new session?'),
-            findsOneWidget,
-          );
+          // Only the sentence differs between one change and another.
+          expect(_texts(tester, TikumDialog), {
+            'Move Coffee Cupping to a new session?',
+            note,
+            '•',
+            'This session shows as moved and its chat closes',
+            'Everyone who joined gets an invite to accept the changes',
+            'New people can join too',
+            'Create new session',
+            'Go back',
+          });
           await tester.tap(find.text('Create new session'));
           await tester.pumpAndSettle();
 
@@ -112,16 +131,55 @@ void main() {
     },
   );
 
-  // app-structure.md § Moved to a new session.
-  testWidgets('the dialog says this session shows as moved', (tester) async {
-    await _pumpEdit(tester, 's19');
-    await _type(tester, 'Price per person', '70000');
-    await _save(tester);
+  // app-structure.md § Create session: one form, only the values differ.
+  // Host again fills Create with s19's values, on a later date.
+  testWidgets('Edit shows the fields and help of Create', (tester) async {
+    final api = await _pumpEdit(tester, 's19');
+    Set<String?> form() =>
+        _texts(tester, SessionFormFields)
+          ..removeWhere((t) => t != null && RegExp(r'\d\d:\d\d$').hasMatch(t));
+    await tester.ensureVisible(find.text('Split total'));
+    await tester.tap(find.text('Split total'));
+    await tester.pumpAndSettle();
+    final edit = form();
+    expect(edit, contains('Rp10k–15k / person'));
 
-    expect(
-      find.text('This session shows as moved and its chat closes'),
-      findsOneWidget,
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: tikumTheme(),
+          home: const CreateSessionScreen(hostAgainId: 's19'),
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Split total'));
+    await tester.tap(find.text('Split total'));
+    await tester.pumpAndSettle();
+    expect(form(), edit);
+  });
+
+  // app-structure.md § Edit session: the form never says which edits need a
+  // new session; the dialog on Save does, once, for all of them.
+  testWidgets('an edit warns only on Save', (tester) async {
+    final api = await _pumpEdit(tester, 's19');
+    final before = _texts(tester, EditSessionScreen);
+    await _type(tester, 'Price per person', '70000');
+    await _type(tester, 'Min people', '5');
+    await tester.ensureVisible(find.text('Request'));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(_texts(tester, EditSessionScreen).difference(before), {
+      privacyHint('open'),
+    });
+
+    await _save(tester);
+    expect(find.text('The fee, minimum and privacy changed'), findsOneWidget);
+    await tester.tap(find.text('Go back'));
+    await tester.pumpAndSettle();
+    expect((await _get(api, 's19')).status, 'open');
+    expect(find.byType(EditSessionScreen), findsOneWidget);
   });
 
   // s19's deadline is 1 hour before the start; 24 hours moves it earlier
@@ -132,13 +190,15 @@ void main() {
     await tester.ensureVisible(find.text('More options'));
     await tester.tap(find.text('More options'));
     await tester.pumpAndSettle();
-    final field = find.widgetWithText(HostPickerField, 'Confirmation deadline');
+    final field = find.widgetWithText(
+      SessionPickerField,
+      'Confirmation deadline',
+    );
     await tester.ensureVisible(field);
     await tester.tap(field);
     await tester.pumpAndSettle();
     await tester.tap(find.text('24 hours before start'));
     await tester.pumpAndSettle();
-    expect(find.text(_newSessionHint), findsOneWidget);
 
     await _save(tester);
     await tester.tap(find.text('Create new session'));
@@ -161,7 +221,6 @@ void main() {
     await _type(tester, 'Max people', '8');
     await _type(tester, 'Reserved spots', '2');
     await _type(tester, 'Min people', '3');
-    expect(find.text(_newSessionHint), findsNothing);
 
     await _save(tester);
     expect(find.text('Move Coffee Cupping to a new session?'), findsNothing);

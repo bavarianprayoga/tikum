@@ -29,7 +29,6 @@ class TikumTextField extends StatefulWidget {
     this.leadingIcon,
     this.trailingIcon,
     this.trailing,
-    this.tagLabel,
     this.readOnly = false,
     this.onTap,
     this.onChanged,
@@ -37,21 +36,12 @@ class TikumTextField extends StatefulWidget {
     this.obscureText = false,
     this.textInputAction,
     this.semanticLabel,
-    this.highlightColor,
-    this.fieldWrapper,
     this.maxLength,
   });
 
   /// Typing and pasting stop at this many characters: the API's limit on
   /// the field, so it never answers `400 VALIDATION_FAILED` for its length.
   final int? maxLength;
-
-  /// Border colour while set (a picker whose value just moved); an error
-  /// or focus wins over it.
-  final Color? highlightColor;
-
-  /// Wraps the inner input, e.g. to crossfade a picker's value.
-  final Widget Function(Widget field)? fieldWrapper;
 
   final String? label;
 
@@ -61,7 +51,6 @@ class TikumTextField extends StatefulWidget {
   final String? hint;
   final String? errorText;
   final String? helperText;
-  final String? tagLabel;
   final TextEditingController? controller;
   final bool multiline;
   final bool readOnly;
@@ -119,15 +108,11 @@ class _TikumTextFieldState extends State<TikumTextField> {
     } else if (focused) {
       borderColor = context.colors.ink;
       borderWidth = 1.5;
-    } else if (widget.highlightColor != null) {
-      borderColor = widget.highlightColor!;
-      borderWidth = 1;
     } else {
       borderColor = context.colors.border;
       borderWidth = 1;
     }
 
-    final hasLabel = widget.label != null || widget.tagLabel != null;
     final colors = context.colors;
 
     Widget icon(TikumIcons value) {
@@ -182,7 +167,6 @@ class _TikumTextFieldState extends State<TikumTextField> {
     if (name != null && !isButton) {
       field = Semantics(label: name, child: field);
     }
-    field = widget.fieldWrapper?.call(field) ?? field;
 
     Widget box = AnimatedContainer(
       duration: TikumMotion.of(context, TikumMotion.short),
@@ -233,25 +217,13 @@ class _TikumTextFieldState extends State<TikumTextField> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (hasLabel) ...[
-          Row(
-            children: [
-              if (widget.label != null)
-                Flexible(
-                  // Read with the field itself, not twice.
-                  child: ExcludeSemantics(
-                    child: Text(
-                      widget.label!,
-                      style: TikumText.body12Medium.copyWith(
-                        color: colors.inkMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              if (widget.label != null && widget.tagLabel != null)
-                const SizedBox(width: 6),
-              if (widget.tagLabel != null) _InlineTag(widget.tagLabel!),
-            ],
+        if (widget.label case final label?) ...[
+          // Read with the field itself, not twice.
+          ExcludeSemantics(
+            child: Text(
+              label,
+              style: TikumText.body12Medium.copyWith(color: colors.inkMuted),
+            ),
           ),
           const SizedBox(height: TikumSpace.xs),
         ],
@@ -291,30 +263,6 @@ class _TikumTextFieldState extends State<TikumTextField> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Small Accent tag drawn next to a field label.
-class _InlineTag extends StatelessWidget {
-  const _InlineTag(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.colors.accent,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Text(
-          label.toUpperCase(),
-          style: TikumText.tag11.copyWith(color: context.colors.onAccent),
-        ),
-      ),
     );
   }
 }
