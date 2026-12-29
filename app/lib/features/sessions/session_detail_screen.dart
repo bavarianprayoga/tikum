@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/api_client.dart' show apiErrorCopy;
 import '../../core/copy_feedback.dart';
 import '../../core/format.dart';
 import '../../core/haptics.dart';
-import '../../core/models/models.dart'
-    show AttendanceRecord, JoinError, Session;
+import '../../core/models/models.dart' show JoinError, Session;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -39,7 +39,7 @@ class SessionRouteExtra {
 }
 
 /// Session details, participant view (Figma 9a-9ab). A host sees
-/// [HostSessionView] ("Your session", milestone 3) instead.
+/// [HostSessionView] instead.
 ///
 /// [initial] (the list's copy of the session, or Create's) is shown until
 /// the session loads, so each [Hero] with prefix [heroTag] has somewhere to
@@ -138,125 +138,66 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
 
 // ---------------------------------------------------------------- state
 
-/// What the screen shows, derived from the session data.
-enum _View {
-  host,
-  rescheduledOld,
-  cancelled,
-  ended,
-  joined,
-  requested,
-  invited,
-  invitationExpired,
-  rejected,
-  full,
-  canJoin,
-  closed,
+/// The user's part in the session. It picks the first tag and the action bar.
+enum _Part { member, requested, invited, canJoin, none }
+
+_Part _partOf(Session s) {
+  if (s.isJoined) return _Part.member;
+  // Requests and invitations end at the deadline. It may pass while the page
+  // is open.
+  if (s.isPastDeadline) return _Part.none;
+  if (s.isPending) return _Part.requested;
+  if (s.isInvited) return _Part.invited;
+  return s.canJoin ? _Part.canJoin : _Part.none;
 }
 
-_View _viewOf(Session s) {
-  if (s.isHost) return _View.host;
-  if (s.isRescheduled) return _View.rescheduledOld;
-  if (s.isCancelled) return _View.cancelled;
-  if (s.isEnded) return _View.ended;
-  if (s.isJoined) return _View.joined;
-  if (s.isPending) return _View.requested;
-  if (s.isInvited) return _View.invited;
-  if (s.isRejected) return _View.rejected;
-  if (s.canJoin) return _View.canJoin;
-  // An expired invitation takes over only when the session can't be joined
-  // the normal way; otherwise Join stays, with a short notice.
-  if (s.hasExpiredInvitation) return _View.invitationExpired;
-  if (s.joinError == JoinError.full) return _View.full;
-  return _View.closed;
-}
-
-/// Closed to me because it's friends-only and I'm not the host's friend. The
-/// deadline, which may pass while the page is open, closes it to everyone.
-bool _friendsOnlyToMe(Session s) =>
-    s.joinError == JoinError.friendsOnly && !s.isPastDeadline;
-
-/// Where the user stands with the session, then where the session stands.
-List<(String, TikumTagStyle)> _tags(Session s, _View v) => [
-  if (v == _View.invitationExpired)
-    ('EXPIRED', TikumTagStyle.alert)
-  else if (v == _View.invited)
-    ('INVITED', TikumTagStyle.strong)
-  else if (v == _View.requested)
-    ('REQUESTED', TikumTagStyle.strong)
-  else if (s.isJoined && !s.isInactive)
-    ('JOINED', TikumTagStyle.strong),
-  ?sessionStatusTag(s),
+/// The user's part in the session, then where the session stands. Requested
+/// stands alone: it already says that the session takes requests.
+List<(String, TikumTagStyle)> _tags(Session s) => [
+  ?switch (_partOf(s)) {
+    _Part.member => ('JOINED', TikumTagStyle.strong),
+    _Part.requested => ('REQUESTED', TikumTagStyle.strong),
+    _Part.invited => ('INVITED', TikumTagStyle.strong),
+    _Part.none when s.hasExpiredInvitation => ('EXPIRED', TikumTagStyle.alert),
+    _ => null,
+  },
+  if (_partOf(s) != _Part.requested) ?sessionStatusTag(s),
 ];
 
-String _calendarDetail(Session s, _View v) {
-  if (v == _View.rescheduledOld) return 'Moved';
-  if (v == _View.cancelled) return 'Cancelled';
-  if (v == _View.ended) return 'Ended at ${timeLabel(s.endTime)}';
-  if (s.isPastDeadline) {
-    return 'Deadline was ${dayTimeLabel(s.confirmationDeadline)}';
+/// The one notice above the ticket: the session won't take place, or the user
+/// can't join it. The reason is the sentence a refused join gives.
+TikumNotice? _notice(BuildContext context, Session s) {
+  if (s.isInactive) return inactiveNotice(context, s);
+  if (_partOf(s) != _Part.none) return null;
+  final error = s.isPastDeadline ? JoinError.deadlinePassed : s.joinError!;
+  final reason = apiErrorCopy[error.code]!;
+  if (s.hasExpiredInvitation) {
+    return TikumNotice(title: 'Your invitation expired', body: reason);
   }
-  return 'Deadline: ${dayTimeLabel(s.confirmationDeadline)}';
+  return TikumNotice(
+    tone: TikumTone.neutral,
+    icon: TikumIcons.lock,
+    title: reason,
+  );
 }
 
 String _venueDetail(Session s) {
   final km = s.distanceKm;
-  if (km == null || s.isInactive) return s.area.nameWithCity;
+  if (km == null) return s.area.nameWithCity;
   return '${s.area.nameWithCity} · ${distanceLabel(km)}';
 }
 
-String _others(int n) => n == 1 ? '1 other' : '$n others';
-
-String _joinNames(List<String> names) {
-  if (names.length <= 1) return names.join();
-  return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
-}
-
-/// Caption beside the participant avatars.
+/// Caption beside the participant avatars: "You, Raka and 6 others". Names
+/// two people at most: the user, then their friends, then the host.
 String _participantsCaption(Session s) {
-  final String text;
-  final hostFirst = s.host.firstName;
-  // friends_going includes the host when they are a friend; the host has
-  // their own line below.
-  final friendNames = [
-    for (final p in s.friendsGoing)
-      if (p.id != s.host.id) p.firstName,
-  ];
-  final friendCount = s.friendsGoingCount - (s.host.isFriend ? 1 : 0);
-  if (s.isJoined || s.isHost) {
-    final names = <String>['You'];
-    final hostGoing =
-        !s.isHost && s.participantsPreview.any((p) => p.id == s.host.id);
-    if (hostGoing) names.add(hostFirst);
-    final others = s.joinedCount - names.length;
-    if (others > 0) {
-      text = '${names.join(', ')} and ${_others(others)}';
-    } else if (names.length > 1) {
-      text = _joinNames(names);
-    } else {
-      text = 'Only you so far';
-    }
-  } else if (friendNames.isNotEmpty) {
-    final extra = friendCount - friendNames.length;
-    final names = extra > 0
-        ? '${friendNames.join(', ')} +$extra'
-        : _joinNames(friendNames);
-    text = friendNames.length == 1 && extra <= 0
-        ? 'Your friend $names is going'
-        : 'Your friends $names are going';
-  } else if (s.host.isFriend &&
-      s.participantsPreview.any((p) => p.id == s.host.id)) {
-    final others = s.joinedCount - 1;
-    text = others > 0
-        ? '$hostFirst and ${_others(others)}'
-        : '$hostFirst is going';
-  } else {
-    text = 'No friends are going yet';
-  }
-
-  final reserved = s.reservedSlots;
-  if (reserved <= 0) return text;
-  return '$text · $reserved reserved ${reserved == 1 ? 'spot' : 'spots'}';
+  final known = {
+    for (final p in s.friendsGoing) p.id: p.firstName,
+    s.host.id: s.host.firstName,
+  };
+  final names = [if (s.isJoined) 'You', ...known.values].take(2).toList();
+  final others = s.joinedCount - names.length;
+  if (others <= 0) return names.join(' and ');
+  return '${names.join(', ')} and ${others == 1 ? '1 other' : '$others others'}';
 }
 
 final List<Color> _avatarPalette = [
@@ -509,236 +450,67 @@ class _SessionDetailBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = session;
-    final v = _viewOf(s);
-    final hasBar =
-        s.isJoined || (v != _View.cancelled && v != _View.rescheduledOld);
+    final hasBar = _partOf(s) != _Part.none;
     final me = ref.watch(meProvider).value;
-
-    final middle = <Widget>[
-      TikumFeeSummary(
-        heroTag: heroTag,
-        label: feeSummaryLabel(s),
-        amount: feeSummaryAmount(s),
-      ),
-      _participants(context, s, me?.id),
-      _about(s),
-    ];
 
     return SingleChildScrollView(
       padding: hasBar ? TikumInsets.pageAboveBar : TikumInsets.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The notice slots stay in the tree (keyed), so a notice grows in
-          // and folds away and the ticket moves smoothly.
-          Column(
-            key: const ValueKey('top-notices'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _NoticeSlot(
-                switchKey: v,
-                padding: noticePadding(s),
-                children: _topNotices(context, s, v),
-              ),
-              ?earlierSessionLink(context, s),
-              _ticket(context, s, v),
-            ],
-          ),
+          _NoticeSlot(padding: noticePadding(s), notice: _notice(context, s)),
+          ?earlierSessionLink(context, s),
+          _ticket(context, s),
           const SizedBox(height: TikumSpace.lg),
-          ...middle.take(middle.length - 1),
-          Column(
-            key: const ValueKey('bottom-notices'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              middle.last,
-              _NoticeSlot(
-                switchKey: v,
-                padding: const EdgeInsets.only(top: TikumSpace.lg),
-                children: _bottomNotices(s, v, me?.attendance),
-              ),
-            ],
+          TikumFeeSummary(
+            heroTag: heroTag,
+            label: feeSummaryLabel(s),
+            amount: feeSummaryAmount(s),
           ),
-          if (!s.isHost) ...[
-            const SizedBox(height: TikumSpace.lg),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TikumTextButton(
-                label: 'Report host',
-                icon: TikumIcons.flag,
-                tone: TikumTone.alert,
-                onPressed: () => showReportSheet(
-                  context,
-                  ref,
-                  target: ReportTarget.host(
-                    userId: s.host.id,
-                    name: s.host.firstName,
-                  ),
+          _participants(context, s, me?.id),
+          SessionAbout(s),
+          const SizedBox(height: TikumSpace.lg),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TikumTextButton(
+              label: 'Report host',
+              icon: TikumIcons.flag,
+              tone: TikumTone.alert,
+              onPressed: () => showReportSheet(
+                context,
+                ref,
+                target: ReportTarget.host(
+                  userId: s.host.id,
+                  name: s.host.firstName,
                 ),
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
   }
 
-  List<Widget> _topNotices(BuildContext context, Session s, _View v) {
-    final host = s.host.firstName;
-    switch (v) {
-      case _View.invited:
-        final invitation = s.myInvitation!;
-        final inviter = invitation.invitedBy?.firstName ?? host;
-        final until = invitation.validUntil ?? s.confirmationDeadline;
-        return [
-          TikumNotice(
-            tone: TikumTone.neutral,
-            icon: TikumIcons.mail,
-            title: '$inviter invited you',
-            body: 'Join by ${dayTimeLabel(until)}, unless it fills up first',
-          ),
-        ];
-      case _View.rescheduledOld:
-        return [movedNotice(context, s)];
-      case _View.cancelled:
-        final reason = cancelReasonLabel(s);
-        return [
-          TikumNotice(
-            title: reason == null
-                ? 'The host cancelled this session'
-                : 'This session was cancelled',
-            body: reason == null ? null : reasonLine(reason),
-          ),
-        ];
-      case _View.rejected:
-        return [
-          TikumNotice(
-            title: '$host declined your request',
-            body: 'Look for another ${s.categoryLabel} session',
-          ),
-        ];
-      case _View.canJoin:
-        if (!s.hasExpiredInvitation) return const [];
-        return const [
-          TikumNotice(
-            tone: TikumTone.neutral,
-            icon: TikumIcons.mail,
-            title: 'Your invitation expired',
-          ),
-        ];
-      case _View.invitationExpired:
-        return [
-          TikumNotice(
-            title: 'Your invitation expired',
-            // The API doesn't send when or why the invitation ended. This
-            // gives what keeps the host from inviting again, else suggests
-            // asking.
-            body: s.isPastDeadline
-                ? 'The confirmation deadline has passed'
-                : s.isFull
-                ? 'This session is full'
-                : 'Ask $host to invite you again',
-          ),
-        ];
-      case _View.full:
-        return [
-          TikumNotice(
-            title: 'This session is full',
-            body:
-                'Look for another ${s.categoryLabel} session, or check back '
-                'if '
-                'someone leaves',
-          ),
-        ];
-      default:
-        return const [];
-    }
-  }
-
-  List<Widget> _bottomNotices(Session s, _View v, AttendanceRecord? mine) {
-    final host = s.host.firstName;
-
-    TikumNotice neutral(TikumIcons icon, String title, String body) =>
-        TikumNotice(
-          tone: TikumTone.neutral,
-          icon: icon,
-          title: title,
-          body: body,
-        );
-
-    TikumNotice? privacyNotice() {
-      if (s.isRequestPrivacy) {
-        final stats = mine == null ? '' : ' (${mine.label})';
-        return neutral(
-          TikumIcons.shieldCheck,
-          'The host reviews requests',
-          '$host will see your profile and attendance$stats',
-        );
-      }
-      return neutral(
-        TikumIcons.info,
-        s.isFriendOnly ? 'Friends-only session' : 'Open session',
-        'You can leave until the session starts',
-      );
-    }
-
-    final TikumNotice? notice = switch (v) {
-      _View.joined when !s.canLeave => neutral(
-        TikumIcons.lock,
-        "You can't leave this session anymore",
-        "Contact the host if you can't make it",
-      ),
-      _View.joined when !s.isPastDeadline => neutral(
-        TikumIcons.clock,
-        'Confirmation deadline: ${dayTimeLabel(s.confirmationDeadline)}',
-        'You can leave until the session starts',
-      ),
-      _View.requested => neutral(
-        TikumIcons.send,
-        'Request sent',
-        "We'll let you know when $host answers",
-      ),
-      _View.canJoin => privacyNotice(),
-      _View.invited => s.isRequestPrivacy ? null : privacyNotice(),
-      _View.ended => neutral(
-        TikumIcons.check,
-        'This session has ended',
-        'It took place on ${sessionRangeLabel(s)}',
-      ),
-      _View.closed when _friendsOnlyToMe(s) => neutral(
-        TikumIcons.lock,
-        'Friends only',
-        "Only $host's friends can join",
-      ),
-      _View.closed => neutral(
-        TikumIcons.lock,
-        "You can't join this session anymore",
-        'The confirmation deadline has passed',
-      ),
-      _ => null,
-    };
-    return [?notice];
-  }
-
-  Widget _ticket(BuildContext context, Session s, _View v) {
+  Widget _ticket(BuildContext context, Session s) {
     return TikumSessionTicket(
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
       whenLabel: ticketWhenLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
-      tags: _tags(s, v),
+      tags: _tags(s),
       infoRows: [
         TikumInfoRow(
           icon: TikumIcons.calendar,
           title: sessionRangeLabel(s),
-          detail: _calendarDetail(s, v),
+          detail: deadlineLine(s),
         ),
         sessionLocationRow(s, heroTag: heroTag, areaLine: _venueDetail(s)),
         TikumInfoRow(
           icon: TikumIcons.user,
           title: hostedByLabel(s),
           detail: hostStatsLabel(s),
-          onTap: s.isHost ? null : () => openUserProfile(context, s.host.id),
+          onTap: () => openUserProfile(context, s.host.id),
         ),
       ],
       filled: s.takenCount,
@@ -796,49 +568,28 @@ class _SessionDetailBody extends ConsumerWidget {
       ),
     );
   }
-
-  Widget _about(Session s) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const TikumSectionTitle('About'),
-        Text(s.description, style: TikumText.body14),
-      ],
-    );
-  }
 }
 
 // ---------------------------------------------------------------- notices
 
-/// The top or bottom notices. A new notice grows in (medium, enter) while it
-/// fades in (150 ms); a notice that goes folds away while it fades out, so
-/// what sits below moves smoothly. [padding] is the gap to the neighbour,
-/// only while there is a notice.
+/// The notice above the ticket. It stays in the tree, so a new notice grows in
+/// (medium, enter) while it fades in (150 ms), one that goes folds away while
+/// it fades out, and what sits below moves smoothly. [padding] is the gap to
+/// the neighbour, only while there is a notice.
 class _NoticeSlot extends StatelessWidget {
-  const _NoticeSlot({
-    required this.switchKey,
-    required this.padding,
-    required this.children,
-  });
+  const _NoticeSlot({required this.padding, required this.notice});
 
-  /// A change crossfades the notices.
-  final Object switchKey;
   final EdgeInsets padding;
-  final List<Widget> children;
+
+  /// A change of its title crossfades the notices.
+  final TikumNotice? notice;
 
   @override
   Widget build(BuildContext context) {
-    final Widget child = children.isEmpty
+    final notice = this.notice;
+    final Widget child = notice == null
         ? const SizedBox(key: ValueKey('no-notice'), width: double.infinity)
-        : Padding(
-            key: ValueKey(switchKey),
-            padding: padding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: TikumSpace.lg,
-              children: children,
-            ),
-          );
+        : Padding(key: ValueKey(notice.title), padding: padding, child: notice);
     return TikumAnimatedSize(
       duration: TikumMotion.of(context, TikumMotion.medium),
       curve: TikumMotion.enter,
@@ -878,8 +629,8 @@ class _SessionActionBar extends ConsumerStatefulWidget {
 }
 
 class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
-  /// The running action's button, and the view it was tapped in.
-  ({_View view, bool primary})? _busy;
+  /// The running action's button, and the user's part when it was tapped.
+  ({_Part part, bool primary})? _busy;
 
   /// The session as it was when Join or Accept & join was tapped: the bar
   /// draws it until the check has shown, while the page above already has
@@ -892,11 +643,11 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   /// A new number puts a new bar in, crossfading; a bar that morphs into the
   /// next one keeps it.
   int _barGeneration = 0;
-  _View? _barView;
+  _Part? _barPart;
 
   /// Join or Accept & join, then the joined bar: the same bar, morphing.
-  static bool _morphs(_View from, _View to) =>
-      to == _View.joined && (from == _View.canJoin || from == _View.invited);
+  static bool _morphs(_Part from, _Part to) =>
+      to == _Part.member && (from == _Part.canJoin || from == _Part.invited);
 
   /// Runs [action], waits for the new state, then toasts [message] (or the
   /// API error). [haptic]: a light tap once the user has joined. [hold]: the bar
@@ -913,7 +664,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   }) => runOnce(() async {
     final s = widget.session;
     setState(() {
-      _busy = (view: _viewOf(s), primary: primary);
+      _busy = (part: _partOf(s), primary: primary);
       if (hold) _held = s;
     });
     try {
@@ -969,7 +720,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   }
 
   void _cancelRequest(SessionActions actions, Session s) {
-    _act(false, () => actions.leave(s.id), 'Request cancelled');
+    _act(true, () => actions.leave(s.id), 'Request cancelled');
   }
 
   void _accept(SessionActions actions, Session s) {
@@ -1008,13 +759,13 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   @override
   Widget build(BuildContext context) {
     final s = _held ?? widget.session;
-    final view = _viewOf(s);
-    final shown = _barView;
-    if (shown != null && shown != view && !_morphs(shown, view)) {
+    final part = _partOf(s);
+    final shown = _barPart;
+    if (shown != null && shown != part && !_morphs(shown, part)) {
       _barGeneration++;
     }
-    _barView = view;
-    final busy = _busy?.view == view ? _busy : null;
+    _barPart = part;
+    final busy = _busy?.part == part ? _busy : null;
     final key = ValueKey(_barGeneration);
     return AnimatedSwitcher(
       duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
@@ -1041,7 +792,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
         child: _bar(
           context,
           s,
-          view,
+          part,
           primaryBusy: busy?.primary == true,
           secondaryBusy: busy?.primary == false,
           primaryDone: _done,
@@ -1053,76 +804,35 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   Widget _bar(
     BuildContext context,
     Session s,
-    _View view, {
+    _Part part, {
     required bool primaryBusy,
     required bool secondaryBusy,
     required bool primaryDone,
   }) {
     final actions = ref.read(sessionActionsProvider);
-    void chat() => openSessionChat(context, ref, s);
-    void contactHost() => openDirectChat(context, ref, s.host.id);
 
-    switch (view) {
-      case _View.host:
-        // Hosts get HostSessionView instead.
-        return const SizedBox.shrink();
-      // The session chat is for members (UC-08 alternate flow 2a), so a
-      // non-member of a session that won't take place gets no action bar.
-      case _View.rescheduledOld:
-      case _View.cancelled:
-        if (!s.isJoined) return const SizedBox.shrink();
-        return TikumActionBar(primaryLabel: 'View chat', onPrimary: chat);
-      case _View.ended:
-        if (!s.isJoined) {
-          return TikumActionBar(
-            primaryLabel: 'Contact host',
-            onPrimary: contactHost,
-          );
-        }
+    switch (part) {
+      // The session chat is for members (UC-08 alternate flow 2a), in every
+      // state of the session.
+      case _Part.member:
         return TikumActionBar(
-          secondaryLabel: 'Chat',
-          onSecondary: chat,
-          primaryLabel: 'Contact host',
-          onPrimary: contactHost,
-        );
-      case _View.joined:
-        if (s.canLeave) {
-          return TikumActionBar(
-            secondaryLabel: 'Leave',
-            secondaryTone: TikumTone.alert,
-            secondarySemanticLabel: 'Leave session',
-            secondaryFlex: 5,
-            primaryFlex: 8,
-            onSecondary: () => _confirmLeave(context, s),
-            primaryLabel: 'Chat',
-            onPrimary: chat,
-          );
-        }
-        return TikumActionBar(
-          secondaryLabel: 'Contact host',
-          onSecondary: contactHost,
+          secondaryLabel: s.canLeave ? 'Leave' : null,
+          secondaryTone: TikumTone.alert,
+          secondarySemanticLabel: 'Leave session',
+          secondaryFlex: 5,
+          primaryFlex: 8,
+          onSecondary: () => _confirmLeave(context, s),
           primaryLabel: 'Chat',
-          onPrimary: chat,
+          onPrimary: () => openSessionChat(context, ref, s),
         );
-      case _View.requested:
-        return Padding(
-          padding: TikumInsets.horizontal.copyWith(
-            top: TikumSpace.md,
-            bottom: TikumInsets.bottomGutter(context),
-          ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            heightFactor: 1,
-            child: TikumButton(
-              label: 'Cancel request',
-              variant: TikumButtonVariant.secondaryDestructive,
-              expand: false,
-              busy: secondaryBusy,
-              onPressed: s.canLeave ? () => _cancelRequest(actions, s) : null,
-            ),
-          ),
+      case _Part.requested:
+        return TikumActionBar(
+          primaryLabel: 'Cancel request',
+          primaryVariant: TikumButtonVariant.secondaryDestructive,
+          onPrimary: () => _cancelRequest(actions, s),
+          primaryBusy: primaryBusy,
         );
-      case _View.invited:
+      case _Part.invited:
         return TikumActionBar(
           secondaryLabel: 'Decline',
           secondaryTone: TikumTone.alert,
@@ -1133,30 +843,16 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
           secondaryBusy: secondaryBusy,
           primaryDone: primaryDone,
         );
-      case _View.invitationExpired:
-      case _View.rejected:
+      case _Part.canJoin:
         return TikumActionBar(
-          primaryLabel: 'Find other sessions',
-          onPrimary: () => context.go('/discover'),
-        );
-      case _View.full:
-        return const TikumActionBar(primaryLabel: 'Full', onPrimary: null);
-      case _View.canJoin:
-        return TikumActionBar(
-          primaryLabel: s.isRequestPrivacy
-              ? 'Request to join'
-              : joinButtonLabel(s),
+          primaryLabel: s.isRequestPrivacy ? 'Request to join' : 'Join',
           onPrimary: () => _join(actions, s),
           primaryBusy: primaryBusy,
           primaryDone: primaryDone,
         );
-      case _View.closed:
-        return TikumActionBar(
-          primaryLabel: _friendsOnlyToMe(s)
-              ? 'Friends only'
-              : 'Joining is closed',
-          onPrimary: null,
-        );
+      // Nothing to do here: the notice says why.
+      case _Part.none:
+        return const SizedBox.shrink();
     }
   }
 }

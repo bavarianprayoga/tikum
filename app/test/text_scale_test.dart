@@ -124,11 +124,6 @@ final _actionBars = <String, TikumActionBar>{
     primaryLabel: 'Request to join',
     onPrimary: () {},
   ),
-  'View chat': TikumActionBar(primaryLabel: 'View chat', onPrimary: () {}),
-  'Find other sessions': TikumActionBar(
-    primaryLabel: 'Find other sessions',
-    onPrimary: () {},
-  ),
   "You can't join this session anymore": const TikumActionBar(
     primaryLabel: "You can't join this session anymore",
     onPrimary: null,
@@ -137,18 +132,6 @@ final _actionBars = <String, TikumActionBar>{
     secondaryLabel: 'Chat',
     onSecondary: () {},
     primaryLabel: 'Manage',
-    onPrimary: () {},
-  ),
-  'Chat | Contact host': TikumActionBar(
-    secondaryLabel: 'Chat',
-    onSecondary: () {},
-    primaryLabel: 'Contact host',
-    onPrimary: () {},
-  ),
-  'Contact host | Chat': TikumActionBar(
-    secondaryLabel: 'Contact host',
-    onSecondary: () {},
-    primaryLabel: 'Chat',
     onPrimary: () {},
   ),
   'Leave | Chat': TikumActionBar(
@@ -173,10 +156,10 @@ final _actionBars = <String, TikumActionBar>{
     primaryLabel: 'Send report',
     onPrimary: () {},
   ),
-  'Chat | Host again': TikumActionBar(
-    secondaryLabel: 'Chat',
+  'Host again | Chat': TikumActionBar(
+    secondaryLabel: 'Host again',
     onSecondary: () {},
-    primaryLabel: 'Host again',
+    primaryLabel: 'Chat',
     onPrimary: () {},
   ),
   'Forward: Send': TikumActionBar(

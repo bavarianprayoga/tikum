@@ -138,7 +138,6 @@ void main() {
   ) async {
     await _pump(tester, const SessionDetailScreen(sessionId: 's19'));
 
-    expect(find.text('Your session'), findsOneWidget);
     expect(find.text("Who's going"), findsOneWidget);
     expect(find.text('3 joined'), findsOneWidget);
     expect(find.text('2 requests waiting'), findsOneWidget);
@@ -466,10 +465,10 @@ void main() {
     }
   });
 
-  // app-structure.md § Your session: the same parts in every state. s19
+  // app-structure.md § The host's page: the same parts in every state. s19
   // Coffee Cupping: Sat 22 Nov, 10:00–12:00 Jakarta = 03:00–05:00 UTC,
   // deadline 09:00, 3 joined, 1 reserved, 4 needed, 2 requests.
-  group('Your session,', () {
+  group("the host's page,", () {
     tearDown(() => debugTikumNowOverride = null);
 
     final before = DateTime.utc(2025, 11, 21, 2);
@@ -642,6 +641,9 @@ void main() {
         );
         final bar = tester.widget<TikumActionBar>(find.byType(TikumActionBar));
         expect((bar.secondaryLabel, bar.primaryLabel), (left, 'Chat'));
+        // The host had no way to see their own description.
+        expect(find.text('About'), findsOneWidget);
+        expect(find.text(s19['description']! as String), findsOneWidget);
       });
     }
   });

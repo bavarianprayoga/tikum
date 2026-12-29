@@ -48,7 +48,7 @@ const Map<String, String> apiErrorCopy = {
   'NOT_FOUND': "This isn't available anymore",
   'PROFILE_EXISTS': 'Your profile is already set up',
   'USERNAME_TAKEN': 'This username is taken. Try another one.',
-  'SESSION_NOT_JOINABLE': "This session isn't going ahead",
+  'SESSION_NOT_JOINABLE': "This session has started or isn't going ahead",
   'SESSION_FULL': 'This session is full',
   'DEADLINE_PASSED': 'The confirmation deadline has passed',
   'REQUEST_REJECTED': 'The host declined your request to join',

@@ -84,14 +84,14 @@ List<String> _recordHaptics(WidgetTester tester) {
 TikumButton _joinButton(WidgetTester tester) => tester.widget<TikumButton>(
   find
       .ancestor(
-        of: find.textContaining('Join for ', skipOffstage: false),
+        of: find.text('Join', skipOffstage: false),
         matching: find.byType(TikumButton, skipOffstage: false),
       )
       .first,
 );
 
 Future<void> _openJoinDialog(WidgetTester tester) async {
-  await tester.tap(find.textContaining('Join for '));
+  await tester.tap(find.text('Join'));
   await tester.pumpAndSettle();
 }
 
@@ -122,10 +122,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Leave'), findsOneWidget);
-      expect(
-        find.textContaining('Join for ', skipOffstage: false),
-        findsNothing,
-      );
+      expect(find.text('Join', skipOffstage: false), findsNothing);
       expect(find.textContaining('You joined'), findsOneWidget);
     });
 
