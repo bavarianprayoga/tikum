@@ -485,7 +485,7 @@ void main() {
 
       expect(_onBar('Count me in!'), findsOneWidget);
       expect(_onBar('Sunday 06:00 at BSD?'), findsNothing);
-      expect(find.text('Alvin pinned a message'), findsOneWidget);
+      expect(find.text('You pinned a message'), findsOneWidget);
     });
 
     testWidgets('tapping the bar shows the message', (tester) async {
@@ -551,6 +551,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(transport.calls, contains('DELETE /chats/c-s1/pinned-message'));
       expect(_pinnedBar, findsNothing);
+    });
+
+    testWidgets('a pin refused after a block on another device brings the '
+        'Unblock bar', (tester) async {
+      final backend = fileBackedBackend();
+      await _pumpChat(tester, 'c-dm-raka', backend: backend);
+      await backend.handle('POST', '/blocks', body: {'user_id': 'u-raka'});
+
+      await _choose(tester, 'Nice. See you at the arena at 4!', 'Pin');
+      expect(find.text("You can't message this person"), findsOneWidget);
+      expect(find.text('You blocked Raka. Tap to unblock.'), findsOneWidget);
     });
 
     testWidgets('having blocked the other person: Unpin but no Pin', (

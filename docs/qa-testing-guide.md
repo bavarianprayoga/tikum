@@ -195,7 +195,8 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Send a video of up to 1 minute, recorded or chosen. A longer one is refused. The tray shows a spinner while it's compressed, then its poster and length. In the chat, tapping it opens the viewer, which plays it.
 - [ ] In the viewer, someone else's photo or video has Report in its options, and your own has only Save or share.
 - [ ] New group chat with several friends. Members can add their own friends.
-- [ ] A cancelled or rescheduled session's chat moves to Archived and is read-only.
+- [ ] A cancelled or rescheduled session's chat moves to Archived and is read-only: a bar in place of the message field opens the session page. When the host cancelled or moved it, the last line is "Bima cancelled the session" or "Bima moved this to a new session" in the chat and in Social alike; the host reads "You".
+- [ ] In a direct chat, block the other person under ⋯: a bar in place of the message field unblocks them, and ⋯ no longer offers Block.
 
 ### 8. Notifications and settings
 

@@ -339,8 +339,7 @@ class TikumGroupAvatar extends StatelessWidget {
 
 enum TikumChatRowType { dm, session, group }
 
-/// Inbox row, 64px high, radius 14, Surface. Archived session rows use the
-/// session type with a read-only preview. An empty [time] hides the time.
+/// Inbox row, 64px high, radius 14, Surface. An empty [time] hides the time.
 /// dm: [initials] + [avatarColor] + [photoUrl]; session: [day] + [month] +
 /// [categoryColor]; group: [groupColors].
 class TikumChatRow extends StatelessWidget {
@@ -1560,8 +1559,8 @@ class TikumPinnedMessage extends StatelessWidget {
 /// is a pill with the attach button inside; the round button beside it is
 /// the camera ([onCamera]) while the field is empty and Send once the
 /// [controller] has text or [attachments] is not empty (Send is enabled
-/// with at most [maxAttachments] items). [readOnly] shows the lock line
-/// instead.
+/// with at most [maxAttachments] items). [readOnly] takes the place of all
+/// of it.
 class TikumComposer extends StatelessWidget {
   const TikumComposer({
     super.key,
@@ -1575,9 +1574,7 @@ class TikumComposer extends StatelessWidget {
     this.onAddMore,
     this.maxAttachments = 10,
     this.preparing = false,
-    this.readOnly = false,
-    this.readOnlyLabel = "You can't send messages here",
-    this.onReadOnlyTap,
+    this.readOnly,
     this.uploadProgress,
     this.uploadLabel,
     this.replyTo,
@@ -1601,12 +1598,10 @@ class TikumComposer extends StatelessWidget {
 
   /// A picked video is being compressed: the tray shows a spinner tile.
   final bool preparing;
-  final bool readOnly;
-  final String readOnlyLabel;
 
-  /// Makes the [readOnly] line a full-width button with a ban icon, e.g.
-  /// "You blocked Bima. Tap to unblock."
-  final VoidCallback? onReadOnlyTap;
+  /// Set when I can't write in this chat: one bar that says why, and what a
+  /// tap leads to, e.g. "You blocked Bima. Tap to unblock."
+  final ({TikumIcons icon, String label, VoidCallback onTap})? readOnly;
 
   /// Null when nothing is uploading; else the uploaded fraction (0–1),
   /// shown as a 2px bar along the top. Send stays free: the chat's outbox
@@ -1638,40 +1633,38 @@ class TikumComposer extends StatelessWidget {
     TextEditingValue.empty,
   );
 
-  Widget _readOnlyLine(BuildContext context) {
-    final tap = onReadOnlyTap;
-    final color = tap == null ? context.colors.inkMuted : context.colors.accent;
-    final line = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 42),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          TikumIcon(
-            tap == null ? TikumIcons.lock : TikumIcons.ban,
-            size: 16,
-            color: color,
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              readOnlyLabel,
-              textAlign: TextAlign.center,
-              style: TikumText.body13Medium.copyWith(color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (tap == null) return line;
+  static Widget _readOnlyBar(
+    BuildContext context,
+    ({TikumIcons icon, String label, VoidCallback onTap}) bar,
+  ) {
+    final color = context.colors.accent;
     return Semantics(
       button: true,
-      label: readOnlyLabel,
-      onTap: tap,
+      label: bar.label,
+      onTap: bar.onTap,
       excludeSemantics: true,
       child: InkWell(
-        onTap: tap,
+        onTap: bar.onTap,
         borderRadius: BorderRadius.circular(12),
-        child: SizedBox(width: double.infinity, child: line),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 42),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TikumIcon(bar.icon, size: 16, color: color),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  bar.label,
+                  textAlign: TextAlign.center,
+                  // Keeps the icon beside the text when large text wraps.
+                  textWidthBasis: TextWidthBasis.longestLine,
+                  style: TikumText.body13Medium.copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1866,6 +1859,7 @@ class TikumComposer extends StatelessWidget {
   );
 
   Widget _build(BuildContext context, double bottom) {
+    final readOnly = this.readOnly;
     final content = DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.colors.border)),
@@ -1875,13 +1869,15 @@ class TikumComposer extends StatelessWidget {
           top: compact ? TikumSpace.xs : TikumSpace.md,
           bottom: bottom,
         ),
-        child: readOnly ? _readOnlyLine(context) : _editor(context),
+        child: readOnly == null
+            ? _editor(context)
+            : _readOnlyBar(context, readOnly),
       ),
     );
 
     return Material(
       color: context.colors.surface,
-      child: readOnly
+      child: readOnly != null
           ? content
           : Stack(
               children: [
@@ -2106,8 +2102,8 @@ class _AddMoreTile extends StatelessWidget {
 // Message request card
 // ---------------------------------------------------------------------------
 
-/// Message request: sender, first message, context line, then a perforation
-/// and Block / Delete / Accept actions.
+/// Message request: sender and message, then a perforation and Block /
+/// Delete / Accept actions.
 class TikumRequestCard extends StatelessWidget {
   const TikumRequestCard({
     super.key,
@@ -2115,19 +2111,16 @@ class TikumRequestCard extends StatelessWidget {
     required this.initials,
     this.avatarColor,
     this.photoUrl,
-    required this.attendedText,
     required this.time,
     required this.message,
-    this.contextLine,
     this.onBlock,
     this.onDelete,
     this.onAccept,
   });
 
-  final String name, initials, attendedText, time, message;
+  final String name, initials, time, message;
   final Color? avatarColor;
   final String? photoUrl;
-  final String? contextLine;
   final VoidCallback? onBlock;
 
   /// Return a `Future<bool>`: the button works until it answers, and the
@@ -2143,8 +2136,6 @@ class TikumRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
-
     return Material(
       color: context.colors.surface,
       borderRadius: BorderRadius.circular(14),
@@ -2170,18 +2161,11 @@ class TikumRequestCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TikumText.title16,
-                          ),
-                          Text(attendedText, style: muted13),
-                        ],
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TikumText.title16,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -2199,25 +2183,6 @@ class TikumRequestCard extends StatelessWidget {
                   ),
                   child: Text(message, style: TikumText.body14),
                 ),
-                if (contextLine != null)
-                  Row(
-                    children: [
-                      TikumIcon(
-                        TikumIcons.ticket,
-                        size: 14,
-                        color: context.colors.inkMuted,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          contextLine!,
-                          style: TikumText.body12.copyWith(
-                            color: context.colors.inkMuted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
               ],
             ),
           ),

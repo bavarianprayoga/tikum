@@ -667,10 +667,10 @@ class _PersonSkeleton extends StatelessWidget {
 
 /// An avatar and two lines on a card.
 class _CardRow extends StatelessWidget {
-  const _CardRow({required this.second, this.spacing = TikumSpace.xs});
+  const _CardRow({this.second});
 
-  final TextStyle second;
-  final double spacing;
+  /// The line under the name, if the row has one.
+  final TextStyle? second;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -680,8 +680,11 @@ class _CardRow extends StatelessWidget {
       Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: spacing,
-        children: [const _Line(TikumText.title16, 132), _Line(second, 176)],
+        spacing: TikumSpace.xs,
+        children: [
+          const _Line(TikumText.title16, 132),
+          if (second case final second?) _Line(second, 176),
+        ],
       ),
     ],
   );
@@ -712,7 +715,7 @@ class _RequestSkeleton extends StatelessWidget {
           child: Column(
             spacing: TikumSpace.sm,
             children: [
-              _CardRow(second: TikumText.body13, spacing: 0),
+              _CardRow(),
               TikumSkeletonBox(height: 41, radius: 14, onCard: true),
             ],
           ),

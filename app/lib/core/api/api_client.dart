@@ -66,6 +66,7 @@ const Map<String, String> apiErrorCopy = {
   'ATTENDANCE_WINDOW_CLOSED':
       'You can mark attendance from the start until 48 hours after the end',
   'CHAT_ARCHIVED': "This chat is archived, so you can't send messages",
+  'EDIT_WINDOW_CLOSED': 'You can only edit a message for 15 minutes',
   'ALREADY_FRIENDS': "You're already friends",
   'UPSTREAM_UNAVAILABLE':
       "A service we rely on isn't responding. Try again in a moment.",
