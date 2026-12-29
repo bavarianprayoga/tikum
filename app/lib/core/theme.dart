@@ -278,7 +278,9 @@ abstract final class TikumColors {
   /// Avatars, the map pin and the ongoing-photo tint: under [onColor] or on
   /// the light map in both modes, so it doesn't follow the accent.
   static const violet = Color(0xFF613DC1);
-  static const alert = Color(0xFFD7263D);
+
+  /// [onColor] reads on it at tag size (4.5:1 or more).
+  static const alert = Color(0xFFD0253B);
 
   /// Switch on.
   static const success = Color(0xFF2F855A);
