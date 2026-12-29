@@ -21,6 +21,7 @@ import '../../core/widgets/menu.dart';
 import '../../core/widgets/rows.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
+import 'create_widgets.dart' show SessionPickerField, SessionWhenFields;
 import 'host_pickers.dart';
 import 'location_screens.dart' show sessionLocationRow;
 
@@ -481,26 +482,6 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
   bool get _deadlinePassed =>
       !_start.subtract(Duration(hours: _deadlineHours)).isAfter(tikumNow());
 
-  Future<void> _pickStart() async {
-    final picked = await pickJakartaDateTime(context, _start);
-    if (picked == null || !mounted) return;
-    final duration = _end.difference(_start);
-    setState(() {
-      _start = picked;
-      _end = picked.add(duration);
-    });
-  }
-
-  Future<void> _pickEnd() async {
-    final picked = await pickJakartaEndTime(
-      context,
-      start: _start,
-      current: _end,
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _end = picked);
-  }
-
   Future<void> _pickDeadline() async {
     final picked = await pickDeadlineHours(context, _deadlineHours);
     if (picked == null || !mounted) return;
@@ -581,32 +562,16 @@ class _RescheduleSheetState extends ConsumerState<RescheduleSheet> {
                         ),
                       ],
                     ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: HostPickerField(
-                            label: 'Start time',
-                            value: dayTimeLabel(_start),
-                            errorText: _startPassed
-                                ? startTooSoonMessage
-                                : null,
-                            onTap: _pickStart,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: HostPickerField(
-                            label: 'End time',
-                            value: timeLabel(_end),
-                            onTap: _pickEnd,
-                          ),
-                        ),
-                      ],
+                    SessionWhenFields(
+                      start: _start,
+                      end: _end,
+                      startError: _startPassed ? startTooSoonMessage : null,
+                      onChanged: (start, end) => setState(() {
+                        _start = start;
+                        _end = end;
+                      }),
                     ),
-                    HostPickerField(
+                    SessionPickerField(
                       label: 'Confirmation deadline',
                       value: deadlineLabel(_deadlineHours),
                       errorText: !_startPassed && _deadlinePassed

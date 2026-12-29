@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart' show dayTimeLabel, splitLine;
-import '../../core/models/models.dart' show Area, Category, Session;
+import '../../core/models/models.dart' show Category, Session;
 import '../../core/motion.dart';
 import '../../core/providers.dart' show categoriesProvider;
 import '../../core/theme.dart';
@@ -152,9 +152,9 @@ Set<String> errorsClearedBy(String field) => switch (field) {
 };
 
 /// Picker field of the create form and the location details (Figma 6a, 6h):
-/// the TikumTextField look (label, 42px box, chevron, error / helper line)
-/// with a value, an optional sub-value line under it and an optional
-/// leading widget (cover thumbnail). Tapping the box calls [onTap].
+/// the TikumTextField look (label, 42px box, chevron, error line) with a
+/// value and an optional sub-value line under it. Tapping the box calls
+/// [onTap].
 class SessionPickerField extends StatelessWidget {
   const SessionPickerField({
     super.key,
@@ -162,9 +162,7 @@ class SessionPickerField extends StatelessWidget {
     this.value,
     this.hint,
     this.subValue,
-    this.leading,
     this.errorText,
-    this.helperText,
     this.compact = false,
     required this.onTap,
   });
@@ -175,9 +173,7 @@ class SessionPickerField extends StatelessWidget {
   final String? value;
   final String? hint;
   final String? subValue;
-  final Widget? leading;
   final String? errorText;
-  final String? helperText;
 
   /// Half a row wide: no chevron, and a value too long for the box (large
   /// text) wraps, so the time is never cut off.
@@ -193,7 +189,6 @@ class SessionPickerField extends StatelessWidget {
 
   Widget _build(BuildContext context, bool flashing) {
     final hasError = errorText != null;
-    final message = hasError ? errorText : helperText;
     final colors = context.colors;
     final textStyle = TikumText.body14.copyWith(height: 20 / 14);
     final shown = value ?? hint ?? '';
@@ -215,7 +210,6 @@ class SessionPickerField extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 8)],
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -276,8 +270,7 @@ class SessionPickerField extends StatelessWidget {
             child: box,
           ),
         ),
-        // The message line grows in under the box, and a helper turns into
-        // an error in place (as in TikumTextField).
+        // The error line grows in under the box (as in TikumTextField).
         TikumAnimatedSize(
           duration: TikumMotion.of(context, TikumMotion.short),
           curve: TikumMotion.enter,
@@ -289,22 +282,22 @@ class SessionPickerField extends StatelessWidget {
               alignment: AlignmentDirectional.topStart,
               children: [...previous, ?current],
             ),
-            child: message == null
+            child: errorText == null
                 ? const SizedBox(
-                    key: ValueKey('no-message'),
+                    key: ValueKey('no-error'),
                     width: double.infinity,
                   )
                 : Padding(
-                    key: ValueKey('${hasError ? 'error' : 'helper'}:$message'),
+                    key: ValueKey(errorText),
                     padding: const EdgeInsets.only(top: TikumSpace.xs),
                     // A new error is announced as soon as it appears.
                     child: Semantics(
                       container: true,
-                      liveRegion: hasError,
+                      liveRegion: true,
                       child: Text(
-                        message,
+                        errorText!,
                         style: TikumText.body11.copyWith(
-                          color: hasError ? colors.alertText : colors.inkMuted,
+                          color: colors.alertText,
                         ),
                       ),
                     ),
@@ -1009,12 +1002,6 @@ class SessionMoreOptions extends StatelessWidget {
     );
   }
 }
-
-/// "Kebayoran Lama, South Jakarta" (area rows).
-String areaRowDetail(Area a) => '${a.district}, ${a.city}';
-
-/// "Kebayoran Lama, South Jakarta" (venue sheet, location sub-values).
-String areaDistrictCity(Area a) => '${a.district}, ${a.city}';
 
 /// Parses a rupiah amount typed by the host: "50000", "50.000", "Rp50k",
 /// "62.5k", "1,5jt". Returns null when it is not a number.

@@ -36,21 +36,12 @@ class TikumTextField extends StatefulWidget {
     this.obscureText = false,
     this.textInputAction,
     this.semanticLabel,
-    this.highlightColor,
-    this.fieldWrapper,
     this.maxLength,
   });
 
   /// Typing and pasting stop at this many characters: the API's limit on
   /// the field, so it never answers `400 VALIDATION_FAILED` for its length.
   final int? maxLength;
-
-  /// Border colour while set (a picker whose value just moved); an error
-  /// or focus wins over it.
-  final Color? highlightColor;
-
-  /// Wraps the inner input, e.g. to crossfade a picker's value.
-  final Widget Function(Widget field)? fieldWrapper;
 
   final String? label;
 
@@ -117,9 +108,6 @@ class _TikumTextFieldState extends State<TikumTextField> {
     } else if (focused) {
       borderColor = context.colors.ink;
       borderWidth = 1.5;
-    } else if (widget.highlightColor != null) {
-      borderColor = widget.highlightColor!;
-      borderWidth = 1;
     } else {
       borderColor = context.colors.border;
       borderWidth = 1;
@@ -179,7 +167,6 @@ class _TikumTextFieldState extends State<TikumTextField> {
     if (name != null && !isButton) {
       field = Semantics(label: name, child: field);
     }
-    field = widget.fieldWrapper?.call(field) ?? field;
 
     Widget box = AnimatedContainer(
       duration: TikumMotion.of(context, TikumMotion.short),
