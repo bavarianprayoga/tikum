@@ -179,8 +179,6 @@ int daysFromToday(DateTime time, {DateTime? now}) {
   return jakartaDay(time).difference(today).inDays;
 }
 
-bool isToday(DateTime time) => daysFromToday(time) == 0;
-
 /// "19:00".
 String timeLabel(DateTime time) {
   final j = toJakarta(time);
@@ -253,13 +251,6 @@ String relativeDayTitle(DateTime time, {DateTime? now}) {
 String? relativeDaySubtitle(DateTime time, {DateTime? now}) {
   final d = daysFromToday(time, now: now);
   return (d >= -1 && d <= 1) ? dayLabel(time) : null;
-}
-
-/// "Today, Fri 14 Nov" / "Tomorrow, Sat 15 Nov" / "Sun 16 Nov".
-String relativeDayLabel(DateTime time, {DateTime? now}) {
-  final sub = relativeDaySubtitle(time, now: now);
-  final title = relativeDayTitle(time, now: now);
-  return sub == null ? title : '$title, $sub';
 }
 
 /// Query value for `date`: "2025-11-15".
