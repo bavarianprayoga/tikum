@@ -80,69 +80,42 @@ The actor is the host. The row opens the session (`session_id`). As for every ty
 
 ### Content templates
 
-`content` is a complete English sentence, written when the row is created. Examples:
+`content` is an English sentence, written when the row is created. It names the event, whatever caused it, and the session page shows the rest. The session's name isn't in it, because the feed and the push show it as the title.
 
-| `type` | Example |
+`{when}` is "Sun 15 Nov at 19:00", and `{actor}` the actor's `profiles.name`:
+
+| `type` | Template |
 | --- | --- |
-| `join_request` | Kevin asked to join Padel for Beginners. |
-| `request_approved` | Your request to join Padel for Beginners was approved. |
-| `price_changed` | Padel for Beginners now costs Rp62.5k per person. |
-| `under_minimum` | Morning Run 5K has 3 of 4 minimum participants. Reschedule or cancel it. |
+| `session_updated`, `price_changed` | The session was updated. |
+| `session_cancelled` | The session was cancelled. |
+| `invitation` | {actor} invited you. |
+| `session_reminder` before the start | Starts {when}. |
+| `session_reminder` at the end | Mark who came. |
+| `under_minimum`, `session_reminder` before the deadline | Not enough participants yet. |
+| `request_approved` | Your request was approved. |
+| `request_rejected`, `request_expired` | Your request wasn't accepted. |
+| `join_request` | {actor} asked to join. |
+| `participant_joined` | {actor} joined. |
+| `participant_left` | {actor} left. Reason: {reason} |
+| `session_recommended` | New session near you. |
+| `friend_request` | {actor} sent you a friend request. |
+| `friend_accepted` | {actor} accepted your friend request. |
+| `password_changed` | You're signed out on your other devices. |
+| `report_reviewed` | We've reviewed your report. |
+| `account_warning` | You got a warning for {reason}. |
+| `terms_updated` | Tap to read what changed. |
 
-The implemented templates (`{when}` is "Sun 15 Nov at 19:00", `{time}` the time alone; the counts include reserved spots; `{actor}` is the actor's `profiles.name`, `{fee}` the rupiah format below):
-
-| `type` | Case | Template |
-| --- | --- | --- |
-| `session_updated` | Regular edit | The host updated {name}. |
-| `session_updated` | Confirmed | {name} is confirmed for {when}. |
-| `session_cancelled` | By the host, `account_deleted` included | The host cancelled {name}. |
-| `session_cancelled` | `under_minimum` (deadline or start) | {name} was cancelled because it didn't reach {min} participants. |
-| `session_cancelled` | `removed` (a report decision) | Tikum removed {name}. |
-| `request_expired` | | Your request to join {name} expired. |
-| `under_minimum` | | {name} has {filled} of {min} minimum participants. Reschedule or cancel it. |
-| `session_reminder` | `deadline_3h` | {name} has {filled} of {min} minimum participants. The deadline is {when}. |
-| `session_reminder` | `start_72h`, `start_24h` | {name} starts {when}. |
-| `session_reminder` | `start_1h` | {name} starts at {time} at {place}. |
-| `session_reminder` | `attendance` | Mark who came to {name}. |
-| `session_recommended` | | New near you: {name}, {when} at {place}. |
-| `join_request` | | {actor} asked to join {name}. |
-| `participant_joined` | Direct join, accepted invitation | {actor} joined {name}. |
-| `participant_left` | Leave | {actor} left {name}. Reason: {reason} |
-| `participant_left` | Account deleted | Deleted user left {name}. |
-| `request_approved` | | Your request to join {name} was approved. |
-| `request_rejected` | | Your request to join {name} was declined. |
-| `price_changed` | | {name} now costs {fee} per person. |
-| `invitation` | `source = friend` | {actor} invited you to {name}. |
-| `invitation` | `source = reschedule`, start time changed | {actor} rescheduled {old name} to {when}. |
-| `invitation` | `source = reschedule`, start time unchanged | {actor} replaced {old name} with a new session. |
-| `friend_request` | | {actor} sent you a friend request. |
-| `friend_accepted` | `PATCH /friends/{id}`, or a request back to the requester | {actor} accepted your friend request. |
-| `password_changed` | | You're signed out on your other devices. |
-| `report_reviewed` | | We've reviewed your report. |
-| `account_warning` | A message | We removed your message for {reason}. |
-| `account_warning` | A session | We removed {name} for {reason}. |
-| `account_warning` | A user | You were reported for {reason}. |
-| `terms_updated` | | Tap to read what changed. |
-
-Supabase Auth revokes the user's other sessions when the password changes ([`User.UpdatePassword`](https://github.com/supabase/auth/blob/master/internal/models/user.go)). Their access tokens stay valid until they expire, then those devices are signed out, so `password_changed` is in practice read on the device that made the change. Push to the other devices stops when the app sends its own token with the call ([`POST /me/password-changed`](api/me.md#post-mepassword-changed)).
+`participant_left` keeps the participant's reason because it's stored nowhere else. Without one (a deleted account) the text ends after "left.".
 
 `{reason}` of `account_warning` is the phrase for the given report's `reason` code ([api/social.md § Reviewing reports](api/social.md#reviewing-reports)).
 
-A reschedule invitation names the old session, which the invitee joined, and `{when}` is the new session's start; "rescheduled" is used only when the start moved ([app-structure.md § Rescheduled or replaced](../frontend/app-structure.md#rescheduled-or-replaced)). Its `session_id` is the new session.
+Supabase Auth revokes the user's other sessions when the password changes ([`User.UpdatePassword`](https://github.com/supabase/auth/blob/master/internal/models/user.go)). Their access tokens stay valid until they expire, then those devices are signed out, so `password_changed` is in practice read on the device that made the change. Push to the other devices stops when the app sends its own token with the call ([`POST /me/password-changed`](api/me.md#post-mepassword-changed)).
 
-`{fee}` is the new `fee_per_person.current` in rupiah, written short. `actor_id` of `price_changed` is the participant who left.
+`actor_id` of `price_changed` is the participant who left. `session_id` of a reschedule's `invitation` is the new session.
 
-| Amount | Rule | Example |
-| --- | --- | --- |
-| below 1,000 | As is | Rp500 |
-| 1,000 to 999,900 | Thousands with at most one decimal, rounded up to the next 100 | Rp62.5k (62,500), Rp41.7k (41,667), Rp50k |
-| from 999,901 | Millions (`jt`, juta, as the app writes them) with at most one decimal, rounded up to the next 100,000 | Rp1jt (999,901), Rp1.3jt (1,250,000) |
+Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong. The one later change is a deleted account's `{actor}`, which becomes `Deleted user` ([me.md § DELETE /me](api/me.md#delete-me)). A new template that starts with `{actor}` needs its next words in `AFTER_ACTOR` (`notification-factory.ts`), which also holds those of the longer invitations written before December 2026.
 
-Rounding up follows the shares themselves, which are rounded up to the next rupiah ([conventions.md § Money and numbers](api/conventions.md#money-and-numbers)): the text never shows less than a participant pays. The app's `formatRupiahShort` (`core/format.dart`) writes amounts the same way. A trailing `.0` is dropped. The numbers use `Intl.NumberFormat` (`en-GB`, `maximumFractionDigits: 1`).
-
-Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong. The one later change is a deleted account's `{actor}`, which becomes `Deleted user` ([me.md § DELETE /me](api/me.md#delete-me)). A new template that starts with `{actor}` needs its next words in `AFTER_ACTOR` (`notification-factory.ts`).
-
-Times in `content` are formatted in Asia/Jakarta with `Intl.DateTimeFormat` (`en-GB`, `timeZone: 'Asia/Jakarta'`) ([conventions.md § Time](api/conventions.md#time)). Final copy follows the UI wording in Figma and the helper-text rules, not this table.
+Times in `content` are formatted in Asia/Jakarta with `Intl.DateTimeFormat` (`en-GB`, `timeZone: 'Asia/Jakarta'`) ([conventions.md § Time](api/conventions.md#time)).
 
 ## Push (FCM)
 
@@ -173,7 +146,7 @@ As passed to `sendEach` (Admin SDK field names; the HTTP v1 JSON uses `channel_i
   token,
   notification: {
     title: 'Padel for Beginners',
-    body: 'Your request to join Padel for Beginners was approved.',
+    body: 'Your request was approved.',
   },
   data: {
     type: 'request_approved',

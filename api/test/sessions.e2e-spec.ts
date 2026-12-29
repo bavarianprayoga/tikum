@@ -736,7 +736,7 @@ describe('Sessions (e2e)', () => {
             user_id: u.id,
             actor_id: host.id,
             type: 'session_cancelled',
-            content: 'The host cancelled Badminton Doubles.',
+            content: 'The session was cancelled.',
           }))
           .sort((a, b) => a.user_id.localeCompare(b.user_id)),
       );
@@ -878,13 +878,13 @@ describe('Sessions (e2e)', () => {
           user_id: joined.id,
           actor_id: host.id,
           type: 'session_updated',
-          content: 'The host updated Doubles Night.',
+          content: 'The session was updated.',
         },
         {
           user_id: requester.id,
           actor_id: host.id,
           type: 'session_updated',
-          content: 'The host updated Doubles Night.',
+          content: 'The session was updated.',
         },
       ]);
       await expect(notificationsOf(session.id)).resolves.toEqual(expected);
@@ -938,16 +938,14 @@ describe('Sessions (e2e)', () => {
           user_id: requester.id,
           actor_id: null,
           type: 'request_expired',
-          content: 'Your request to join Badminton Doubles expired.',
+          content: "Your request wasn't accepted.",
         },
         ...byUser(
           [host, joined].map((u) => ({
             user_id: u.id,
             actor_id: null,
             type: 'session_updated',
-            content: expect.stringMatching(
-              /^Badminton Doubles is confirmed for \w{3} \d{1,2} \w{3} at \d{2}:00\.$/,
-            ),
+            content: 'The session was updated.',
           })),
         ),
       ]);
@@ -1007,8 +1005,7 @@ describe('Sessions (e2e)', () => {
             user_id: u.id,
             actor_id: null,
             type: 'session_cancelled',
-            content:
-              "Badminton Doubles was cancelled because it didn't reach 5 participants.",
+            content: 'The session was cancelled.',
           })),
         ),
       );
@@ -1032,8 +1029,7 @@ describe('Sessions (e2e)', () => {
           user_id: host.id,
           actor_id: null,
           type: 'under_minimum',
-          content:
-            'Badminton Doubles has 2 of 5 minimum participants. Reschedule or cancel it.',
+          content: 'Not enough participants yet.',
         },
       ]);
     });
@@ -1106,14 +1102,14 @@ describe('Sessions (e2e)', () => {
           user_id: requester.id,
           actor_id: null,
           type: 'request_expired',
-          content: 'Your request to join Badminton Doubles expired.',
+          content: "Your request wasn't accepted.",
         },
         ...byUser(
           [host, joined].map((u) => ({
             user_id: u.id,
             actor_id: null,
             type: 'session_updated',
-            content: expect.stringMatching(/^Badminton Doubles is confirmed /),
+            content: 'The session was updated.',
           })),
         ),
       ]);
@@ -1178,8 +1174,7 @@ describe('Sessions (e2e)', () => {
             user_id: u.id,
             actor_id: null,
             type: 'session_cancelled',
-            content:
-              "Badminton Doubles was cancelled because it didn't reach 5 participants.",
+            content: 'The session was cancelled.',
           })),
         ),
       );
@@ -1216,7 +1211,7 @@ describe('Sessions (e2e)', () => {
             actor_id: null,
             type: 'session_reminder',
             content: expect.stringMatching(
-              /^Badminton Doubles starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
+              /^Starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
             ),
           },
           {
@@ -1224,7 +1219,7 @@ describe('Sessions (e2e)', () => {
             actor_id: null,
             type: 'session_reminder',
             content: expect.stringMatching(
-              /^Badminton Doubles starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
+              /^Starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
             ),
           },
         ]),
@@ -1289,7 +1284,7 @@ describe('Sessions (e2e)', () => {
           user_id: host.id,
           actor_id: null,
           type: 'session_reminder',
-          content: 'Mark who came to Badminton Doubles.',
+          content: 'Mark who came.',
         },
       ]);
 
@@ -1534,7 +1529,7 @@ describe('Sessions (e2e)', () => {
             user_id: host.id,
             actor_id: guest.id,
             type: 'participant_joined',
-            content: 'Kevin joined Badminton Doubles.',
+            content: 'Kevin joined.',
           },
         ];
         await expect(notificationsOf(session.id)).resolves.toEqual(joined);
@@ -1568,7 +1563,7 @@ describe('Sessions (e2e)', () => {
             user_id: host.id,
             actor_id: guest.id,
             type: 'join_request',
-            content: 'Kevin asked to join Badminton Doubles.',
+            content: 'Kevin asked to join.',
           },
         ]);
         await expect(
@@ -1779,20 +1774,20 @@ describe('Sessions (e2e)', () => {
             user_id: host.id,
             actor_id: goes.id,
             type: 'participant_left',
-            content: 'Bima left Badminton Doubles. Reason: Got sick',
+            content: 'Bima left. Reason: Got sick',
           },
           ...byUser([
             {
               user_id: host.id,
               actor_id: goes.id,
               type: 'price_changed',
-              content: 'Badminton Doubles now costs Rp62.5k per person.',
+              content: 'The session was updated.',
             },
             {
               user_id: stays.id,
               actor_id: goes.id,
               type: 'price_changed',
-              content: 'Badminton Doubles now costs Rp62.5k per person.',
+              content: 'The session was updated.',
             },
           ]),
         ]);
@@ -1808,7 +1803,7 @@ describe('Sessions (e2e)', () => {
           user_id: host.id,
           actor_id: stays.id,
           type: 'participant_left',
-          content: 'Sari left Badminton Doubles. Reason: Misclick',
+          content: 'Sari left. Reason: Misclick',
         });
       });
 
@@ -2167,13 +2162,13 @@ describe('Sessions (e2e)', () => {
             user_id: first.id,
             actor_id: host.id,
             type: 'request_approved',
-            content: 'Your request to join Badminton Doubles was approved.',
+            content: 'Your request was approved.',
           },
           {
             user_id: second.id,
             actor_id: host.id,
             type: 'request_rejected',
-            content: 'Your request to join Badminton Doubles was declined.',
+            content: "Your request wasn't accepted.",
           },
         ]);
       });
@@ -2329,7 +2324,7 @@ describe('Sessions (e2e)', () => {
           user_id: fresh.id,
           actor_id: host.id,
           type: 'invitation',
-          content: 'Tika invited you to Badminton Doubles.',
+          content: 'Tika invited you.',
         });
         await expect(ofType(session.id, 'invitation')).resolves.toHaveLength(2);
         await invite([fresh.id]).expect(204);
@@ -2399,7 +2394,7 @@ describe('Sessions (e2e)', () => {
               user_id: host.id,
               actor_id: guest.id,
               type: 'participant_joined',
-              content: 'Dita joined Badminton Doubles.',
+              content: 'Dita joined.',
             },
           ],
         );

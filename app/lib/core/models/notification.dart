@@ -16,35 +16,18 @@ const Map<String, String> systemNotificationTitles = {
 const List<String> notificationTabs = ['sessions', 'friends', 'system'];
 
 /// `refs` of a Notification: the ids needed to act on it, only those that
-/// apply (objects.md § Notification).
+/// apply (objects.md § Notification). Those of a session aren't read: its
+/// page takes the answer.
 class NotificationRefs {
-  const NotificationRefs({
-    this.requesterId,
-    this.invitationId,
-    this.friendshipId,
-  });
+  const NotificationRefs({this.friendshipId});
 
-  factory NotificationRefs.fromJson(Json json) => NotificationRefs(
-    requesterId: json['requester_id'] as String?,
-    invitationId: json['invitation_id'] as String?,
-    friendshipId: json['friendship_id'] as String?,
-  );
-
-  /// `join_request`: the person asking to join.
-  final String? requesterId;
-
-  /// `invitation`: my pending invitation to the session, else the latest
-  /// (PATCH /invitations/{id}).
-  final String? invitationId;
+  factory NotificationRefs.fromJson(Json json) =>
+      NotificationRefs(friendshipId: json['friendship_id'] as String?);
 
   /// `friend_request`, `friend_accepted`: our friendship while it exists.
   final String? friendshipId;
 
-  Json toJson() => {
-    'requester_id': ?requesterId,
-    'invitation_id': ?invitationId,
-    'friendship_id': ?friendshipId,
-  };
+  Json toJson() => {'friendship_id': ?friendshipId};
 }
 
 /// Notification (objects.md § Notification), an item of GET /notifications.
@@ -98,7 +81,7 @@ class TikumNotification {
   /// `sessions`, `friends` or `system`.
   final String tab;
 
-  /// The sentence to show, e.g. "Tika invited you to Morning Run 5K.".
+  /// The sentence to show, e.g. "Tika invited you.".
   final String content;
   final bool isRead;
   final DateTime sentAt;
@@ -109,7 +92,7 @@ class TikumNotification {
   /// The person who caused it.
   final ProfileSummary? actor;
 
-  /// Still asks for an answer ("Waiting for you"), computed on every read.
+  /// Still needs an answer, computed on every read.
   final bool needsAction;
   final NotificationRefs refs;
 
@@ -118,9 +101,6 @@ class TikumNotification {
   bool get isSessionTab => tab == 'sessions';
   bool get isFriendsTab => tab == 'friends';
   bool get isSystemTab => tab == 'system';
-
-  bool get isUnderMinimum => type == 'under_minimum';
-  bool get isInvitation => type == 'invitation';
 
   /// Session name, the person's name (Friends), or the System title
   /// ("Report reviewed").
@@ -190,7 +170,7 @@ class NotificationsPage {
   final Map<String, int> unreadCounts;
 }
 
-/// One tab of the Notifications screen: the "Waiting for you" group
+/// One tab of the Notifications screen: the ones that still need an answer
 /// (`needs_action=true`, every page) and the rest (`needs_action=false`),
 /// loaded page by page (notifications.md § GET /notifications).
 class NotificationsTab {

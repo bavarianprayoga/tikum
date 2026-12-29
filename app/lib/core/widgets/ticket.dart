@@ -1265,6 +1265,73 @@ class TikumParticipantsStrip extends StatelessWidget {
 
 enum TikumListStatus { upcoming, ongoing, ended, cancelled, rescheduled }
 
+/// The photo end of a ticket row: the session's cover under [scrims], a band
+/// in the category's colour, and [lines] (its time or date) on top.
+class TikumPhotoStub extends StatelessWidget {
+  const TikumPhotoStub({
+    super.key,
+    required this.imagePath,
+    this.grayscale = false,
+    required this.scrims,
+    required this.bandColor,
+    required this.lines,
+    this.heroTag,
+  });
+
+  static const double width = 84;
+
+  /// Darkens the photo under white text.
+  static const Color scrim = _black45;
+
+  final String imagePath;
+  final bool grayscale;
+  final List<Color> scrims;
+  final Color bandColor;
+
+  /// Each shrinks to fit the stub.
+  final List<Widget> lines;
+
+  /// Ticket [Hero] tag prefix; null = no Hero.
+  final String? heroTag;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Positioned, so only the lines count towards a card's height.
+        Positioned.fill(
+          child: _piece(
+            context,
+            heroTag,
+            'photo',
+            _Photo(imagePath, grayscale: grayscale),
+          ),
+        ),
+        for (final color in scrims)
+          Positioned.fill(child: ColoredBox(color: color)),
+        Positioned(
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: 4,
+          child: _piece(context, heroTag, 'band', ColoredBox(color: bandColor)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final line in lines)
+                FittedBox(fit: BoxFit.scaleDown, child: line),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// 84px row: photo stub with the time or status, vertical perforation, info.
 /// [untilLabel] is the small stub line ("to 21:00", or "19:00–21:00" when ended).
 /// [note] e.g. "Cancelled, too few people joined" or "Rescheduled to Sun 16 Nov".
@@ -1310,7 +1377,7 @@ class TikumSessionListRow extends StatelessWidget {
   /// Ticket [Hero] tag prefix, unique on the screen; null = no Hero.
   final String? heroTag;
 
-  static const double _stubWidth = 84;
+  static const double _stubWidth = TikumPhotoStub.width;
   static const double _perforation = 14;
 
   bool get _inactive =>
@@ -1343,52 +1410,25 @@ class TikumSessionListRow extends StatelessWidget {
       color: TikumColors.onColor,
     );
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
+    return TikumPhotoStub(
+      heroTag: heroTag,
+      imagePath: imagePath,
+      grayscale: _desaturated,
+      scrims: [
+        TikumPhotoStub.scrim,
+        if (status == TikumListStatus.ongoing)
+          TikumColors.violet.withValues(alpha: 0.4),
+      ],
+      bandColor: categoryColor,
+      lines: [
         _piece(
           context,
           heroTag,
-          'photo',
-          _Photo(imagePath, grayscale: _desaturated),
+          'time',
+          Text(big, maxLines: 1, style: bigStyle),
         ),
-        const ColoredBox(color: _black45),
-        if (status == TikumListStatus.ongoing)
-          ColoredBox(color: TikumColors.violet.withValues(alpha: 0.4)),
-        Positioned(
-          top: 0,
-          right: 0,
-          bottom: 0,
-          width: 4,
-          child: _piece(
-            context,
-            heroTag,
-            'band',
-            ColoredBox(color: categoryColor),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: _piece(
-                  context,
-                  heroTag,
-                  'time',
-                  Text(big, maxLines: 1, style: bigStyle),
-                ),
-              ),
-              if (untilLabel != null)
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(untilLabel!, maxLines: 1, style: smallStyle),
-                ),
-            ],
-          ),
-        ),
+        if (untilLabel != null)
+          Text(untilLabel!, maxLines: 1, style: smallStyle),
       ],
     );
   }

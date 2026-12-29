@@ -1,44 +1,34 @@
 import { JAKARTA_DATE, JAKARTA_TIME } from '../../common/time.js';
 
-/** A published session's details, as the session templates render them. */
+/** The published session a notice is about, as the templates render it. */
 export interface NoticeSession {
   id: string;
-  hostId: string;
-  name: string;
   startTime: Date;
-  confirmationDeadline: Date;
-  placeName: string;
-  minParticipants: number;
-  /** `joined_count + reserved_slots`, the count against the minimum. */
-  filled: number;
 }
 
-/** What happened to a session, which picks the type and the template. */
+/** What happened to a session. */
 type SessionEvent =
-  | { type: 'session_updated'; change: 'edited' | 'confirmed' }
-  | { type: 'session_cancelled'; by: 'host' | 'under_minimum' | 'removed' }
-  | { type: 'request_expired' }
-  | { type: 'under_minimum' }
+  | {
+      type:
+        | 'session_updated'
+        | 'price_changed'
+        | 'session_cancelled'
+        | 'request_approved'
+        | 'request_rejected'
+        | 'request_expired'
+        | 'under_minimum'
+        | 'join_request'
+        | 'participant_joined'
+        | 'session_recommended'
+        | 'invitation';
+    }
   | {
       type: 'session_reminder';
       kind:
         'deadline_3h' | 'start_72h' | 'start_24h' | 'start_1h' | 'attendance';
     }
-  | { type: 'join_request' }
-  | { type: 'participant_joined' }
   /** `reason`: the participant's, `null` when their account was deleted. */
-  | { type: 'participant_left'; reason: string | null }
-  | { type: 'request_approved' }
-  | { type: 'request_rejected' }
-  | { type: 'price_changed'; fee: number }
-  | { type: 'session_recommended' }
-  | { type: 'invitation'; source: 'friend' }
-  | {
-      type: 'invitation';
-      source: 'reschedule';
-      /** The session the invitee had joined, which `session` replaces. */
-      replaced: { name: string; startTime: Date };
-    };
+  | { type: 'participant_left'; reason: string | null };
 
 /** A friend request and its acceptance (social.md § POST /friends): no session. */
 type FriendEvent = { type: 'friend_request' } | { type: 'friend_accepted' };
@@ -49,13 +39,6 @@ type SystemEvent =
   | { type: 'report_reviewed' }
   | {
       type: 'account_warning';
-      /** What was reported: a message or a session (by name) was removed. */
-      target:
-        | { type: 'message' }
-        | { type: 'session'; name: string }
-        | {
-            type: 'user';
-          };
       /** The phrase for the report's `reason` (social.md § Reviewing reports). */
       reason: string;
     }
@@ -83,25 +66,11 @@ export interface NewNotification {
   content: string;
 }
 
-const NUMBER = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
-
-/**
- * A rupiah amount the short way (notifications.md § Content templates):
- * "Rp500", "Rp62.5k", "Rp1.2jt" (juta, as the app writes it: "M" reads as
- * miliar). Thousands and millions keep one decimal, rounded up, so the text
- * never shows less than the share (conventions.md § Money).
- */
-function rupiah(amount: number): string {
-  if (amount < 1000) return `Rp${NUMBER.format(amount)}`;
-  const hundreds = Math.ceil(amount / 100);
-  if (hundreds < 10_000) return `Rp${NUMBER.format(hundreds / 10)}k`;
-  return `Rp${NUMBER.format(Math.ceil(amount / 100_000) / 10)}jt`;
-}
-
 /**
  * What follows the actor's name in the templates that start with it, as a
  * regular expression. A deleted account's name is replaced up to there
- * (me.md § DELETE /me).
+ * (me.md § DELETE /me). "rescheduled" and "replaced" are in invitations sent
+ * before every invitation read the same.
  */
 export const AFTER_ACTOR = {
   friend_request: 'sent you',
@@ -109,89 +78,64 @@ export const AFTER_ACTOR = {
   join_request: 'asked to join',
   participant_joined: 'joined',
   participant_left: 'left',
-  invitation: '(?:invited you to|rescheduled|replaced)',
+  invitation: '(?:invited you|rescheduled|replaced)',
 } satisfies Partial<Record<NoticeEvent['type'], string>>;
 
-/** "Sun 15 Nov at 19:00", in Asia/Jakarta (conventions.md § Time). */
-function at(instant: Date): string {
-  return `${JAKARTA_DATE.format(instant)} at ${JAKARTA_TIME.format(instant)}`;
-}
-
 /**
- * Renders `content` (docs/backend/notifications.md § Content templates). The
- * text is written once, when the row is created.
+ * Renders `content` (docs/backend/notifications.md § Content templates): one
+ * sentence that names the event. The session page shows the rest. The text is
+ * written once, when the row is created.
  */
 function render(notice: Notice, actorName: string | null): string {
-  if (notice.type === 'friend_request')
-    return `${actorName} sent you a friend request.`;
-  if (notice.type === 'friend_accepted')
-    return `${actorName} accepted your friend request.`;
-  if (notice.type === 'password_changed')
-    return "You're signed out on your other devices.";
-  if (notice.type === 'report_reviewed') return "We've reviewed your report.";
-  if (notice.type === 'account_warning')
-    switch (notice.target.type) {
-      case 'message':
-        return `We removed your message for ${notice.reason}.`;
-      case 'session':
-        return `We removed ${notice.target.name} for ${notice.reason}.`;
-      case 'user':
-        return `You were reported for ${notice.reason}.`;
-    }
-  if (notice.type === 'terms_updated') return 'Tap to read what changed.';
-  const { session: s } = notice;
   switch (notice.type) {
     case 'session_updated':
-      if (notice.change === 'edited') return `The host updated ${s.name}.`;
-      return `${s.name} is confirmed for ${at(s.startTime)}.`;
+    case 'price_changed':
+      return 'The session was updated.';
     case 'session_cancelled':
-      if (notice.by === 'host') return `The host cancelled ${s.name}.`;
-      if (notice.by === 'removed') return `Tikum removed ${s.name}.`;
-      return `${s.name} was cancelled because it didn't reach ${s.minParticipants} participants.`;
+      return 'The session was cancelled.';
+    case 'request_approved':
+      return 'Your request was approved.';
+    case 'request_rejected':
     case 'request_expired':
-      return `Your request to join ${s.name} expired.`;
+      return "Your request wasn't accepted.";
     case 'under_minimum':
-      return `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. Reschedule or cancel it.`;
+      return 'Not enough participants yet.';
     case 'session_reminder':
       switch (notice.kind) {
         case 'deadline_3h':
-          return `${s.name} has ${s.filled} of ${s.minParticipants} minimum participants. The deadline is ${at(s.confirmationDeadline)}.`;
+          return 'Not enough participants yet.';
         case 'start_72h':
         case 'start_24h':
-          return `${s.name} starts ${at(s.startTime)}.`;
         case 'start_1h': {
-          const time = JAKARTA_TIME.format(s.startTime);
-          return `${s.name} starts at ${time} at ${s.placeName}.`;
+          const { startTime } = notice.session;
+          return `Starts ${JAKARTA_DATE.format(startTime)} at ${JAKARTA_TIME.format(startTime)}.`;
         }
         case 'attendance':
-          return `Mark who came to ${s.name}.`;
+          return 'Mark who came.';
       }
-    case 'join_request':
-      return `${actorName} asked to join ${s.name}.`;
-    case 'participant_joined':
-      return `${actorName} joined ${s.name}.`;
-    case 'participant_left':
-      if (notice.reason === null) return `${actorName} left ${s.name}.`;
-      return `${actorName} left ${s.name}. Reason: ${notice.reason}`;
-    case 'request_approved':
-      return `Your request to join ${s.name} was approved.`;
-    case 'request_rejected':
-      return `Your request to join ${s.name} was declined.`;
-    case 'price_changed': {
-      const fee = rupiah(notice.fee);
-      return `${s.name} now costs ${fee} per person.`;
-    }
     case 'session_recommended':
-      return `New near you: ${s.name}, ${at(s.startTime)} at ${s.placeName}.`;
-    case 'invitation': {
-      if (notice.source === 'friend')
-        return `${actorName} invited you to ${s.name}.`;
-      // "Rescheduled" only when the start moved (app-structure.md § Rescheduled or replaced).
-      const { replaced } = notice;
-      if (replaced.startTime.getTime() !== s.startTime.getTime())
-        return `${actorName} rescheduled ${replaced.name} to ${at(s.startTime)}.`;
-      return `${actorName} replaced ${replaced.name} with a new session.`;
-    }
+      return 'New session near you.';
+    case 'invitation':
+      return `${actorName} invited you.`;
+    case 'join_request':
+      return `${actorName} asked to join.`;
+    case 'participant_joined':
+      return `${actorName} joined.`;
+    case 'participant_left':
+      if (notice.reason === null) return `${actorName} left.`;
+      return `${actorName} left. Reason: ${notice.reason}`;
+    case 'friend_request':
+      return `${actorName} sent you a friend request.`;
+    case 'friend_accepted':
+      return `${actorName} accepted your friend request.`;
+    case 'password_changed':
+      return "You're signed out on your other devices.";
+    case 'report_reviewed':
+      return "We've reviewed your report.";
+    case 'account_warning':
+      return `You got a warning for ${notice.reason}.`;
+    case 'terms_updated':
+      return 'Tap to read what changed.';
   }
 }
 

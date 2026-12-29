@@ -522,7 +522,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Notifications'));
     await tester.pumpAndSettle();
     expect(find.byType(NotificationsScreen), findsOneWidget);
-    expect(find.text('Waiting for you'), findsOneWidget);
+    expect(find.text('New'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();

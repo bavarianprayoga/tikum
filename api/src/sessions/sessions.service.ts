@@ -219,7 +219,6 @@ export class SessionsService {
       trx,
       {
         type: 'session_cancelled',
-        by,
         session: session.toNotice(),
         actorId: by === 'host' ? hostId : null,
       },
@@ -259,7 +258,6 @@ export class SessionsService {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.lockAsHost(trx, userId, id);
       const now = new Date();
-      const replaced = session.toNotice();
       const replacement = session.reschedule(replacementId, fields, cover, {
         now,
         categories,
@@ -283,8 +281,6 @@ export class SessionsService {
         trx,
         {
           type: 'invitation',
-          source: 'reschedule',
-          replaced: { name: replaced.name, startTime: replaced.startTime },
           session: replacement.toNotice(),
           actorId: userId,
         },
@@ -398,8 +394,8 @@ export class SessionsService {
 
   /**
    * Effects of a regular edit (sessions.md § Published sessions). A reminder
-   * the edit made stale runs as a no-op. An edit that confirms the session
-   * tells the joined participants that instead of `session_updated`.
+   * the edit made stale runs as a no-op. An edit that only confirms the
+   * session doesn't concern the requesters.
    */
   private async recordEdit(
     trx: Executor,
@@ -417,21 +413,19 @@ export class SessionsService {
       await this.scheduleReminder(trx, session, 'deadline_3h', now);
     }
     if (!edit.changed && !edit.confirmed) return;
-    const notice = { session: session.toNotice(), actorId: session.hostId };
     const joined = await this.sessions.participantIds(trx, session.id);
-    const pending = await this.sessions.requesterIds(trx, session.id);
-    if (edit.confirmed)
-      await this.notifications.notify(
-        trx,
-        { ...notice, type: 'session_updated', change: 'confirmed' },
-        joined,
-      );
-    if (edit.changed)
-      await this.notifications.notify(
-        trx,
-        { ...notice, type: 'session_updated', change: 'edited' },
-        edit.confirmed ? pending : [...joined, ...pending],
-      );
+    const pending = edit.changed
+      ? await this.sessions.requesterIds(trx, session.id)
+      : [];
+    await this.notifications.notify(
+      trx,
+      {
+        type: 'session_updated',
+        session: session.toNotice(),
+        actorId: session.hostId,
+      },
+      [...joined, ...pending],
+    );
   }
 
   /** The joined participants, the host among them, get the confirmation `session_updated`. */
@@ -440,7 +434,6 @@ export class SessionsService {
       trx,
       {
         type: 'session_updated',
-        change: 'confirmed',
         session: session.toNotice(),
         actorId: null,
       },

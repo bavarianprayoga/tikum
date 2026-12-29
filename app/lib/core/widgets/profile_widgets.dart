@@ -7,7 +7,6 @@ import '../motion.dart';
 import '../theme.dart';
 import 'buttons.dart';
 import 'icon.dart';
-import 'metadata.dart';
 import 'inputs.dart';
 import 'labels.dart';
 import 'motion_widgets.dart';
@@ -252,7 +251,7 @@ class _TikumAnswerSwitchState extends State<TikumAnswerSwitch> {
               key: ValueKey(answer),
               liveRegion: true,
               child: SizedBox(
-                height: 44,
+                height: 48,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   spacing: 8,
@@ -409,7 +408,7 @@ class _TitleRow extends StatelessWidget {
 enum _NotificationKind { session, system, friend }
 
 /// Notification list item. Three looks:
-/// - [TikumNotificationCard.session]: category-colour date stub + perforation.
+/// - [TikumNotificationCard.session]: photo stub with the date + perforation.
 /// - [TikumNotificationCard.system]: 44px Surface muted circle with an icon.
 /// - [TikumNotificationCard.friend]: 44px avatar; Decline / Accept buttons
 ///   appear only for the callbacks that are given.
@@ -418,11 +417,13 @@ class TikumNotificationCard extends StatelessWidget {
     super.key,
     required String this.day,
     required String this.month,
+    required String this.imagePath,
     required Color this.categoryColor,
     required this.title,
     required this.time,
     required this.message,
     this.unread = false,
+    this.faded = false,
     this.onTap,
   }) : _kind = _NotificationKind.session,
        icon = null,
@@ -440,10 +441,12 @@ class TikumNotificationCard extends StatelessWidget {
     required this.time,
     required this.message,
     this.unread = false,
+    this.faded = false,
     this.onTap,
   }) : _kind = _NotificationKind.system,
        day = null,
        month = null,
+       imagePath = null,
        categoryColor = null,
        initials = null,
        avatarColor = null,
@@ -464,12 +467,14 @@ class TikumNotificationCard extends StatelessWidget {
     required this.message,
     this.detail,
     this.unread = false,
+    this.faded = false,
     this.onDecline,
     this.onAccept,
     this.onTap,
   }) : _kind = _NotificationKind.friend,
        day = null,
        month = null,
+       imagePath = null,
        categoryColor = null,
        icon = null;
 
@@ -478,6 +483,7 @@ class TikumNotificationCard extends StatelessWidget {
   // Session
   final String? day;
   final String? month;
+  final String? imagePath;
   final Color? categoryColor;
 
   // System
@@ -496,42 +502,62 @@ class TikumNotificationCard extends StatelessWidget {
   final String time;
   final String message;
   final bool unread;
+
+  /// Steps back behind the new ones: a muted title and message, and a washed
+  /// out photo.
+  final bool faded;
   final VoidCallback? onTap;
 
-  static const _titleStyle = TikumText.title16;
+  TextStyle _titleStyle(BuildContext context) => faded
+      ? TikumText.title16.copyWith(
+          fontWeight: FontWeight.w500,
+          color: context.colors.inkMuted,
+        )
+      : TikumText.title16;
 
   Widget _message(BuildContext context) => Text(
     message,
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
-    style: TikumText.body14.copyWith(color: context.colors.inkMuted),
+    style: TikumText.body14.copyWith(
+      color: faded ? context.colors.inkMuted : context.colors.ink,
+    ),
   );
 
   Widget _session(BuildContext context) {
+    final colors = context.colors;
+    // The photo washed out with light mode's surface needs dark text.
+    final onStub = faded ? colors.ink : TikumColors.onColor;
     final dayStyle = TikumText.tag12.copyWith(
       fontSize: 24,
       letterSpacing: 0,
       height: 1.1,
-      color: TikumColors.onColor,
+      color: onStub,
     );
     final monthStyle = TikumText.tag12.copyWith(
       fontWeight: FontWeight.w600,
       letterSpacing: 0,
-      color: TikumColors.onColor,
+      color: onStub,
     );
 
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 56,
-            color: categoryColor,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+          SizedBox(
+            width: TikumPhotoStub.width,
+            child: TikumPhotoStub(
+              imagePath: imagePath!,
+              scrims: [
+                if (faded)
+                  colors.surface.withValues(alpha: .65)
+                else
+                  TikumPhotoStub.scrim,
+              ],
+              bandColor: faded
+                  ? Color.lerp(colors.surface, categoryColor, .55)!
+                  : categoryColor!,
+              lines: [
                 Text(day!, maxLines: 1, style: dayStyle),
                 Text(month!, maxLines: 1, style: monthStyle),
               ],
@@ -551,7 +577,7 @@ class TikumNotificationCard extends StatelessWidget {
                     title: title,
                     time: time,
                     unread: unread,
-                    titleStyle: _titleStyle,
+                    titleStyle: _titleStyle(context),
                   ),
                   _message(context),
                 ],
@@ -606,7 +632,7 @@ class TikumNotificationCard extends StatelessWidget {
                       title: title,
                       time: time,
                       unread: unread,
-                      titleStyle: _titleStyle,
+                      titleStyle: _titleStyle(context),
                     ),
                     _message(context),
                     if (detail != null)
@@ -647,221 +673,6 @@ class TikumNotificationCard extends StatelessWidget {
       container: true,
       button: onTap != null,
       child: _CardShell(onTap: onTap, child: body),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Action card ("Waiting for you")
-// ---------------------------------------------------------------------------
-
-/// Session notification that needs a decision: 39px category stub, body
-/// (title, message, location, fee + slots, optional note), perforation and
-/// a Secondary + Primary button row.
-class TikumActionCard extends StatelessWidget {
-  const TikumActionCard({
-    super.key,
-    required this.categoryName,
-    required this.categoryColor,
-    required this.whenLabel,
-    required this.title,
-    required this.time,
-    this.unread = false,
-    required this.message,
-    required this.locationLine,
-    this.distance,
-    required this.feeLabel,
-    required this.filled,
-    required this.max,
-    this.minLabel,
-    this.note,
-    required this.secondaryLabel,
-    required this.onSecondary,
-    this.secondaryAnswer,
-    required this.primaryLabel,
-    required this.onPrimary,
-    this.primaryAnswer,
-    this.onTap,
-  });
-
-  final String categoryName;
-  final Color categoryColor;
-  final String whenLabel;
-  final String title;
-  final String time;
-  final bool unread;
-  final String message;
-  final String locationLine;
-  final String? distance;
-  final String feeLabel;
-  final int filled;
-  final int max;
-
-  /// Shown after the slot count, e.g. "min 4".
-  final String? minLabel;
-
-  /// Optional line with a clock icon, e.g. "Invitation valid until ...".
-  final String? note;
-  final String secondaryLabel;
-  final TikumAnswerCallback? onSecondary;
-  final String primaryLabel;
-  final TikumAnswerCallback? onPrimary;
-
-  /// What the card says once the button's action succeeded, e.g.
-  /// "Approved" ([TikumAnswerSwitch]).
-  final String? secondaryAnswer, primaryAnswer;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final categoryStyle = TikumText.tag12.copyWith(
-      fontSize: 14,
-      letterSpacing: 14 * 0.06,
-      color: TikumColors.onColor,
-    );
-    final whenStyle = TikumText.tag12.copyWith(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0,
-      color: TikumColors.onColor,
-    );
-
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          // Taller with large text.
-          constraints: const BoxConstraints(minHeight: 39),
-          color: categoryColor,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  categoryName.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: categoryStyle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(whenLabel, maxLines: 1, style: whenStyle),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: TikumSpace.sm,
-            children: [
-              _TitleRow(
-                title: title,
-                time: time,
-                unread: unread,
-                titleStyle: TikumText.title16.copyWith(fontSize: 17),
-              ),
-              Text(message, style: TikumText.body14),
-              TikumMetaRow(
-                TikumIcons.pin,
-                Text(locationLine, style: TikumText.body13),
-              ),
-              if (distance case final km?)
-                TikumMetaRow(
-                  TikumIcons.locate,
-                  Text(km, style: TikumText.body13),
-                ),
-              Row(
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Opacity(
-                        opacity: 0.7,
-                        child: TikumIcon(TikumIcons.coins, size: 14),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        feeLabel,
-                        maxLines: 1,
-                        style: TikumText.body13Medium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 16),
-                  Flexible(
-                    child: TikumSlotMeter(
-                      filled: filled,
-                      max: max,
-                      minLabel: minLabel,
-                    ),
-                  ),
-                ],
-              ),
-              if (note != null)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: TikumIcon(
-                        TikumIcons.clock,
-                        size: 14,
-                        color: context.colors.inkMuted,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        note!,
-                        style: TikumText.body12.copyWith(
-                          color: context.colors.inkMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-        const TikumPerforation(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-          child: TikumAnswerSwitch(
-            answers: [secondaryAnswer, primaryAnswer],
-            buttons: (context, busy, press) => Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: TikumButton(
-                    label: secondaryLabel,
-                    variant: TikumButtonVariant.secondaryDestructive,
-                    size: TikumButtonSize.medium,
-                    busy: busy == 0,
-                    onPressed: press(0, onSecondary),
-                  ),
-                ),
-                Expanded(
-                  child: TikumButton(
-                    label: primaryLabel,
-                    size: TikumButtonSize.medium,
-                    busy: busy == 1,
-                    onPressed: press(1, onPrimary),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-
-    return Semantics(
-      container: true,
-      button: onTap != null,
-      child: _CardShell(onTap: onTap, child: content),
     );
   }
 }

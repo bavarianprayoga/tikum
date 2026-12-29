@@ -658,17 +658,7 @@ export class Session {
 
   /** A published session's details for its notifications. */
   toNotice(): NoticeSession {
-    const s = this.state;
-    return {
-      id: s.id,
-      hostId: s.hostId,
-      name: s.name!,
-      startTime: s.startTime!,
-      confirmationDeadline: s.confirmationDeadline!,
-      placeName: s.placeName!,
-      minParticipants: s.minParticipants!,
-      filled: this.filled,
-    };
+    return { id: this.state.id, startTime: this.state.startTime! };
   }
 
   /** The instant a reminder of `kind` is due (jobs.md § session-reminder). */
@@ -848,7 +838,7 @@ export class Session {
     if (now.getTime() - expectedAt.getTime() > REMINDER_LATENESS_MS)
       return false;
     const { status, deadlineOutcome } = this.state;
-    if (kind === 'deadline_3h') return status === 'open';
+    if (kind === 'deadline_3h') return status === 'open' && !this.hasMinimum;
     // session-end is due at the same instant and may run first.
     if (kind === 'attendance')
       return status === 'confirmed' || status === 'finished';

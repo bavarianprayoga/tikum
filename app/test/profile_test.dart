@@ -157,9 +157,22 @@ void main() {
     expect(find.text('Accept'), findsOneWidget);
 
     await tester.tap(find.text('Accept'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    // The refetch moves her to Earlier, but the answer shows first.
+    expect(find.text('New'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TikumAnswerButtons),
+        matching: find.text('Friends'),
+      ),
+      findsOneWidget,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Accept'), findsNothing);
+    expect(find.text('New'), findsNothing);
+    expect(find.text('Nadia'), findsOneWidget);
     expect(find.text('You and Nadia are now friends'), findsOneWidget);
   });
 

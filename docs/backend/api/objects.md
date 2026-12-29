@@ -511,7 +511,7 @@ Table `notifications`.
   "id": "c2d9…",
   "type": "invitation",
   "tab": "sessions",
-  "content": "Tika invited you to Morning Run 5K.",
+  "content": "Tika invited you.",
   "is_read": false,
   "sent_at": "2026-11-13T09:00:00.000Z",
   "session": { "id": "…", "name": "Morning Run 5K", "status": "open", "category": { "id": 1, "name": "Sports", "slug": "sports" }, "custom_category": null, "start_time": "…", "end_time": "…", "place_name": "Scientia Garden", "area": { "id": 1377, "name": "Curug Sangereng", "district": "Kelapa Dua", "district_code": "36.03.28", "city_label": "Tangerang Regency" }, "cover_photo_url": null },

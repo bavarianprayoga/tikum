@@ -204,11 +204,7 @@ export class ParticipantsService {
     if (priceRose)
       await this.notifications.notify(
         trx,
-        {
-          ...notice,
-          type: 'price_changed',
-          fee: session.feePerPerson!.current,
-        },
+        { ...notice, type: 'price_changed' },
         await this.sessions.participantIds(trx, session.id),
       );
   }
@@ -348,7 +344,6 @@ export class ParticipantsService {
         trx,
         {
           type: 'invitation',
-          source: 'friend',
           session: session.toNotice(),
           actorId: hostId,
         },

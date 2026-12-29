@@ -113,18 +113,16 @@ export class ReportRepository {
    */
   findForReview(db: Executor, id: string) {
     return db
-      .selectFrom('reports as r')
-      .leftJoin('sessions as s', 's.id', 'r.session_id')
+      .selectFrom('reports')
       .select([
-        'r.status',
-        'r.reason',
-        'r.message_id',
-        'r.session_id',
-        'r.user_id',
-        'r.offender_id',
-        's.name as session_name',
+        'status',
+        'reason',
+        'message_id',
+        'session_id',
+        'user_id',
+        'offender_id',
       ])
-      .where('r.id', '=', id)
+      .where('id', '=', id)
       .executeTakeFirst();
   }
 

@@ -196,7 +196,7 @@ void main() {
       '/notifications',
       '/notifications',
       "Couldn't load your notifications. Pull down to try again.",
-      'Waiting for you',
+      'Earlier',
     ),
     (
       "Who's going",

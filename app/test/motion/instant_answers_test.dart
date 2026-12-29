@@ -13,7 +13,6 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
-import 'package:tikum/core/widgets/profile_widgets.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
 import 'package:tikum/features/users/other_profile_screen.dart';
 
@@ -183,45 +182,36 @@ void main() {
     tester,
   ) async {
     final answer = Completer<bool>();
-    var rejected = 0;
+    var deleted = 0;
     await _pump(
       tester,
       Scaffold(
-        body: TikumActionCard(
-          categoryName: 'Automotive',
-          categoryColor: TikumColors.category('automotive'),
-          whenLabel: 'Sat',
-          title: 'Car Meetup',
+        body: TikumRequestCard(
+          name: 'Joko',
+          initials: 'JO',
+          attendedText: 'Attended 8 of 8',
           time: '2m',
-          message: 'Joko asks to join.',
-          locationLine: 'The Breeze',
-          feeLabel: 'Free',
-          filled: 2,
-          max: 10,
-          secondaryLabel: 'Reject',
-          secondaryAnswer: 'Rejected',
-          onSecondary: () => rejected++,
-          primaryLabel: 'Approve',
-          primaryAnswer: 'Approved',
-          onPrimary: () => answer.future,
+          message: 'Are you joining padel on Sunday?',
+          onDelete: () => deleted++,
+          onAccept: () => answer.future,
         ),
       ),
     );
     TikumButton button(String label) =>
         tester.widget<TikumButton>(find.widgetWithText(TikumButton, label));
 
-    final height = tester.getSize(find.byType(TikumActionCard)).height;
-    await tester.tap(find.text('Approve'));
+    final height = tester.getSize(find.byType(TikumRequestCard)).height;
+    await tester.tap(find.text('Accept'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(button('Approve').busy, isTrue);
-    expect(button('Reject').onPressed, isNull);
-    expect(rejected, 0);
+    expect(button('Accept').busy, isTrue);
+    expect(button('Delete').onPressed, isNull);
+    expect(deleted, 0);
 
     answer.complete(true);
     await tester.pumpAndSettle();
-    expect(find.text('Approved'), findsOneWidget);
-    expect(find.text('Approve'), findsNothing);
-    expect(tester.getSize(find.byType(TikumActionCard)).height, height);
+    expect(find.text('Accepted'), findsOneWidget);
+    expect(find.text('Accept'), findsNothing);
+    expect(tester.getSize(find.byType(TikumRequestCard)).height, height);
   });
 
   group('a button with progress', () {

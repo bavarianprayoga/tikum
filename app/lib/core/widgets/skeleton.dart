@@ -729,18 +729,11 @@ class _NotificationSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const _SideTicket(
-    photoWidth: 56,
+    photoWidth: 84,
     minHeight: 0,
     padding: 12,
     spacing: 4,
-    lines: [
-      _Line(TikumText.title16, 148),
-      // The message: two lines.
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [_Line(TikumText.body14, 208), _Line(TikumText.body14, 132)],
-      ),
-    ],
+    lines: [_Line(TikumText.title16, 148), _Line(TikumText.body14, 208)],
   );
 }
 
