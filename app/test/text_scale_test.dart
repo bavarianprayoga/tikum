@@ -269,26 +269,6 @@ List<Widget> _sessionCards() => [
       hostLabel: 'Hosted by Sari Wulandari',
       width: width,
     ),
-  TikumActionCard(
-    categoryName: 'Sports',
-    categoryColor: TikumColors.category('sports'),
-    whenLabel: '15 Nov, 14:00',
-    title: 'Futsal Sabtu Pagi',
-    time: '2h',
-    unread: true,
-    message: 'Raka invited you to join.',
-    locationLine: 'Lapangan Basket Sektor 9, Pondok Aren',
-    distance: '2.4 km',
-    feeLabel: 'Rp25k',
-    filled: 8,
-    max: 10,
-    minLabel: 'min 6',
-    note: 'Join by Fri 14 Nov, 22:00',
-    secondaryLabel: 'Decline',
-    onSecondary: () {},
-    primaryLabel: 'Accept & join',
-    onPrimary: () {},
-  ),
 ];
 
 /// The other profile's stat cards, as other_profile_screen lays them out.

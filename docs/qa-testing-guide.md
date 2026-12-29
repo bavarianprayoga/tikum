@@ -198,7 +198,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 
 ### 8. Notifications and settings
 
-- [ ] Notifications has Sessions, Friends and System tabs. Items that need an answer sit under "Waiting for you", the soonest session first and only that one with buttons; answering it brings up the next and moves the answered one to "Earlier". Unread ones sit under "New", and read ones, faded, under "Earlier". The Home icon shows a dot while anything is unread.
+- [ ] Notifications has Sessions, Friends and System tabs. Unread ones, and invitations and requests that still need an answer, sit under "New"; the rest sit under "Earlier", faded. Every card on Sessions opens its session, and answering there moves it to "Earlier". The Home icon shows a dot while anything is unread.
 - [ ] Chat messages never appear in Notifications, and notifications never appear in Social.
 - [ ] Settings → Display: Text size, Theme and Accent colour change the whole app at once and stay after restarting the app. Each accent colour shows in both dark and light theme and in the photo viewer; avatars and the map pin stay violet.
 - [ ] Home area, the push notification toggles, Who can message me and Change password all save.

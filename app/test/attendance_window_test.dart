@@ -13,7 +13,7 @@ TikumNotification _reminder({String status = 'finished', String? sentAt}) =>
       'id': 'n-attendance',
       'type': 'session_reminder',
       'tab': 'sessions',
-      'content': 'Mark who came to Badminton Doubles.',
+      'content': 'Mark who came.',
       'is_read': false,
       'sent_at': sentAt ?? '2025-11-15T21:00:00+07:00',
       'session': {

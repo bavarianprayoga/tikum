@@ -1,15 +1,10 @@
-import 'dart:async' show unawaited;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
-import '../../core/haptics.dart';
-import '../../core/models/models.dart'
-    show NotificationsTab, Session, TikumNotification;
-import '../../core/motion.dart';
+import '../../core/models/models.dart' show NotificationsTab, TikumNotification;
 import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -25,8 +20,6 @@ import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/undo_toasts.dart';
 import '../participants/participant_avatars.dart';
-import '../sessions/host_session_view.dart'
-    show showCancelSessionDialog, showRescheduleSheet;
 import '../users/user_widgets.dart';
 
 const List<String> _tabs = ['sessions', 'friends', 'system'];
@@ -51,10 +44,10 @@ String? notificationSessionLocation(TikumNotification n, DateTime now) {
 }
 
 /// Notifications (Figma 3a Sessions, 3b / 3d Friends and System): unread
-/// badges per tab, "Waiting for you" with only its top card in full, so New
-/// stays in view, and New / Earlier groups. Opening a tab marks its
+/// badges per tab and New / Earlier groups. Opening a tab marks its
 /// notifications read; they stay under New, with their dots, until they are
-/// answered or the screen is left.
+/// answered or the screen is left. What a session asks for is answered on
+/// its page.
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key, this.initialTab = 0});
 
@@ -88,7 +81,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       (n.needsAction || !_waited.contains(n.id));
 
   /// The API has no New / Earlier split: New is what was unread when the tab
-  /// opened. What still waits for an answer (a friend request) counts as new.
+  /// opened or still needs an answer.
   bool _isNew(TikumNotification n) => _unread(n) || n.needsAction;
 
   /// POST /notifications/read {tab} once per visit, when the tab has unread
@@ -119,92 +112,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         .catchError((Object _) {});
   }
 
-  void _openSession(String sessionId) => context.push('/session/$sessionId');
-
   // ------------------------------------------------------------ actions
-
-  Future<void> _hostAction(
-    TikumNotification n,
-    Session s, {
-    required bool cancel,
-  }) async {
-    _markRead(n.id, n.isRead);
-    context.push('/session/${s.id}');
-    // Let the host view's route land first, then open its dialog / sheet on
-    // top of it.
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    if (cancel) {
-      await showCancelSessionDialog(context, s);
-    } else {
-      await showRescheduleSheet(context, s);
-    }
-  }
-
-  Future<bool> _declineInvitation(TikumNotification n, Session s) async {
-    final invitationId = n.refs.invitationId;
-    if (invitationId == null) return false;
-    final actions = ref.read(sessionActionsProvider);
-    // The toast can outlive this screen.
-    final navigator = Navigator.of(context);
-    _markRead(n.id, n.isRead);
-    return runWithToast(
-      context,
-      () => actions.respondToInvitation(invitationId, 'declined', s.id),
-      key: ('invitation', invitationId),
-      message: 'Invitation declined',
-      actionLabel: 'Undo',
-      onAction: () async {
-        try {
-          await actions.respondToInvitation(invitationId, 'pending', s.id);
-        } on TikumApiException catch (e) {
-          if (navigator.mounted) showTikumToast(navigator.context, e.message);
-        }
-      },
-    );
-  }
-
-  /// PATCH /sessions/{id}/participants/{requester} {status: joined |
-  /// rejected}. A rejection can't be undone (participation.md).
-  Future<bool> _answerRequest(
-    TikumNotification n,
-    Session s,
-    String requesterId, {
-    required bool approve,
-  }) async {
-    _markRead(n.id, n.isRead);
-    final who = n.actor?.firstName;
-    final ok = await runWithToast(
-      context,
-      () => ref
-          .read(hostActionsProvider)
-          .respondToRequest(s.id, requesterId, approve),
-      key: ('request', s.id, requesterId),
-      message: approve
-          ? '${who ?? 'They'} joined ${s.name}'
-          : who == null
-          ? 'Request declined'
-          : "You declined $who's request",
-    );
-    if (ok && approve) TikumHaptics.success();
-    return ok;
-  }
-
-  Future<bool> _acceptInvitation(TikumNotification n, Session s) async {
-    final invitationId = n.refs.invitationId;
-    if (invitationId == null) return false;
-    _markRead(n.id, n.isRead);
-    final ok = await runWithToast(
-      context,
-      () => ref
-          .read(sessionActionsProvider)
-          .respondToInvitation(invitationId, 'accepted', s.id),
-      key: ('invitation', invitationId),
-      message: 'You joined ${s.name}',
-    );
-    if (ok) TikumHaptics.success();
-    return ok;
-  }
 
   Future<bool> _declineFriend(TikumNotification n) async {
     final requestId = n.refs.friendshipId;
@@ -248,100 +156,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
 
   // ------------------------------------------------------------ cards
 
-  /// The top "Waiting for you" card: the notification's embedded session is a
-  /// summary, so the card reads the full Session (fee, spots); a plain card
-  /// shows until it loads.
-  Widget _actionCard(TikumNotification n) {
-    final sessionId = n.sessionId;
-    if (sessionId == null) return _card(n);
-    return Consumer(
-      builder: (context, ref, _) {
-        final s = ref.watch(sessionProvider(sessionId)).value;
-        if (s == null) return _card(n);
-        return _sessionActionCard(n, s);
-      },
-    );
-  }
-
-  Widget _sessionActionCard(TikumNotification n, Session s) {
-    final km = s.distanceKm;
-    final location = sessionPlaceLabel(s);
-    final distance = km == null ? null : distanceLabel(km);
-    final underMinimum = n.isUnderMinimum;
-    // A host's join request: Approve or Reject the requester, as on Manage
-    // participants (app-structure.md § Requests). Pending requests expire
-    // at the deadline, so only Reject stays.
-    final requesterId = n.type == 'join_request' ? n.refs.requesterId : null;
-    if (requesterId != null) {
-      final expired = s.isPastDeadline;
-      return TikumActionCard(
-        key: ValueKey('action-${n.id}'),
-        categoryName: s.categoryLabel,
-        categoryColor: TikumColors.category(s.category.slug),
-        whenLabel: cardWhenLabel(s.startTime),
-        title: s.name,
-        time: notificationAgoLabel(n.sentAt),
-        unread: _unread(n),
-        message: n.content,
-        locationLine: location,
-        distance: distance,
-        feeLabel: feeShort(s),
-        filled: s.takenCount,
-        max: s.maxParticipants,
-        minLabel: 'min ${s.minParticipants}',
-        note: expired
-            ? 'Requests expired at the deadline'
-            : 'Approve before ${dayTimeLabel(s.confirmationDeadline)}',
-        secondaryLabel: 'Decline',
-        secondaryAnswer: 'Declined',
-        onSecondary: () => _answerRequest(n, s, requesterId, approve: false),
-        primaryLabel: 'Approve',
-        primaryAnswer: 'Approved',
-        onPrimary: expired
-            ? null
-            : () => _answerRequest(n, s, requesterId, approve: true),
-        onTap: () {
-          _markRead(n.id, n.isRead);
-          _openSession(s.id);
-        },
-      );
-    }
-    final until = s.myInvitation?.validUntil ?? s.confirmationDeadline;
-    return TikumActionCard(
-      key: ValueKey('action-${n.id}'),
-      categoryName: s.categoryLabel,
-      categoryColor: TikumColors.category(s.category.slug),
-      whenLabel: cardWhenLabel(s.startTime),
-      title: s.name,
-      time: notificationAgoLabel(n.sentAt),
-      unread: _unread(n),
-      message: n.content,
-      locationLine: location,
-      distance: distance,
-      feeLabel: feeShort(s),
-      filled: s.takenCount,
-      max: s.maxParticipants,
-      minLabel: 'min ${s.minParticipants}',
-      note: n.isInvitation
-          ? 'Join by ${dayTimeLabel(until)}, unless it fills up first'
-          : null,
-      secondaryLabel: underMinimum ? 'Cancel session' : 'Decline',
-      secondaryAnswer: 'Declined',
-      onSecondary: underMinimum
-          ? () => unawaited(_hostAction(n, s, cancel: true))
-          : () => _declineInvitation(n, s),
-      primaryLabel: underMinimum ? 'Reschedule' : 'Accept & join',
-      primaryAnswer: 'You joined',
-      onPrimary: underMinimum
-          ? () => unawaited(_hostAction(n, s, cancel: false))
-          : () => _acceptInvitation(n, s),
-      onTap: () {
-        _markRead(n.id, n.isRead);
-        _openSession(s.id);
-      },
-    );
-  }
-
   static TikumIcons _systemIcon(String type) => switch (type) {
     'report_reviewed' => TikumIcons.shieldCheck,
     'password_changed' => TikumIcons.key,
@@ -363,6 +177,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         key: key,
         day: date.first,
         month: date.last,
+        imagePath: session.coverImage,
         categoryColor: TikumColors.category(session.category.slug),
         title: n.title,
         time: time,
@@ -486,26 +301,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
             body: 'Updates about your sessions and friends show up here',
           ),
         ),
-      ];
-    }
-    if (data.tab == 'sessions') {
-      return [
-        // A ticket has no buttons: its tap opens the session, which shows the
-        // fee and takes the answer. It grows into the full card once the one
-        // above it is answered.
-        _answerSection('Waiting for you', [
-          for (final (i, n) in data.waiting.indexed)
-            (
-              n.id,
-              TikumAnimatedSize(
-                duration: TikumMotion.of(context, TikumMotion.medium),
-                curve: TikumMotion.standard,
-                alignment: Alignment.topCenter,
-                child: i == 0 ? _actionCard(n) : _card(n),
-              ),
-            ),
-        ], fade),
-        ..._newAndEarlier(data.items, fade),
       ];
     }
     // Hide the actionable card during Undo. After the refresh the server

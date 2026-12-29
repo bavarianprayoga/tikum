@@ -651,7 +651,7 @@ class SessionActions {
     _ref.invalidate(mySessionsProvider);
     _ref.invalidate(yourTicketsProvider);
     _ref.invalidate(sessionSearchProvider);
-    // "Waiting for you" lists pending invitations.
+    // An answered invitation moves to Earlier.
     _ref.invalidate(notificationsProvider);
     // Joining and leaving add me to the session chat or take me out
     // (chats.md § Room types and membership): the Social list and its dot
@@ -1042,7 +1042,7 @@ class HostActions {
     _ref.invalidate(homeFeedProvider);
     _ref.invalidate(draftsProvider);
     _ref.invalidate(sessionSearchProvider);
-    // "Waiting for you" lists my under-minimum sessions.
+    // An answered request or under-minimum session moves to Earlier.
     _ref.invalidate(notificationsProvider);
     // Publishing makes the session chat, approving adds to it, cancelling
     // and rescheduling archive it, and an edit renames it (chats.md § Room

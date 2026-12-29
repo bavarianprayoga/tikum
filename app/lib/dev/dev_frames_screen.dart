@@ -361,7 +361,7 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.push(
         '3a Invitation declined',
         '/notifications',
-        hint: 'Tap Morning Run 5K, then "Decline"',
+        hint: 'Tap Morning Run 5K, then "Decline", then Back',
       ),
       _Frame.push(
         '3b Notifications: System',
