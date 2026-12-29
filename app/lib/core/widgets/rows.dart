@@ -285,6 +285,7 @@ class TikumUserRow extends StatelessWidget {
     this.avatarHero,
     required this.name,
     this.subtitle,
+    this.subtitleLines = 1,
     this.trailing,
   });
 
@@ -300,6 +301,9 @@ class TikumUserRow extends StatelessWidget {
   final String? photoUrl;
   final String name;
   final String? subtitle;
+
+  /// [subtitle] wraps up to this many lines, then ends in "…".
+  final int subtitleLines;
   final Widget? trailing;
 
   @override
@@ -338,7 +342,7 @@ class TikumUserRow extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    maxLines: 1,
+                    maxLines: subtitleLines,
                     overflow: TextOverflow.ellipsis,
                     style: TikumText.body12.copyWith(
                       color: context.colors.inkMuted,

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/format.dart' show dayTimeLabel;
+import '../../core/models/models.dart' show Session;
 import '../../core/theme.dart';
 
 /// Avatar fills for people lists (participants, attendance, friends). Same
@@ -30,6 +32,7 @@ Color avatarColorFor(String userId) {
   return _palette[hash % _palette.length];
 }
 
-/// "1 spot left", "3 spots left".
-String spotsLeftLabel(int spots) =>
-    spots == 1 ? '1 spot left' : '$spots spots left';
+/// Under the title of Who's going, Attendance and Invite friends:
+/// "Coffee Cupping · Sat 22 Nov, 10:00".
+String? sessionSubtitle(Session? s) =>
+    s == null ? null : '${s.name} · ${dayTimeLabel(s.startTime)}';

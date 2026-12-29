@@ -485,7 +485,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
           );
       if (!mounted) return;
       _saved = true;
-      const message = 'New session created. We invited everyone who joined.';
+      const message = 'New session created';
       final navigator = Navigator.of(context);
       final router = GoRouter.maybeOf(context);
       if (router == null) {

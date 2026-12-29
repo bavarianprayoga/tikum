@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show inviteLink;
-import '../../core/models/models.dart' show FriendEntry, Session;
+import '../../core/models/models.dart' show FriendEntry;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -19,7 +19,6 @@ import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import 'participant_avatars.dart';
 
-/// "board-game-night" for "Board Game Night".
 /// Invite friends (Figma 11c): search, the invite link and friends who are
 /// not in the session, each with Invite -> Invited.
 class InviteFriendsScreen extends ConsumerStatefulWidget {
@@ -65,12 +64,6 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
       setState(() => _sending.remove(friend.id));
       showTikumToast(context, e.message);
     }
-  }
-
-  String? _headerSubtitle(Session? s) {
-    if (s == null) return null;
-    final spots = s.spotsLeft;
-    return '${s.name} · ${spots == 0 ? 'Full' : spotsLeftLabel(spots)}';
   }
 
   @override
@@ -144,7 +137,7 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
       child: Scaffold(
         appBar: TikumPageHeader(
           title: 'Invite friends',
-          subtitle: _headerSubtitle(session),
+          subtitle: sessionSubtitle(session),
         ),
         body: SingleChildScrollView(
           padding: link == null ? TikumInsets.page : TikumInsets.pageAboveBar,

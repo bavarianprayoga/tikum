@@ -1,11 +1,10 @@
+import 'dart:async' show unawaited;
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tikum/core/api/sample_backend.dart';
-import 'package:tikum/core/models/models.dart'
-    show AttendanceRecord, ParticipantEntry, SessionParticipants;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/rows.dart';
@@ -17,6 +16,26 @@ TikumApi _testApi() => TikumApi(
   ),
 );
 
+/// Mark attendance of s22 (hosted by the user, ended), over an empty page.
+Future<void> _pump(WidgetTester tester) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [apiProvider.overrideWithValue(_testApi())],
+      child: MaterialApp(theme: tikumTheme(), home: const Scaffold()),
+    ),
+  );
+  unawaited(
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => const MarkAttendanceScreen(sessionId: 's22'),
+          ),
+        ),
+  );
+  await tester.pumpAndSettle();
+}
+
 List<bool?> _checks(WidgetTester tester) => [
   for (final c in tester.widgetList<Checkbox>(find.byType(Checkbox))) c.value,
 ];
@@ -25,16 +44,7 @@ void main() {
   testWidgets('s22: participants A–Z as checkboxes, Check all re-checks', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [apiProvider.overrideWithValue(_testApi())],
-        child: MaterialApp(
-          theme: tikumTheme(),
-          home: const MarkAttendanceScreen(sessionId: 's22'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pump(tester);
 
     final names = [
       for (final r in tester.widgetList<TikumUserRow>(
@@ -64,50 +74,34 @@ void main() {
     expect(_checks(tester), everyElement(isTrue));
   });
 
-  testWidgets('s22 marked before: a saved no-show changes nothing, and a saved '
-      '"came" would turn into a no-show', (tester) async {
-    final api = _testApi();
-    final json = await api.get('/sessions/s22/participants');
-    final people = SessionParticipants.fromJson(
-      json as Map<String, Object?>,
-      sessionId: 's22',
-    ).joined.where((e) => !e.isHost).toList();
-    final [came, noShow] = [
-      for (final e in people)
-        if (e.attendance.attended > 0) e,
-    ].take(2).toList();
-    await api.put(
-      '/sessions/s22/attendance',
-      body: {
-        'attendance': [
-          {'user_id': came.id, 'attended': true},
-          {'user_id': noShow.id, 'attended': false},
-        ],
-      },
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [apiProvider.overrideWithValue(api)],
-        child: MaterialApp(
-          theme: tikumTheme(),
-          home: const MarkAttendanceScreen(sessionId: 's22'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    String subtitleOf(ParticipantEntry e) => tester
-        .widgetList<TikumUserRow>(find.byType(TikumUserRow))
-        .firstWhere((r) => r.name == e.user.name)
-        .subtitle!;
+  // The record is the one on the person's profile, checked or not.
+  testWidgets('s22: every row keeps its record when unchecked', (tester) async {
+    await _pump(tester);
 
-    expect(subtitleOf(noShow), noShow.subtitle);
-    await tester.ensureVisible(find.text(came.user.name));
-    await tester.tap(find.text(came.user.name));
-    await tester.pump();
-    final AttendanceRecord(:attended, :recorded) = came.attendance;
-    expect(
-      subtitleOf(came),
-      'Attended $attended of $recorded, will be ${attended - 1} of $recorded',
-    );
+    List<String?> records() => [
+      for (final r in tester.widgetList<TikumUserRow>(
+        find.byType(TikumUserRow),
+      ))
+        r.subtitle,
+    ];
+    final before = records();
+    expect(before, contains(startsWith('Attended ')));
+    for (var i = 0; i < before.length; i++) {
+      await tester.ensureVisible(find.byType(Checkbox).at(i));
+      await tester.tap(find.byType(Checkbox).at(i));
+      await tester.pump();
+    }
+    expect(_checks(tester), everyElement(isFalse));
+    expect(records(), before);
+  });
+
+  // s22 ended on Fri 7 Nov, 22:00; attendance stays open for 48 hours.
+  testWidgets('s22: says until when it can change, and saves', (tester) async {
+    await _pump(tester);
+
+    expect(find.textContaining('until Sun 9 Nov, 22:00.'), findsOneWidget);
+    await tester.tap(find.text('Save attendance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Attendance saved'), findsOneWidget);
   });
 }

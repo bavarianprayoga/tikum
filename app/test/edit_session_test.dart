@@ -89,10 +89,7 @@ void main() {
           await tester.tap(find.text('Create new session'));
           await tester.pumpAndSettle();
 
-          expect(
-            find.text('New session created. We invited everyone who joined.'),
-            findsOneWidget,
-          );
+          expect(find.text('New session created'), findsOneWidget);
           final old = await _get(api, 's19');
           expect(old.status, 'rescheduled');
           final created = await _get(api, old.rescheduledTo!.id);
@@ -114,6 +111,18 @@ void main() {
       }
     },
   );
+
+  // app-structure.md § Moved to a new session.
+  testWidgets('the dialog says this session shows as moved', (tester) async {
+    await _pumpEdit(tester, 's19');
+    await _type(tester, 'Price per person', '70000');
+    await _save(tester);
+
+    expect(
+      find.text('This session shows as moved and its chat closes'),
+      findsOneWidget,
+    );
+  });
 
   // s19's deadline is 1 hour before the start; 24 hours moves it earlier
   // (sessions.md § Published sessions).
