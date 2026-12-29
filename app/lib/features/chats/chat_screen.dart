@@ -42,7 +42,8 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart' show TikumUserRow;
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
-import '../users/user_widgets.dart' show avatarHeroTag, openUserProfile;
+import '../users/user_widgets.dart'
+    show avatarHeroTag, openUserProfile, runWithToast;
 import 'chat_navigation.dart';
 import 'forward_screen.dart';
 import 'share_location_screen.dart';
@@ -1088,7 +1089,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 _personRow(
                   p,
                   meId,
-                  subtitle: '@${p.username}',
+                  subtitle: p.handle,
                   onTap: () => _pickMention(p),
                 ),
             ],
@@ -1576,7 +1577,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               _personRow(
                 p,
                 meId,
-                subtitle: '@${p.username}',
+                subtitle: p.handle,
                 onTap: p.id == meId
                     ? null
                     : () {
@@ -2123,6 +2124,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted && _muted == mute) setState(() => _muted = null);
   }
 
+  /// "Leave Sunmori Crew?", then back to where the chat was opened.
+  Future<void> _confirmLeave(ChatRoom room) async {
+    final leave = await showTikumDialog<bool>(
+      context,
+      builder: (dialogContext) => TikumDialog(
+        title: 'Leave ${room.title}?',
+        body: "You won't see its messages anymore",
+        cancelLabel: 'Stay',
+        confirmLabel: 'Leave',
+        onConfirm: () => Navigator.of(dialogContext).pop(true),
+      ),
+    );
+    if (leave != true || !mounted) return;
+    final left = await runWithToast(
+      context,
+      () => _actions.leaveGroup(room.id),
+      key: ('leave', room.id),
+    );
+    if (!left || !mounted) return;
+    unawaited(
+      toastAfterLeaving(Navigator.of(context), 'You left ${room.title}'),
+    );
+    // Opened from a notification, the chat has no page behind it.
+    context.canPop() ? context.pop() : context.go('/inbox');
+  }
+
   void _confirmBlock(String userId, String name) {
     showTikumDialog<void>(
       context,
@@ -2231,6 +2258,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         label: _isMuted(room) ? 'Unmute chat' : 'Mute chat',
         value: () => _toggleMute(room),
       ),
+      if (room.isGroup)
+        TikumMenuItem(
+          icon: TikumIcons.logout,
+          label: 'Leave group',
+          alert: true,
+          value: () => _confirmLeave(room),
+        ),
       if (other != null) ...[
         TikumMenuItem(
           icon: TikumIcons.flag,
@@ -2988,11 +3022,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       valueListenable: _typingIds,
       builder: (context, _, _) {
         final typing = room == null ? null : _typingLabel(room);
-        final subtitle = typing ?? lastSeen ?? room?.subtitle ?? '';
+        final subtitle = typing ?? lastSeen ?? room?.subtitle;
         return TikumChatHeader(
           title: room?.title ?? '',
           sessionWhen: session == null ? null : dayTimeLabel(session.startTime),
-          subtitle: subtitle.isEmpty ? null : subtitle,
+          subtitle: subtitle,
           subtitleActive: typing != null || lastSeen == 'online',
           avatar: room == null ? null : _avatar(room, meId),
           onMore: room == null ? null : () => _options(room, meId),
@@ -3046,7 +3080,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? (bool _) => TikumComposer(
             readOnly: (
               icon: TikumIcons.archive,
-              label: 'This chat is archived. Tap to view the session.',
+              label: 'Chat archived. Tap to view session.',
               onTap: () => context.push('/session/${room.sessionId}'),
             ),
           )
@@ -3097,7 +3131,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? _mentionList(meId)
         : null;
 
-    final screen = Scaffold(
+    final theme = Theme.of(context);
+    final page = Scaffold(
       appBar: _short
           ? null
           : PreferredSize(
@@ -3117,6 +3152,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           quoting: _short && (replyTo != null || editing != null),
         ),
       ),
+    );
+    // Toasts leave the message field, or the bar in its place, free. Not with
+    // little height left, where they would run off the top.
+    final screen = Theme(
+      data: theme.copyWith(
+        snackBarTheme: SnackBarThemeData(
+          insetPadding: _short
+              ? tikumToastMargin
+              : tikumToastMargin.copyWith(
+                  bottom: _ChatLayout.fieldHeight(context) + TikumSpace.xl,
+                ),
+        ),
+      ),
+      child: page,
     );
     return PopScope(
       canPop: editing == null || _saving,
@@ -3156,6 +3205,10 @@ class _ChatLayout extends StatelessWidget {
   static const _message = 40.0, _box = 52.0, _line = 21.0;
   static const _bar = 60.0, _compactBar = 36.0;
 
+  /// The message box with one line of text.
+  static double fieldHeight(BuildContext context) =>
+      _box + MediaQuery.textScalerOf(context).scale(_line);
+
   /// [child] at its own height, or scrolling in [max].
   static Widget _upTo(double max, Widget child, {bool fromEnd = false}) =>
       ConstrainedBox(
@@ -3171,7 +3224,7 @@ class _ChatLayout extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, page) {
       final height = page.maxHeight;
-      final field = _box + MediaQuery.textScalerOf(context).scale(_line);
+      final field = fieldHeight(context);
       final compact =
           quoting &&
           mentions == null &&

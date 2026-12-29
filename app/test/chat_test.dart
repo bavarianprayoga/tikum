@@ -15,6 +15,7 @@ import 'package:tikum/core/widgets/chat_widgets.dart';
 import 'package:tikum/core/widgets/feedback.dart' show TikumDialog;
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/image.dart';
+import 'package:tikum/core/widgets/ticket.dart' show TikumPhotoStub;
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/inbox_screen.dart';
 import 'package:tikum/features/chats/message_requests_screen.dart';
@@ -133,6 +134,45 @@ void main() {
     );
     expect(photosIn(lina), [photoOf('u-lina')]);
   });
+
+  testWidgets("a session chat's row has the session's cover photo", (
+    tester,
+  ) async {
+    await _pump(tester, '/inbox');
+    final photo = find.descendant(
+      of: find.byKey(const ValueKey('chat-c-s1')),
+      matching: find.byType(TikumPhotoStub),
+    );
+    expect(
+      tester.widget<TikumPhotoStub>(photo).imagePath,
+      'assets/images/sessions/board-game-night.jpg',
+    );
+  });
+
+  // From a notification the chat has no page behind it to go back to.
+  for (final from in ['/inbox', '/chat/c-sunmori']) {
+    testWidgets('leaving a group opened from $from ends in Messages, without '
+        'it', (tester) async {
+      await _pump(tester, from);
+      if (from == '/inbox') {
+        await tester.tap(find.text('Sunmori Crew'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.bySemanticsLabel('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leave group'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(find.byType(InboxScreen), findsOneWidget);
+      expect(find.text('You left Sunmori Crew'), findsOneWidget);
+      expect(find.text('Board Game Night'), findsOneWidget);
+      expect(find.text('Sunmori Crew'), findsNothing);
+    });
+  }
 
   testWidgets("Message requests shows Andre's request and Delete removes it", (
     tester,
@@ -347,9 +387,7 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(_sendButton, findsNothing);
 
-    await tester.tap(
-      find.text('This chat is archived. Tap to view the session.'),
-    );
+    await tester.tap(find.text('Chat archived. Tap to view session.'));
     await tester.pumpAndSettle();
     expect(find.text('Session page s5'), findsOneWidget);
   });

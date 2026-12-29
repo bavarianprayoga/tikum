@@ -81,6 +81,8 @@ class _ChatStore {
         return _patch(id, body);
       case ('POST', ['chats', final id, 'members']):
         return _addMembers(id, body);
+      case ('POST', ['chats', final id, 'leave']):
+        return _leave(id);
       case ('GET', ['chats', final id, 'messages']):
         return params['q'] == null
             ? _messagesPage(id, params)
@@ -783,6 +785,21 @@ class _ChatStore {
 
   /// POST /chats/{id}/members {user_ids}: friends join a group, one
   /// member_added line each.
+  /// POST /chats/{id}/leave. Nobody here reads the `left_group` line it adds
+  /// for the others.
+  Object? _leave(String id) {
+    final room = _room(id);
+    if (room['type'] != 'group') {
+      throw const TikumApiException(
+        400,
+        'Check your details and try again',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    members.remove(_myMember(room));
+    return null; // 204
+  }
+
   _Row _addMembers(String id, _Row body) {
     final room = _room(id);
     final rawIds = body['user_ids'];

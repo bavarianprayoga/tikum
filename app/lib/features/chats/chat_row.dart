@@ -7,8 +7,9 @@ import '../../core/widgets/chat_widgets.dart';
 import '../participants/participant_avatars.dart';
 
 /// [c]'s row, the same for every chat: its name, the time and text of the
-/// last message, and the unread count. In a picker ([checked]) a check
-/// circle takes the place of the time, the pin and the count.
+/// last message, and the unread count, with a session's cover and date. In a
+/// picker ([checked]) a check circle takes the place of the time, the pin and
+/// the count.
 TikumChatRow chatRow(
   BuildContext context,
   ChatRoom c,
@@ -41,6 +42,7 @@ TikumChatRow chatRow(
     checked: checked,
     day: date.first,
     month: date.last,
+    imagePath: session?.coverImage ?? '',
     categoryColor: session == null
         ? TikumColors.violet
         : TikumColors.category(session.category.slug),

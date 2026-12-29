@@ -1097,6 +1097,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         unreadCount: 3,
         day: '14',
         month: 'Nov',
+        imagePath: 'assets/images/sessions/board-game-night.jpg',
         categoryColor: games,
         onTap: () => _toast('Chat tapped'),
       ),
@@ -1172,7 +1173,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           title: 'Raka Pratama',
           subtitle: 'Today, 14:02',
           onBack: () {},
-          onDownload: () => _toast('Saved to your gallery'),
+          onShare: () => _toast('Share sheet'),
           onMore: () => [
             TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
           ],

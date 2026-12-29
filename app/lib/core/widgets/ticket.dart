@@ -1325,6 +1325,75 @@ class TikumPhotoStub extends StatelessWidget {
   }
 }
 
+/// A session as a ticket in a list: its cover with the [day] and [month] on
+/// it, a tear line, and [child]. [faded] steps back behind the others: a
+/// washed out photo.
+class TikumDateTicket extends StatelessWidget {
+  const TikumDateTicket({
+    super.key,
+    required this.day,
+    required this.month,
+    required this.imagePath,
+    required this.categoryColor,
+    this.faded = false,
+    required this.child,
+  });
+
+  final String day;
+  final String month;
+  final String imagePath;
+  final Color categoryColor;
+  final bool faded;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // The photo washed out with light mode's surface needs dark text.
+    final onStub = faded ? colors.ink : TikumColors.onColor;
+    final dayStyle = TikumText.tag12.copyWith(
+      fontSize: 24,
+      letterSpacing: 0,
+      height: 1.1,
+      color: onStub,
+    );
+    final monthStyle = TikumText.tag12.copyWith(
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+      color: onStub,
+    );
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: TikumPhotoStub.width,
+            child: TikumPhotoStub(
+              imagePath: imagePath,
+              scrims: [
+                if (faded)
+                  colors.surface.withValues(alpha: .65)
+                else
+                  TikumPhotoStub.scrim,
+              ],
+              bandColor: faded
+                  ? Color.lerp(colors.surface, categoryColor, .55)!
+                  : categoryColor,
+              lines: [
+                Text(day, maxLines: 1, style: dayStyle),
+                Text(month, maxLines: 1, style: monthStyle),
+              ],
+            ),
+          ),
+          const TikumPerforation(vertical: true),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
 /// 84px row: photo stub with the time or status, vertical perforation, info.
 /// [untilLabel] is the small stub line ("to 21:00", or "19:00–21:00" when ended).
 /// [note] e.g. "Cancelled, too few people joined" or "Moved to a new session".

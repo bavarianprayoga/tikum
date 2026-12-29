@@ -193,8 +193,8 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] A message from a non-friend shows up under the Message requests row at the top of Social, with Accept, Delete and Block.
 - [ ] Photos and videos: up to 10 items per message, a caption under the media, and the full-screen viewer with Save ([app-structure § Chat](frontend/app-structure.md#chat)).
 - [ ] Send a video of up to 1 minute, recorded or chosen. A longer one is refused. The tray shows a spinner while it's compressed, then its poster and length. In the chat, tapping it opens the viewer, which plays it.
-- [ ] In the viewer, someone else's photo or video has Report in its options, and your own has only Save or share.
-- [ ] New group chat with several friends. Members can add their own friends.
+- [ ] In the viewer, the share button saves or shares the photo or video. Someone else's also has Report under ⋯.
+- [ ] New group chat with several friends. Members can add their own friends, and leave with ⋯ → Leave group: the chat goes from their Messages, and the others see "Bima left the group".
 - [ ] A cancelled or rescheduled session's chat moves to Archived and is read-only: a bar in place of the message field opens the session page. When the host cancelled or moved it, the last line is "Bima cancelled the session" or "Bima moved this to a new session" in the chat and in Social alike; the host reads "You".
 - [ ] In a direct chat, block the other person under ⋯: a bar in place of the message field unblocks them, and ⋯ no longer offers Block.
 

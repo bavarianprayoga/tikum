@@ -121,8 +121,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('More options'));
-    await tester.pumpAndSettle();
     return transport;
   }
 
@@ -135,6 +133,8 @@ void main() {
       chatId: 'c-dm-raka',
       messageId: 'm-dm-raka-1',
     );
+    await tester.tap(find.bySemanticsLabel('More options'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Report'));
     await tester.pumpAndSettle();
     expect(find.text('Report message'), findsOneWidget);
@@ -156,7 +156,7 @@ void main() {
   ) async {
     // m-s1-5: your message with one photo.
     await openViewer(tester, chatId: 'c-s1', messageId: 'm-s1-5');
-    expect(find.text('Save or share'), findsOneWidget);
-    expect(find.text('Report'), findsNothing);
+    expect(find.bySemanticsLabel('Save or share'), findsOneWidget);
+    expect(find.bySemanticsLabel('More options'), findsNothing);
   });
 }

@@ -524,70 +524,31 @@ class TikumNotificationCard extends StatelessWidget {
     ),
   );
 
-  Widget _session(BuildContext context) {
-    final colors = context.colors;
-    // The photo washed out with light mode's surface needs dark text.
-    final onStub = faded ? colors.ink : TikumColors.onColor;
-    final dayStyle = TikumText.tag12.copyWith(
-      fontSize: 24,
-      letterSpacing: 0,
-      height: 1.1,
-      color: onStub,
-    );
-    final monthStyle = TikumText.tag12.copyWith(
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0,
-      color: onStub,
-    );
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _session(BuildContext context) => TikumDateTicket(
+    day: day!,
+    month: month!,
+    imagePath: imagePath!,
+    categoryColor: categoryColor!,
+    faded: faded,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(6, 12, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: TikumSpace.xs,
         children: [
-          SizedBox(
-            width: TikumPhotoStub.width,
-            child: TikumPhotoStub(
-              imagePath: imagePath!,
-              scrims: [
-                if (faded)
-                  colors.surface.withValues(alpha: .65)
-                else
-                  TikumPhotoStub.scrim,
-              ],
-              bandColor: faded
-                  ? Color.lerp(colors.surface, categoryColor, .55)!
-                  : categoryColor!,
-              lines: [
-                Text(day!, maxLines: 1, style: dayStyle),
-                Text(month!, maxLines: 1, style: monthStyle),
-              ],
-            ),
+          _TitleRow(
+            title: title,
+            time: time,
+            unread: unread,
+            titleStyle: _titleStyle(context),
           ),
-          const TikumPerforation(vertical: true),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 12, 12, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: TikumSpace.xs,
-                children: [
-                  _TitleRow(
-                    title: title,
-                    time: time,
-                    unread: unread,
-                    titleStyle: _titleStyle(context),
-                  ),
-                  _message(context),
-                ],
-              ),
-            ),
-          ),
+          _message(context),
         ],
       ),
-    );
-  }
+    ),
+  );
 
   Widget _leading(BuildContext context) {
     if (_kind == _NotificationKind.friend) {

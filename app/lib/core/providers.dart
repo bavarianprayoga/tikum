@@ -1607,6 +1607,15 @@ class ChatActions {
     _refresh(chatId);
   }
 
+  /// POST /chats/{id}/leave: out of a group. The chat itself isn't loaded
+  /// again: from now on the API answers it with `404`. Me is, whose
+  /// unread_chat_count may have included it.
+  Future<void> leaveGroup(String chatId) async {
+    await _api.post('/chats/$chatId/leave');
+    refreshLists();
+    _ref.invalidate(meProvider);
+  }
+
   /// PATCH /chats/{id} {request_status: accepted|declined}. Accepting
   /// moves the chat to the Messages list; declining is "Delete" (final).
   Future<ChatRoom> respondToRequest(String chatId, bool accept) =>

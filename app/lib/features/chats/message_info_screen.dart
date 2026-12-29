@@ -259,15 +259,16 @@ class _PersonRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TikumText.body15SemiBold,
                       ),
-                      Text(
-                        '@${p.username}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body12.copyWith(
-                          fontSize: 12.5,
-                          color: context.colors.inkMuted,
+                      if (p.handle case final handle?)
+                        Text(
+                          handle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TikumText.body12.copyWith(
+                            fontSize: 12.5,
+                            color: context.colors.inkMuted,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),

@@ -750,6 +750,24 @@ void main() {
   group('chat', () {
     const me = 'u-alvin';
 
+    // The API makes a deleted account's username from its id (me.md §
+    // DELETE /me).
+    test('a chat with a deleted account has no username under its name', () {
+      String? subtitle(String username) => ChatRoom(
+        id: 'c-test',
+        type: 'direct',
+        otherUser: ProfileSummary(
+          id: 'u-test',
+          name: 'Deleted user',
+          username: username,
+        ),
+        createdAt: DateTime.utc(2025, 11, 14),
+      ).subtitle;
+
+      expect(subtitle('deleted-0a1b2c3d4e5f'), isNull);
+      expect(subtitle('deleted.bima'), '@deleted.bima');
+    });
+
     // My own system events say "You", others' name the sender's first name,
     // and the chat says the same as its row in Messages.
     test('a system event has one sentence, in Messages and in the chat', () {

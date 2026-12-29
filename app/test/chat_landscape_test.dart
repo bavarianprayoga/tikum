@@ -261,10 +261,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle(); // an overflow fails the test
-    expect(
-      find.text('This chat is archived. Tap to view the session.'),
-      findsOneWidget,
-    );
+    expect(find.text('Chat archived. Tap to view session.'), findsOneWidget);
     expect(tester.getRect(find.byType(TikumComposer)).bottom, 427);
   });
 }

@@ -100,7 +100,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Download'));
+    await tester.tap(find.bySemanticsLabel('Save or share'));
     // share_plus writes the bytes to a temporary file: real I/O.
     for (var i = 0; i < 20 && shared.isEmpty; i++) {
       await tester.runAsync(

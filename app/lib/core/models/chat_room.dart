@@ -290,11 +290,11 @@ class ChatRoom {
 
   /// The chat header's second line while nobody types and no last seen
   /// shows: "5 people", or in a direct chat "Message request" until it's
-  /// accepted and "@bima" after that.
-  String get subtitle {
+  /// accepted and "@bima" after that; nothing for a deleted account.
+  String? get subtitle {
     if (!isDirect) return memberCount == 1 ? '1 person' : '$memberCount people';
     if (isPendingRequest) return 'Message request';
-    return '@${otherUser!.username}';
+    return otherUser!.handle;
   }
 
   /// "You: See you at 7!", "See you at 7!", "Photo", "You joined the

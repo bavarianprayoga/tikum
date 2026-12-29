@@ -35,13 +35,13 @@ void main() {
           TikumChatHeader(
             title: 'Raka',
             media: true,
-            onDownload: () {},
+            onShare: () {},
             onMore: () => const [],
           ),
         ],
       ),
     );
-    for (final label in ['Back', 'More options', 'Download']) {
+    for (final label in ['Back', 'More options', 'Save or share']) {
       expect(find.bySemanticsLabel(label), findsWidgets, reason: label);
       for (final button in tester.widgetList(find.bySemanticsLabel(label))) {
         expect(

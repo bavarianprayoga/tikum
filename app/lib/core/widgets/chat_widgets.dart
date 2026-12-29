@@ -341,7 +341,7 @@ enum TikumChatRowType { dm, session, group }
 
 /// Inbox row, 64px high, radius 14, Surface. An empty [time] hides the time.
 /// dm: [initials] + [avatarColor] + [photoUrl]; session: [day] + [month] +
-/// [categoryColor]; group: [groupColors].
+/// [imagePath] + [categoryColor]; group: [groupColors].
 class TikumChatRow extends StatelessWidget {
   const TikumChatRow({
     super.key,
@@ -355,6 +355,7 @@ class TikumChatRow extends StatelessWidget {
     this.photoUrl,
     this.day = '',
     this.month = '',
+    this.imagePath = '',
     this.categoryColor = TikumColors.violet,
     this.groupColors,
     this.onTap,
@@ -369,7 +370,7 @@ class TikumChatRow extends StatelessWidget {
   final String initials;
   final Color? avatarColor;
   final String? photoUrl;
-  final String day, month;
+  final String day, month, imagePath;
   final Color categoryColor;
 
   /// Defaults to (accent, the palette's inkSubtle).
@@ -391,6 +392,7 @@ class TikumChatRow extends StatelessWidget {
   Widget _texts(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: TikumSpace.xs,
       children: [
@@ -440,58 +442,19 @@ class TikumChatRow extends StatelessWidget {
     );
   }
 
-  Widget _dateBlock() {
-    final base = TikumText.tag12.copyWith(
-      letterSpacing: 0,
-      color: TikumColors.onColor,
-    );
-    return ColoredBox(
-      color: categoryColor,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              day,
-              maxLines: 1,
-              style: base.copyWith(fontSize: 24, height: 1.1),
-            ),
-            Text(
-              month,
-              maxLines: 1,
-              style: base.copyWith(fontWeight: FontWeight.w600, height: 1.2),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     Widget content;
     if (type == TikumChatRowType.session) {
-      content = Stack(
-        alignment: AlignmentDirectional.centerStart,
-        children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 56,
-            child: _dateBlock(),
-          ),
-          const Positioned(
-            left: 56,
-            top: 0,
-            bottom: 0,
-            child: TikumPerforation(vertical: true),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(76, 10, 12, 10),
-            child: _texts(context),
-          ),
-        ],
+      content = TikumDateTicket(
+        day: day,
+        month: month,
+        imagePath: imagePath,
+        categoryColor: categoryColor,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 12, 10),
+          child: _texts(context),
+        ),
       );
     } else {
       content = Padding(
@@ -1233,7 +1196,7 @@ class TikumSystemMessage extends StatelessWidget {
 /// Chat app bar. Includes top safe-area padding, and grows with large text
 /// ([tikumBarSize]). [avatar] e.g. TikumAvatar
 /// size 36 or TikumGroupAvatar size 36. [media] = viewer variant: black
-/// background, no avatar, no bottom line, download + more actions.
+/// background, no avatar, no bottom line, share + more actions.
 /// onBack default = Navigator.maybePop.
 class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   const TikumChatHeader({
@@ -1245,7 +1208,7 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onBack,
     this.onMore,
     this.media = false,
-    this.onDownload,
+    this.onShare,
     this.onTitleTap,
     this.titleTapLabel,
     this.showMore = true,
@@ -1261,7 +1224,7 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Draws [subtitle] in the accent text colour: "typing…", "online".
   final bool subtitleActive;
   final Widget? avatar;
-  final VoidCallback? onBack, onDownload;
+  final VoidCallback? onBack, onShare;
 
   /// The rows of the ⋯ menu, which grows out of its button.
   final List<TikumMenuAction> Function()? onMore;
@@ -1272,7 +1235,7 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onTitleTap;
   final String? titleTapLabel;
 
-  /// False on pages without options (Message info).
+  /// False on pages without options (Message info, my own photo).
   final bool showMore;
 
   /// The header's height at normal text; larger text makes it taller.
@@ -1422,9 +1385,9 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
                   Expanded(child: _titleBlock(context)),
                   if (media)
                     _IconTap(
-                      label: 'Download',
-                      onTap: onDownload,
-                      child: const TikumIcon(TikumIcons.download),
+                      label: 'Save or share',
+                      onTap: onShare,
+                      child: const TikumIcon(TikumIcons.share),
                     ),
                   if (showMore)
                     TikumMenuButton(

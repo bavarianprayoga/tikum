@@ -138,7 +138,7 @@ class MessageRequestsScreen extends ConsumerWidget {
 
     final children = <Widget>[
       Text(
-        "People won't know you've read their message until you accept",
+        "They won't know you've read it until you accept",
         style: TikumText.body13.copyWith(color: context.colors.inkMuted),
       ),
       const SizedBox(height: TikumSpace.lg),

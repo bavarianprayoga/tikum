@@ -773,9 +773,7 @@ void main() {
       expect(find.text("You can't message this person"), findsOneWidget);
       expect(find.byType(TikumDialog), findsNothing);
 
-      // The toast covers the bar until it has gone.
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
+      // The toast stays clear of the bar.
       await tester.tap(find.text('You blocked Tika. Tap to unblock.'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Unblock'));
