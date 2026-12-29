@@ -1138,7 +1138,7 @@ class TikumSessionTicket extends StatelessWidget {
   }
 }
 
-/// Fee box under the ticket: label, big amount, detail.
+/// Fee box under the ticket: label and big amount.
 class TikumFeeSummary extends StatelessWidget {
   final String? heroTag;
   const TikumFeeSummary({
@@ -1146,12 +1146,10 @@ class TikumFeeSummary extends StatelessWidget {
     super.key,
     required this.label,
     required this.amount,
-    this.detail,
   });
 
   final String label;
   final String amount;
-  final String? detail;
 
   @override
   Widget build(BuildContext context) {
@@ -1181,11 +1179,6 @@ class TikumFeeSummary extends StatelessWidget {
               style: TikumText.title20.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
-          if (detail != null)
-            Text(
-              detail!,
-              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
-            ),
         ],
       ),
     );

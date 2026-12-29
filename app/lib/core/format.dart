@@ -154,19 +154,6 @@ String feeSummaryLabel(Session s) =>
 String feeSummaryAmount(Session s) =>
     s.isFree ? 'Free' : '${formatRupiahShort(currentFeePerPerson(s))} / person';
 
-/// FeeSummary detail: "Rp50k–100k for 5–10 people" /
-/// "Everyone pays the same" / "No fee for this session" /
-/// "The session didn't take place" (cancelled or rescheduled).
-String feeSummaryDetail(Session s) {
-  if (s.isInactive) return "The session didn't take place";
-  return switch (s.feeType) {
-    'split_total' =>
-      '${feeShort(s)} for ${s.minParticipants}–${s.maxParticipants} people',
-    'per_person' => 'Everyone pays the same',
-    _ => 'No fee for this session',
-  };
-}
-
 /// Join button text: "Join for free", "Join for Rp25k".
 String joinButtonLabel(Session s) =>
     s.isFree ? 'Join for free' : 'Join for ${feeShort(s)}';

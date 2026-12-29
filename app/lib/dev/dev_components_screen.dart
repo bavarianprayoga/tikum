@@ -716,7 +716,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       const TikumFeeSummary(
         label: 'Split the total',
         amount: 'Rp62.5k / person',
-        detail: 'Rp50k–100k for 5–10 people',
       ),
       TikumParticipantsStrip(
         avatars: [

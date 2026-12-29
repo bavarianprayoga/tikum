@@ -519,7 +519,6 @@ class _SessionDetailBody extends ConsumerWidget {
         heroTag: heroTag,
         label: feeSummaryLabel(s),
         amount: feeSummaryAmount(s),
-        detail: feeSummaryDetail(s),
       ),
       _participants(context, s, me?.id),
       _about(s),

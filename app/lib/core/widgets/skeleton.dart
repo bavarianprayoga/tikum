@@ -954,7 +954,7 @@ class TikumSessionSkeleton extends StatelessWidget {
               ),
             ),
             SizedBox(height: TikumSpace.lg),
-            TikumSkeletonBox(height: 84, radius: 12),
+            TikumSkeletonBox(height: 77, radius: 12),
             Padding(
               padding: TikumInsets.sectionHeader,
               child: Align(

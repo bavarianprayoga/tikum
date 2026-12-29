@@ -202,7 +202,6 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
               heroTag: widget.heroTag,
               label: feeSummaryLabel(s),
               amount: feeSummaryAmount(s),
-              detail: feeSummaryDetail(s),
             ),
             _navCard(context, ref, s, requests),
           ],
