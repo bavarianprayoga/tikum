@@ -807,6 +807,7 @@ void main() {
     for (final (what, id, tags) in const [
       ('open to anyone', 's2', {'OPEN': TikumTagStyle.open}),
       ('by request', 's14', {'REQUEST TO JOIN': TikumTagStyle.open}),
+      ('requested', 's15-requested', {'REQUESTED': TikumTagStyle.strong}),
       ('full', 's4-full', <String, TikumTagStyle>{}),
       (
         'cancelled after I joined',

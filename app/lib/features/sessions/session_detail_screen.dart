@@ -151,7 +151,8 @@ _Part _partOf(Session s) {
   return s.canJoin ? _Part.canJoin : _Part.none;
 }
 
-/// The user's part in the session, then where the session stands.
+/// The user's part in the session, then where the session stands. Requested
+/// stands alone: it already says that the session takes requests.
 List<(String, TikumTagStyle)> _tags(Session s) => [
   ?switch (_partOf(s)) {
     _Part.member => ('JOINED', TikumTagStyle.strong),
@@ -160,7 +161,7 @@ List<(String, TikumTagStyle)> _tags(Session s) => [
     _Part.none when s.hasExpiredInvitation => ('EXPIRED', TikumTagStyle.alert),
     _ => null,
   },
-  ?sessionStatusTag(s),
+  if (_partOf(s) != _Part.requested) ?sessionStatusTag(s),
 ];
 
 /// The one notice above the ticket: the session won't take place, or the user
