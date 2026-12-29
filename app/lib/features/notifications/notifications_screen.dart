@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/haptics.dart';
 import '../../core/models/models.dart'
     show NotificationsTab, Session, TikumNotification;
+import '../../core/motion.dart';
 import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -50,9 +51,10 @@ String? notificationSessionLocation(TikumNotification n, DateTime now) {
 }
 
 /// Notifications (Figma 3a Sessions, 3b / 3d Friends and System): unread
-/// badges per tab, "Waiting for you" cards, New / Earlier groups. Opening
-/// a tab marks its notifications read; the unread dots stay visible until
-/// the screen is left.
+/// badges per tab, "Waiting for you" with only its top card in full, so New
+/// stays in view, and New / Earlier groups. Opening a tab marks its
+/// notifications read; they stay under New, with their dots, until they are
+/// answered or the screen is left.
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key, this.initialTab = 0});
 
@@ -77,7 +79,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   /// Per tab: its cards fade in on its first load ([FirstLoadFadeIn]).
   final Map<String, FirstLoadReveal> _reveals = {};
 
-  bool _unread(String id, bool isRead) => !isRead || _seenUnread.contains(id);
+  /// Ids that waited for an answer during this visit.
+  final Set<String> _waited = {};
+
+  /// What waited and was answered isn't new anymore.
+  bool _unread(TikumNotification n) =>
+      (!n.isRead || _seenUnread.contains(n.id)) &&
+      (n.needsAction || !_waited.contains(n.id));
+
+  /// The API has no New / Earlier split: New is what was unread when the tab
+  /// opened. What still waits for an answer (a friend request) counts as new.
+  bool _isNew(TikumNotification n) => _unread(n) || n.needsAction;
 
   /// POST /notifications/read {tab} once per visit, when the tab has unread
   /// notifications.
@@ -236,7 +248,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
 
   // ------------------------------------------------------------ cards
 
-  /// A "Waiting for you" card: the notification's embedded session is a
+  /// The top "Waiting for you" card: the notification's embedded session is a
   /// summary, so the card reads the full Session (fee, spots); a plain card
   /// shows until it loads.
   Widget _actionCard(TikumNotification n) {
@@ -269,7 +281,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         whenLabel: cardWhenLabel(s.startTime),
         title: s.name,
         time: notificationAgoLabel(n.sentAt),
-        unread: _unread(n.id, n.isRead),
+        unread: _unread(n),
         message: n.content,
         locationLine: location,
         distance: distance,
@@ -302,7 +314,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       whenLabel: cardWhenLabel(s.startTime),
       title: s.name,
       time: notificationAgoLabel(n.sentAt),
-      unread: _unread(n.id, n.isRead),
+      unread: _unread(n),
       message: n.content,
       locationLine: location,
       distance: distance,
@@ -341,7 +353,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
 
   Widget _card(TikumNotification n) {
     final time = notificationAgoLabel(n.sentAt);
-    final unread = _unread(n.id, n.isRead);
+    final unread = _unread(n);
+    final faded = !_isNew(n);
     final key = ValueKey('notification-${n.id}');
     final session = n.session;
     if (n.isSessionTab && session != null) {
@@ -355,6 +368,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         time: time,
         message: n.content,
         unread: unread,
+        faded: faded,
         onTap: () => _openNotification(n),
       );
     }
@@ -370,6 +384,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
         time: time,
         message: n.content,
         unread: unread,
+        faded: faded,
         onDecline: pending ? () => _declineFriend(n) : null,
         onAccept: pending ? () => _acceptFriend(n) : null,
         onTap: () => _openNotification(n),
@@ -382,6 +397,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       time: time,
       message: n.content,
       unread: unread,
+      faded: faded,
       onTap: () => _openNotification(n),
     );
   }
@@ -405,6 +421,56 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     ];
   }
 
+  /// A group whose cards leave it once answered: the card shows its answer,
+  /// then folds away when the refetch drops it, and the cards below close the
+  /// gap.
+  Widget _answerSection(
+    String title,
+    List<(String id, Widget card)> cards,
+    Widget Function(Widget) fade,
+  ) => TikumAnimatedColumn(
+    key: ValueKey(title),
+    removeHold: TikumAnswerButtons.confirmHold,
+    children: [
+      if (cards.isNotEmpty)
+        Column(
+          key: const ValueKey('title'),
+          mainAxisSize: MainAxisSize.min,
+          // Full width: the column around it centres what's narrower.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: TikumSpace.xl),
+            fade(
+              Semantics(
+                header: true,
+                child: Text(title, style: TikumText.title18),
+              ),
+            ),
+          ],
+        ),
+      for (final (i, (id, card)) in cards.indexed)
+        Padding(
+          key: ValueKey(id),
+          padding: EdgeInsets.only(top: i == 0 ? TikumSpace.sm : TikumSpace.lg),
+          child: fade(card),
+        ),
+    ],
+  );
+
+  List<Widget> _newAndEarlier(
+    Iterable<TikumNotification> notifications,
+    Widget Function(Widget) fade,
+  ) => [
+    _answerSection('New', [
+      for (final n in notifications)
+        if (_isNew(n)) (n.id, _card(n)),
+    ], fade),
+    ..._section('Earlier', [
+      for (final n in notifications)
+        if (!_isNew(n)) _card(n),
+    ], fade),
+  ];
+
   List<Widget> _content(NotificationsTab data, FirstLoadReveal reveal) {
     // Headers and cards fade in top down on the tab's first load.
     var index = 0;
@@ -423,44 +489,25 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       ];
     }
     if (data.tab == 'sessions') {
-      // An answered card shows its answer, then folds away when the refetch
-      // drops it, and the cards below close the gap.
       return [
-        TikumAnimatedColumn(
-          key: const ValueKey('needs-action'),
-          removeHold: TikumAnswerButtons.confirmHold,
-          children: [
-            if (data.needsAction.isNotEmpty)
-              Column(
-                key: const ValueKey('needs-action-title'),
-                mainAxisSize: MainAxisSize.min,
-                // Full width: the column around it centres what's narrower.
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: TikumSpace.xl),
-                  fade(
-                    Semantics(
-                      header: true,
-                      child: Text('Waiting for you', style: TikumText.title18),
-                    ),
-                  ),
-                ],
+        // A ticket has no buttons: its tap opens the session, which shows the
+        // fee and takes the answer. It grows into the full card once the one
+        // above it is answered.
+        _answerSection('Waiting for you', [
+          for (final (i, n) in data.waiting.indexed)
+            (
+              n.id,
+              TikumAnimatedSize(
+                duration: TikumMotion.of(context, TikumMotion.medium),
+                curve: TikumMotion.standard,
+                alignment: Alignment.topCenter,
+                child: i == 0 ? _actionCard(n) : _card(n),
               ),
-            for (final (i, n) in data.needsAction.indexed)
-              Padding(
-                key: ValueKey('needs-action-${n.id}'),
-                padding: EdgeInsets.only(
-                  top: i == 0 ? TikumSpace.sm : TikumSpace.lg,
-                ),
-                child: fade(_actionCard(n)),
-              ),
-          ],
-        ),
-        ..._section('Earlier', [for (final n in data.items) _card(n)], fade),
+            ),
+        ], fade),
+        ..._newAndEarlier(data.items, fade),
       ];
     }
-    // The API has no New / Earlier split: New is what was unread when the
-    // tab opened (a friend request still waiting counts as new).
     // Hide the actionable card during Undo. After the refresh the server
     // retains the notification as history, without Accept / Decline.
     final removed = ref.watch(removedProvider);
@@ -468,17 +515,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       (n) =>
           !n.hasFriendRequestActions || !removed.contains(n.refs.friendshipId),
     );
-    bool isNew(TikumNotification n) => _unread(n.id, n.isRead) || n.needsAction;
-    return [
-      ..._section('New', [
-        for (final n in all)
-          if (isNew(n)) _card(n),
-      ], fade),
-      ..._section('Earlier', [
-        for (final n in all)
-          if (!isNew(n)) _card(n),
-      ], fade),
-    ];
+    return _newAndEarlier(all, fade);
   }
 
   @override
@@ -486,6 +523,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     final tab = _tabs[_tab];
     final async = ref.watch(notificationsProvider(tab));
     final data = async.value;
+    if (data != null) {
+      _waited.addAll([for (final n in data.needsAction) n.id]);
+    }
     // Not on the device copy: it lacks what came since, which marking the
     // tab read would also mark.
     if (data != null &&

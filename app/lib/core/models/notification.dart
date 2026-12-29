@@ -225,6 +225,19 @@ class NotificationsTab {
 
   bool get isEmpty => needsAction.isEmpty && items.isEmpty;
 
+  /// [needsAction] as "Waiting for you" shows them: the session that starts
+  /// first on top, and of one session the newest first. One without its
+  /// session (hidden by a block) comes last.
+  List<TikumNotification> get waiting => [...needsAction]
+    ..sort((a, b) {
+      final (startA, startB) = (a.session?.startTime, b.session?.startTime);
+      if (startA == null || startB == null) {
+        return (startA == null ? 1 : 0) - (startB == null ? 1 : 0);
+      }
+      final byStart = startA.compareTo(startB);
+      return byStart != 0 ? byStart : b.sentAt.compareTo(a.sentAt);
+    });
+
   /// [needsAction] and [items] together, newest first.
   List<TikumNotification> get all =>
       [...needsAction, ...items]..sort((a, b) => b.sentAt.compareTo(a.sentAt));

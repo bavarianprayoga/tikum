@@ -423,6 +423,7 @@ class TikumNotificationCard extends StatelessWidget {
     required this.time,
     required this.message,
     this.unread = false,
+    this.faded = false,
     this.onTap,
   }) : _kind = _NotificationKind.session,
        icon = null,
@@ -440,6 +441,7 @@ class TikumNotificationCard extends StatelessWidget {
     required this.time,
     required this.message,
     this.unread = false,
+    this.faded = false,
     this.onTap,
   }) : _kind = _NotificationKind.system,
        day = null,
@@ -464,6 +466,7 @@ class TikumNotificationCard extends StatelessWidget {
     required this.message,
     this.detail,
     this.unread = false,
+    this.faded = false,
     this.onDecline,
     this.onAccept,
     this.onTap,
@@ -496,28 +499,42 @@ class TikumNotificationCard extends StatelessWidget {
   final String time;
   final String message;
   final bool unread;
+
+  /// Steps back behind the new ones: a muted title and message, and a paler
+  /// date stub.
+  final bool faded;
   final VoidCallback? onTap;
 
-  static const _titleStyle = TikumText.title16;
+  TextStyle _titleStyle(BuildContext context) => faded
+      ? TikumText.title16.copyWith(
+          fontWeight: FontWeight.w500,
+          color: context.colors.inkMuted,
+        )
+      : TikumText.title16;
 
   Widget _message(BuildContext context) => Text(
     message,
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
-    style: TikumText.body14.copyWith(color: context.colors.inkMuted),
+    style: TikumText.body14.copyWith(
+      color: faded ? context.colors.inkMuted : context.colors.ink,
+    ),
   );
 
   Widget _session(BuildContext context) {
+    final colors = context.colors;
+    // The pale stub of light mode needs dark text.
+    final onStub = faded ? colors.ink : TikumColors.onColor;
     final dayStyle = TikumText.tag12.copyWith(
       fontSize: 24,
       letterSpacing: 0,
       height: 1.1,
-      color: TikumColors.onColor,
+      color: onStub,
     );
     final monthStyle = TikumText.tag12.copyWith(
       fontWeight: FontWeight.w600,
       letterSpacing: 0,
-      color: TikumColors.onColor,
+      color: onStub,
     );
 
     return IntrinsicHeight(
@@ -526,7 +543,9 @@ class TikumNotificationCard extends StatelessWidget {
         children: [
           Container(
             width: 56,
-            color: categoryColor,
+            color: faded
+                ? Color.lerp(colors.surface, categoryColor, .55)
+                : categoryColor,
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(
@@ -551,7 +570,7 @@ class TikumNotificationCard extends StatelessWidget {
                     title: title,
                     time: time,
                     unread: unread,
-                    titleStyle: _titleStyle,
+                    titleStyle: _titleStyle(context),
                   ),
                   _message(context),
                 ],
@@ -606,7 +625,7 @@ class TikumNotificationCard extends StatelessWidget {
                       title: title,
                       time: time,
                       unread: unread,
-                      titleStyle: _titleStyle,
+                      titleStyle: _titleStyle(context),
                     ),
                     _message(context),
                     if (detail != null)

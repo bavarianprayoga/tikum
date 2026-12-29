@@ -1431,6 +1431,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         title: 'Movie Night',
         time: '2d ago',
         message: "Cancelled because it didn't reach the minimum.",
+        faded: true,
         onTap: () => _toast('Session notification tapped'),
       ),
       TikumNotificationCard.system(
@@ -1446,6 +1447,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         title: 'Password changed',
         time: '3d ago',
         message: "You're signed out on your other devices.",
+        faded: true,
         onTap: () => _toast('System notification tapped'),
       ),
       TikumNotificationCard.friend(
@@ -1466,6 +1468,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         title: 'Kevin',
         time: '3d ago',
         message: 'Accepted your friend request.',
+        faded: true,
         onTap: () => _toast('Friend notification tapped'),
       ),
       _caption('settings sections + rows (chevron, toggle, none, alert)'),

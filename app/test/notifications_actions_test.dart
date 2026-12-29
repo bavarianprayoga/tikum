@@ -1,5 +1,3 @@
-import 'dart:async' show Completer;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -26,9 +24,6 @@ class _RecordingTransport implements ApiTransport {
   final Object? Function(String path, Map<String, String>? query)? fake;
   final calls = <(String, String, Map<String, String>?, Object?)>[];
 
-  /// A PATCH waits for it.
-  Future<void>? held;
-
   @override
   Future<Object?> request(
     String method,
@@ -37,7 +32,6 @@ class _RecordingTransport implements ApiTransport {
     Object? body,
   }) async {
     calls.add((method, path, query, body));
-    if (method == 'PATCH') await held;
     final faked = fake?.call(path, query);
     if (faked != null) return faked;
     final answer = await _backend.handle(
@@ -96,7 +90,12 @@ Future<_RecordingTransport> _joinRequestTransport(SampleBackend backend) async {
     'type': 'join_request',
     'content': 'Raka asked to join.',
     'is_read': false,
-    'session': {...asJson(template['session']), 'id': 's19'},
+    // Starts before the others that wait, so it's the card with buttons.
+    'session': {
+      ...asJson(template['session']),
+      'id': 's19',
+      'start_time': '2025-11-14T20:00:00+07:00',
+    },
     'refs': {'requester_id': 'u-raka'},
   };
   return _RecordingTransport(
@@ -114,6 +113,24 @@ Future<_RecordingTransport> _joinRequestTransport(SampleBackend backend) async {
       };
     },
   );
+}
+
+/// Leaves the under-minimum session out of "Waiting for you", so two
+/// invitations wait: Morning Run 5K, then Padel for Beginners.
+Object? _onlyInvitations(
+  String path,
+  Map<String, String>? query,
+  Object? answer,
+) {
+  if (path != '/notifications' || query?['needs_action'] != 'true') return null;
+  final json = asJson(answer);
+  return {
+    ...json,
+    'items': [
+      for (final n in asJsonList(json['items']))
+        if (n['type'] != 'under_minimum') n,
+    ],
+  };
 }
 
 void main() {
@@ -145,34 +162,91 @@ void main() {
     expect(patch.$4, {'status': 'joined'});
   });
 
-  // The second card's tap did nothing until the first one had its answer.
-  testWidgets('two cards answered right after each other both go through', (
+  // Unread session updates were mixed with the read ones under Earlier.
+  testWidgets('unread session updates stay under New while the tab is open', (
     tester,
   ) async {
     final backend = fileBackedBackend();
-    final transport = await _joinRequestTransport(backend);
+    late final _RecordingTransport transport;
+    bool markedRead() =>
+        transport.calls.any((c) => c.$2 == '/notifications/read');
+    transport = _RecordingTransport(
+      backend,
+      edit: (path, query, answer) {
+        if (path != '/notifications' || query?['tab'] != 'sessions') {
+          return null;
+        }
+        final json = asJson(answer);
+        return {
+          ...json,
+          'items': [
+            if (query?['needs_action'] == 'false')
+              for (final n in asJsonList(json['items']))
+                n['type'] == 'price_changed' && !markedRead()
+                    ? {...n, 'is_read': false}
+                    : n,
+          ],
+        };
+      },
+    );
     await _pumpNotifications(tester, transport, backend);
-    final sent = Completer<void>();
-    transport
-      ..held = sent.future
-      ..calls.clear();
 
-    await tester.tap(find.text('Approve').first);
-    await tester.pump();
-    await tester.tap(find.text('Accept & join').first);
-    await tester.pump();
-    sent.complete();
+    expect(markedRead(), isTrue);
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+    final tops = [
+      top(find.text('New')),
+      top(find.textContaining('Now Rp62.5k per person')),
+      top(find.text('Earlier')),
+      // Read, though sent later.
+      top(find.textContaining('Starts Sat 15 Nov, 19:00')),
+    ];
+    expect(tops, [...tops]..sort());
+  });
+
+  // The API sends the newest first: Morning Run 5K's invitation.
+  testWidgets('only the waiting session that starts first has its buttons', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    await _pumpNotifications(tester, _RecordingTransport(backend), backend);
+
+    final cancel = find.text('Cancel session');
+    final ticket = find.byKey(const ValueKey('notification-n-s4-invited'));
+    expect(cancel, findsOneWidget);
+    expect(find.text('Accept & join'), findsNothing);
+    expect(
+      tester.getTopLeft(cancel).dy,
+      lessThan(tester.getTopLeft(ticket).dy),
+    );
+  });
+
+  testWidgets('answering the top card gives the next one its buttons', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    final transport = _RecordingTransport(backend, edit: _onlyInvitations);
+    await _pumpNotifications(tester, transport, backend);
+    final padel = find.byKey(const ValueKey('action-n-s10-invited'));
+    expect(padel, findsNothing);
+
+    await tester.tap(find.text('Accept & join'));
+    await tester.pumpAndSettle();
+    expect(padel, findsOneWidget);
+    // Unread when the tab opened, but not new once answered.
+    expect(find.text('New'), findsNothing);
+    await tester.tap(find.text('Accept & join'));
     await tester.pumpAndSettle();
 
     expect(
       transport.calls
-          .where((c) => c.$1 == 'PATCH' && c.$4.toString().contains('status'))
+          .where((c) => c.$1 == 'PATCH' && c.$2.startsWith('/invitations/'))
           .map((c) => c.$4),
       [
-        {'status': 'joined'},
+        {'status': 'accepted'},
         {'status': 'accepted'},
       ],
     );
+    expect(find.text('Waiting for you'), findsNothing);
   });
 
   // As on Manage participants: s19's deadline is Sat 22 Nov 09:00 Jakarta
@@ -225,6 +299,7 @@ void main() {
         }
         return null;
       },
+      edit: _onlyInvitations,
     );
     await _pumpNotifications(tester, transport, backend);
 
