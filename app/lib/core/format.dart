@@ -164,23 +164,6 @@ String feeSummaryLabel(Session s) =>
 String feeSummaryAmount(Session s) =>
     s.isFree ? 'Free' : '${formatRupiahShort(currentFeePerPerson(s))} / person';
 
-/// FeeSummary detail: "Rp50k–100k for 5–10 people" /
-/// "Everyone pays the same" / "No fee for this session" /
-/// "The session didn't take place" (cancelled or rescheduled).
-String feeSummaryDetail(Session s) {
-  if (s.isInactive) return "The session didn't take place";
-  return switch (s.feeType) {
-    'split_total' =>
-      '${feeShort(s)} for ${s.minParticipants}–${s.maxParticipants} people',
-    'per_person' => 'Everyone pays the same',
-    _ => 'No fee for this session',
-  };
-}
-
-/// Join button text: "Join for free", "Join for Rp25k".
-String joinButtonLabel(Session s) =>
-    s.isFree ? 'Join for free' : 'Join for ${feeShort(s)}';
-
 // ---------------------------------------------------------------- dates
 
 /// The Asia/Jakarta calendar day of [time], as a UTC midnight [DateTime].
@@ -246,6 +229,10 @@ String dateRangeLabel(DateTime start, DateTime end) =>
 
 /// "Sat 15 Nov, 19:00–21:00" for a session.
 String sessionRangeLabel(Session s) => dateRangeLabel(s.startTime, s.endTime);
+
+/// The line under a session's date: "Deadline: Sat 15 Nov, 18:00".
+String deadlineLine(Session s) =>
+    'Deadline: ${dayTimeLabel(s.confirmationDeadline)}';
 
 /// DateHeader title: "Today", "Tomorrow", "Yesterday", else "Sun 16 Nov".
 String relativeDayTitle(DateTime time, {DateTime? now}) {

@@ -141,20 +141,26 @@ Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 
 ## Session page
 
+Every session page has the same parts in the same order: a notice, the ticket, the fee, who's going, about, and the buttons. The notice appears only when the session was cancelled or moved, or when the user can't join. The buttons are only what the user can do now. Once the user is in, the main one is always Chat.
+
 | Element | Rule |
 | --- | --- |
+| Notice | At most one, above the ticket. "This session was cancelled" with the reason, or ["Moved to a new session"](#moved-to-a-new-session). Otherwise why the user can't join, from [`join_error`](../backend/api/objects.md#session): "This session is full", "The confirmation deadline has passed", "Only the host's friends can join this session" or "The host declined your request to join", the sentences a refused join gives. When the user's invitation expired, the title is "Your invitation expired" and the reason is below it. |
+| Status tag | Where the session stands, in colour. Green: Open, Request to join or Friends only, while a spot is left before the deadline and the user is in or may take it (grey when they may not, e.g. Friends only for a non-friend). Violet: Ongoing. Red: Cancelled, and Expired for an invitation the user can no longer use. Confirmed, Ended and Moved have no colour. An upcoming session that is full or past its deadline has no tag. Before it, Host, Joined, Invited or Requested says where the user stands, on a cancelled or moved session too. Requested stands alone: it already says that the session takes requests. |
+| Line under the date | Always "Deadline: Sat 15 Nov, 18:00". |
 | Location | Venue, then the address, kecamatan, city · distance, and the host's location note. Tapping it opens Google Maps: at the place for a searched venue (`place_id`), at the coordinates for a dropped pin ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)). |
 | Spots | Taken of maximum, reserved spots included: "4/6 spots taken · incl. 1 reserved", then "min 4" on its own row. |
 | Host | "Hosted by Raka" with the host's attendance and hosting record. Tapping it opens their profile. |
-| Who's going | Avatars and a caption ("You, Raka and 6 others"). Tapping opens the list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host also answers requests and invites friends there ([below](#whos-going)). |
-| Fee | Per person: the price. Split total: the per-person range and the current price for the current participant count (`fee_per_person`). |
-| Join | Join and Request to join open a confirmation popup over the session page first, for free and paid sessions alike: "Join `<name>`?" (or "Request to join `<name>`?"), Cancel and a confirm button. The page behind it already shows the details, so the popup repeats none of them. The one exception is a Split total session above its minimum, where joining lowers the share: "Your share drops to Rp83.4k." After the host rejects a request, the page says "Raka declined your request" instead of offering Request to join; an invitation from the host still lets the user join. When the user can't join, the button says why, from [`join_error`](../backend/api/objects.md#session): "Full", "Friends only" or "Joining is closed". |
-| Joined action bar | Chat is the main button. Leave and Chat split the space 5:8. Once the session starts, Contact host and Chat get equal space. |
-| Leave | Until the start, after the deadline too. Leave asks for a reason, which is required (up to 300 characters) and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. After the start, the button becomes Contact host. |
+| Who's going | Avatars and a caption that names two people at most: the user, then their friends, then the host ("You, Raka and 6 others"). Tapping opens the list for anyone who can see the session: the joined people, host first with a Host tag, each with their attendance record, a Message button and their profile on tap, then the reserved spots. The host also answers requests and invites friends there ([below](#whos-going)). |
+| Fee | One price with nothing below it: Free, the price per person, or for Split total what each person pays with the current participant count (`fee_per_person`). The Split total range is on the session card and the Sessions row. |
+| About | The host's description. Report host is below it. |
+| Join | Join and Request to join open a confirmation popup over the session page first, for free and paid sessions alike: "Join `<name>`?" (or "Request to join `<name>`?"), Cancel and a confirm button. The page behind it already shows the details, so the popup repeats none of them. The one exception is a Split total session above its minimum, where joining lowers the share: "Your share drops to Rp83.4k." After the host rejects a request, only an invitation from the host lets the user join. |
+| Buttons | Join or Request to join; Cancel request while a request waits; Decline and Accept & join for an invitation. Once joined, Chat is the main button in every state, read-only on a cancelled or moved session. Leave is to its left until the start (5:8). There are no buttons when the user can't join. |
+| Leave | Until the start, after the deadline too. Leave asks for a reason, which is required (up to 300 characters) and goes to the host; any reason works, "misclick" included. After the deadline the dialog warns that leaving counts as an absence on the attendance record. Cancel request needs none. |
 | Link to the earlier session | "Moved from an earlier session ›", above the ticket of a session that replaced another one ([below](#moved-to-a-new-session)). |
-| Invitation | An Invited tag and a notice saying who invited the user and until when, with Decline and Accept & join. An expired invitation shows "Your invitation expired" above the usual Join while the session can still be joined. Otherwise the notice adds "The confirmation deadline has passed", "This session is full" or "Ask Raka to invite you again". A request the host rejected shows "Raka declined your request" instead. Joined and hosted sessions show neither. |
-| Host actions | On [Your session](#your-session). Cancel session needs a reason (up to 300 characters), which everyone who joined sees, and closes the chat. |
-| Options | A menu that grows out of ⋯ (as in a chat and in the photo viewer): Add to calendar (hosted or joined, until the session ends), Share link and Copy link (neither on Friends only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session), Report host. |
+| Invitation | An Invited tag, with Decline and Accept & join until the confirmation deadline. An expired invitation changes nothing while the session can still be joined. Otherwise the user gets the Expired tag and the notice above. |
+| Host actions | On [the host's page](#the-hosts-page). Cancel session needs a reason (up to 300 characters), which everyone who joined sees, and closes the chat. |
+| Options | A menu that grows out of ⋯ (as in a chat and in the photo viewer): Add to calendar (hosted or joined, until the session ends), Share link and Copy link (neither on Friends only sessions), Cancel session (host, until the start), Report session (not for the host; can also hide the session). |
 
 Add to calendar and the invite link run on the device ([architecture.md § Calendar and share](architecture.md#calendar-and-share)).
 
@@ -162,17 +168,18 @@ Add to calendar and the invite link run on the device ([architecture.md § Calen
 
 **Edit session.** The form of [Create session](#create-session), without the cover photo. Save changes sends every edit to `PATCH /sessions/{id}`, which saves them in place or answers `409 IMPORTANT_CHANGE`; the app keeps no list of its own. On that answer it asks once: "Move Futsal Night to a new session?", with [what changed](#moved-to-a-new-session) and the same three lines every time (this session shows as moved and its chat closes, everyone who joined gets an invite, new people can join). The form itself doesn't say which edits those are. On confirm, the new session is created from the edited details and the old participants are invited ([sessions.md § PATCH /sessions/{id}](../backend/api/sessions.md#published-sessions)). Closing Edit session with unsaved changes asks "Discard changes to Futsal Night?" with Keep editing and Discard.
 
-### Your session
+### The host's page
 
-The host's page has the same parts in the same order in every state: a notice (only in the three cases below), the ticket, the fee, the cards and the bar.
+The host's page has the same parts in the same order in every state: a notice (only in the three cases below), the ticket, the fee, the cards, About and the bar.
 
 | Part | Rule |
 | --- | --- |
 | Notice | "This session was cancelled" with the reason, "Moved to a new session" with what changed and View new session, or "Not enough participants yet" with Cancel session and Reschedule. The last one shows on a session under its minimum from the confirmation deadline until the start, when Tikum cancels it. |
-| Tags | HOST, then the status: CANCELLED, MOVED, ENDED, ONGOING or CONFIRMED. A session without one of these shows who can join: OPEN, REQUEST TO JOIN or FRIENDS ONLY. Once it is full or past its deadline nobody can, and HOST stands alone. |
+| Tags | HOST, then the status in its [colour](#session-page): CANCELLED, MOVED, ENDED, ONGOING or CONFIRMED. A session without one of these shows who can join: OPEN, REQUEST TO JOIN or FRIENDS ONLY. Once it is full or past its deadline nobody can, and HOST stands alone. |
 | Line under the date | Always "Deadline: Sat 22 Nov, 09:00". |
 | Who's going card | Always, with the number of people who joined. Until the deadline it also counts the requests waiting. Opens [Who's going](#whos-going). |
 | Mark attendance card | Under Who's going while [attendance](#whos-going) is open, with the time it closes: "Until Mon 24 Nov, 12:00". |
+| About | The description, as everyone sees it. |
 | Bar | Chat is always the main button. To its left: Edit before the start, Host again after the end, nothing while the session is under way, cancelled or moved. |
 
 After publishing, the toast "Session created" has Invite, which opens Invite friends. A session its reserved spots already fill has no Invite.
@@ -187,11 +194,11 @@ A reschedule and an important edit both replace the session with a new one and l
 | --- | --- |
 | Sessions tab row | Moved to a new session |
 | Old session: banner | Moved to a new session, with what changed and View new session |
-| Old session: status tag, and the line under the date on a participant's page | Moved |
+| Old session: status tag | Moved |
 | Archived chat: banner, and its row in Social | Moved to a new session. The banner has View new session |
 | Archived chat: last line | Lina moved this to a new session |
 
-What changed is one sentence that names the changed fields, without their values: "The venue changed", "The minimum and privacy changed" (`replacement_changes` on [Session](../backend/api/objects.md#session)). The new session shows the values. Participants also get View chat (read-only) on the old session, as on a cancelled one.
+What changed is one sentence that names the changed fields, without their values: "The venue changed", "The minimum and privacy changed" (`replacement_changes` on [Session](../backend/api/objects.md#session)). The new session shows the values. Participants still get Chat (read-only) on the old session, as on a cancelled one.
 
 The new session is a normal session page. Everyone who opens it, the host included, also gets the link "Moved from an earlier session ›" above the ticket. The people it was moved for see the usual [invitation](#session-page).
 

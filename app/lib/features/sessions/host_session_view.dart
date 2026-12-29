@@ -43,11 +43,11 @@ Future<void> shareSessionInvite(BuildContext context, Session s) async {
   }
 }
 
-/// "Your session": the host's view of a session (app-structure.md § Your
-/// session; Figma 9i upcoming, 9e under minimum after the deadline, 9u
-/// ongoing, 9w ended). Every state has the ticket, the fee, Who's going and
-/// Chat in the same place. Shown by SessionDetailScreen when the current
-/// user hosts the session.
+/// The host's view of a session (app-structure.md § The host's page; Figma
+/// 9i upcoming, 9e under minimum after the deadline, 9u ongoing, 9w ended).
+/// Every state has the ticket, the fee, Who's going, About and Chat in the
+/// same place. Shown by SessionDetailScreen when the current user hosts the
+/// session.
 ///
 /// Opened from Create as `/session/<id>?created=1`, the ticket prints out
 /// once and a toast offers the next step, Invite friends. Other visits (no
@@ -175,7 +175,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     final requests = participants?.requests.length ?? 0;
 
     return Scaffold(
-      appBar: TikumPageHeader(title: 'Your session', actionMenu: onOptions),
+      appBar: TikumPageHeader(title: 'Session', actionMenu: onOptions),
       body: SingleChildScrollView(
         padding: TikumInsets.pageAboveBar,
         child: Column(
@@ -195,9 +195,18 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
               heroTag: widget.heroTag,
               label: feeSummaryLabel(s),
               amount: feeSummaryAmount(s),
-              detail: feeSummaryDetail(s),
             ),
-            ..._navCards(context, ref, s, requests),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: TikumSpace.lg,
+                  children: _navCards(context, ref, s, requests),
+                ),
+                SessionAbout(s),
+              ],
+            ),
           ],
         ),
       ),
@@ -207,14 +216,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
 
   /// Only when the session won't take place, or needs the host's decision.
   Widget? _notice(BuildContext context, Session s) {
-    if (s.isCancelled) {
-      final reason = cancelReasonLabel(s);
-      return TikumNotice(
-        title: 'This session was cancelled',
-        body: reason == null ? null : reasonLine(reason),
-      );
-    }
-    if (s.isRescheduled) return movedNotice(context, s);
+    if (s.isInactive) return inactiveNotice(context, s);
     if (isUnderMinimum(s)) {
       return TikumNotice(
         title: 'Not enough participants yet',
@@ -239,12 +241,12 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
       whenLabel: ticketWhenLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
-      tags: _hostTags(s),
+      tags: [('HOST', TikumTagStyle.strong), ?sessionStatusTag(s)],
       infoRows: [
         TikumInfoRow(
           icon: TikumIcons.calendar,
           title: sessionRangeLabel(s),
-          detail: 'Deadline: ${dayTimeLabel(s.confirmationDeadline)}',
+          detail: deadlineLine(s),
         ),
         sessionLocationRow(
           s,
@@ -316,6 +318,16 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   }
 }
 
+/// The notice of a session that won't take place, for everyone who opens it.
+TikumNotice inactiveNotice(BuildContext context, Session s) {
+  if (s.isRescheduled) return movedNotice(context, s);
+  final reason = cancelReasonLabel(s);
+  return TikumNotice(
+    title: 'This session was cancelled',
+    body: reason == null ? null : reasonLine(reason),
+  );
+}
+
 /// The banner of a session replaced by a new one, for everyone who opens it
 /// (app-structure.md § Moved to a new session).
 TikumNotice movedNotice(BuildContext context, Session s) => TikumNotice(
@@ -356,31 +368,45 @@ bool isUnderMinimum(Session s) =>
     s.isPastDeadline &&
     s.takenCount < s.minParticipants;
 
-/// HOST, then the session's status. Until it has one, who can join; nothing
-/// once nobody can (full, or past the deadline).
-List<(String, TikumTagStyle)> _hostTags(Session s) {
-  final second = s.isCancelled
-      ? 'CANCELLED'
-      : s.isRescheduled
-      ? 'MOVED'
-      : s.isEnded
-      ? 'ENDED'
-      : s.isOngoing
-      ? 'ONGOING'
-      : s.isConfirmed
-      ? 'CONFIRMED'
-      : s.isFull || s.isPastDeadline
-      ? null
-      : switch (s.privacy) {
-          'request' => 'REQUEST TO JOIN',
-          'open' => 'OPEN',
-          'friend_only' => 'FRIENDS ONLY',
-          _ => null,
-        };
-  return [
-    ('HOST', TikumTagStyle.strong),
-    if (second != null) (second, TikumTagStyle.outline),
-  ];
+/// The tag that says where a session stands, for the host and everyone else.
+/// Green: there's a spot, and the user is in or may take it. Violet: it's
+/// running. Red: it was cancelled. Null for an upcoming session nobody can
+/// join anymore: full, or past its deadline.
+(String, TikumTagStyle)? sessionStatusTag(Session s) {
+  if (s.isCancelled) return ('CANCELLED', TikumTagStyle.alert);
+  if (s.isRescheduled) return ('MOVED', TikumTagStyle.outline);
+  if (s.isEnded) return ('ENDED', TikumTagStyle.outline);
+  if (s.isOngoing) return ('ONGOING', TikumTagStyle.ongoing);
+  // Only the status: past its deadline an under-minimum session without
+  // auto-cancel stays `open` for the host to decide (jobs.md).
+  if ((s.isHost || s.isJoined) && s.isConfirmed) {
+    return ('CONFIRMED', TikumTagStyle.outline);
+  }
+  if (s.isPastDeadline || s.isFull) return null;
+  return (
+    switch (s.privacy) {
+      'request' => 'REQUEST TO JOIN',
+      'friend_only' => 'FRIENDS ONLY',
+      _ => 'OPEN',
+    },
+    s.joinError == null ? TikumTagStyle.open : TikumTagStyle.outline,
+  );
+}
+
+/// The host's description, on everyone's page.
+class SessionAbout extends StatelessWidget {
+  const SessionAbout(this.session, {super.key});
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const TikumSectionTitle('About'),
+      Text(session.description, style: TikumText.body14),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------- reschedule

@@ -119,7 +119,7 @@ void main() {
     GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/s/s19');
     await tester.pumpAndSettle();
 
-    expect(find.text('Your session'), findsOneWidget);
+    expect(find.text('HOST'), findsOneWidget);
     expect(find.text('Coffee Cupping'), findsWidgets);
 
     await tester.tap(

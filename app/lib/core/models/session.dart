@@ -108,7 +108,6 @@ class Session {
     this.joinError,
     this.isHost = false,
     this.friendsGoing = const [],
-    this.friendsGoingCount = 0,
     this.participantsPreview = const [],
     this.myInvitation,
     this.rescheduledTo,
@@ -167,7 +166,6 @@ class Session {
     friendsGoing: asJsonList(json['friends_going'])
         .map(ProfileSummary.fromJson)
         .toList(),
-    friendsGoingCount: intOrNull(json['friends_going_count']) ?? 0,
     participantsPreview: asJsonList(json['participants_preview'])
         .map(ProfileSummary.fromJson)
         .toList(),
@@ -284,9 +282,6 @@ class Session {
   /// Up to 3 friends who joined (the host included), by join time.
   final List<ProfileSummary> friendsGoing;
 
-  /// All friends who joined; [friendsGoing] holds up to 3 of them.
-  final int friendsGoingCount;
-
   /// Up to 6 joined people; the current user first when joined.
   final List<ProfileSummary> participantsPreview;
   final Invitation? myInvitation;
@@ -381,10 +376,6 @@ class Session {
   bool get isPending => myParticipationStatus == 'pending';
   bool get hasLeft => myParticipationStatus == 'left';
 
-  /// The host rejected my request. Only an invitation lets me in then
-  /// (participation.md § POST /sessions/{id}/join, check 6).
-  bool get isRejected => myParticipationStatus == 'rejected';
-
   /// A pending invitation for me.
   bool get isInvited => myInvitation?.isPending ?? false;
 
@@ -475,7 +466,6 @@ class Session {
     'join_error': joinError?.code,
     'is_host': isHost,
     'friends_going': friendsGoing.map((p) => p.toJson()).toList(),
-    'friends_going_count': friendsGoingCount,
     'participants_preview': participantsPreview.map((p) => p.toJson()).toList(),
     'my_invitation': myInvitation?.toJson(),
     'rescheduled_to': rescheduledTo?.toJson(),

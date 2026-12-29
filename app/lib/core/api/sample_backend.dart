@@ -700,7 +700,9 @@ class SampleBackend {
       'cover_photo_url': row['cover_photo_path'],
       'chat_room_id': _chats.roomIdForSession(row),
       'updated_at': row['updated_at'] ?? row['created_at'],
-      'distance_km': row['distance_km'],
+      'distance_km': _isInactive(row) || _isEnded(row)
+          ? null
+          : row['distance_km'],
       'joined_count': joinedIds.length,
       'available_slots': available == null
           ? null

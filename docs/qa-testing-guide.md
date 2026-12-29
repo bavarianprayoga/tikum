@@ -162,14 +162,14 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Request to join the Request session: it shows as pending. As the host, approve it in Who's going.
 - [ ] The Friends only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
 - [ ] Join and Request to join open a confirmation popup first, on free and paid sessions. Cancel joins nothing.
-- [ ] Leave asks for a reason and works until the session starts, after the deadline too. The host sees the reason in the notification. After the start, the button reads Contact host ([app-structure § Session page](frontend/app-structure.md#session-page)).
+- [ ] Leave asks for a reason and works until the session starts, after the deadline too. The host sees the reason in the notification. Once joined, Chat is always the main button, after the end too ([app-structure § Session page](frontend/app-structure.md#session-page)).
 - [ ] Add to calendar and Share or Copy link work. Friends only sessions have no invite link, here or on Invite friends.
 - [ ] Tapping an invite link (`<API_URL>/s/<id>`) opens the invite page in the browser, and its Open in Tikum button opens the session in the app. Signed out, it opens after logging in.
 - [ ] Open an invite link while logged out: you're sent to log in first, then land on the session.
 
 ### 5. Host tools (as the host account)
 
-- [ ] Your session keeps the same parts in every state, with Chat always in the bar ([app-structure § Your session](frontend/app-structure.md#your-session)).
+- [ ] The host's session page keeps the same parts in every state, with the description and with Chat always in the bar ([app-structure § The host's page](frontend/app-structure.md#the-hosts-page)).
 - [ ] Who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count. On a full session Approve is off and Invite friends is gone, until the maximum is raised in Edit session. At the confirmation deadline the requests and Invite friends go, also while the page is open, and the list of who joined stays.
 - [ ] Edit session: a small change (the description) saves in place. The form itself never warns. Saving an important change (venue, time, a higher fee) asks "Move Futsal Night to a new session?" and names what changed. On confirm, the old session says "Moved to a new session" with what changed, and the new one links back to it ([app-structure § Moved to a new session](frontend/app-structure.md#moved-to-a-new-session)).
 - [ ] Cancel session (from the options of any upcoming session you host, or the under-minimum notice): a reason is required, participants see it, and the chat becomes read-only.
