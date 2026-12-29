@@ -436,9 +436,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final others = _o.joinedCount - 1;
     return [
       'The new session is on ${dayTimeLabel(_start)}',
-      _start.isAtSameMomentAs(_o.startTime)
-          ? 'This session shows as replaced and its chat closes'
-          : 'This session shows as rescheduled and its chat closes',
+      'This session shows as moved and its chat closes',
       if (others == 1)
         'The person who joined gets an invite to the new one'
       else if (others > 1)
@@ -492,7 +490,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
           );
       if (!mounted) return;
       _saved = true;
-      const message = 'New session created. We invited everyone who joined.';
+      const message = 'New session created';
       final navigator = Navigator.of(context);
       final router = GoRouter.maybeOf(context);
       if (router == null) {
