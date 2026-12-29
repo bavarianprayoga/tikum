@@ -773,7 +773,7 @@ void main() {
         preview(me, 'member_added', subject: 'Sari Wulandari'),
         'You added Sari',
       );
-      expect(preview(me, 'rescheduled'), 'You rescheduled the session');
+      expect(preview(me, 'rescheduled'), 'Moved to a new session');
       expect(preview(me, 'cancelled'), 'You cancelled the session');
       const raka = 'Raka Pratama';
       expect(

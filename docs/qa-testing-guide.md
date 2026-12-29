@@ -170,7 +170,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 5. Host tools (as the host account)
 
 - [ ] Manage who's going: approve and decline requests, invite friends, see reserved spots in the spots taken count.
-- [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Create a new session?" and, on confirm, the old session shows Rescheduled or Replaced with the wording in [app-structure § Rescheduled or replaced](frontend/app-structure.md#rescheduled-or-replaced).
+- [ ] Edit session: a small change (the description) saves in place. An important change (venue, time, fee) asks "Move Futsal Night to a new session?" and, on confirm, the old session says "Moved to a new session" with what changed, and the new one links back to it ([app-structure § Moved to a new session](frontend/app-structure.md#moved-to-a-new-session)).
 - [ ] Cancel session (from the options of any upcoming session you host, or the under-minimum notice): a reason is required, participants see it, and the chat becomes read-only.
 - [ ] Reschedule appears only for a session under its minimum after the deadline. It creates a new session and invites the old participants.
 - [ ] After a session ends: Host again opens Create pre-filled ([app-structure § Host again](frontend/app-structure.md#host-again)), and Mark attendance (A–Z, Check all, uncheck no-shows) works until 48 hours after the end.

@@ -23,7 +23,6 @@ import '../../core/models/models.dart'
         MessageQuote,
         NewAttachment,
         ProfileSummary,
-        Session,
         mediaSummary,
         reactionEmojis;
 import '../../core/api/chat_live.dart';
@@ -2386,36 +2385,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  /// The room embeds a SessionSummary; the archived notice needs the full
-  /// Session. Only an archived chat asks for it, so an active session chat
-  /// opens without GET /sessions/{id}.
-  Session? _fullSession(ChatRoom room) {
-    final id = room.sessionId;
-    if (id == null || !room.isArchived) return null;
-    return ref.watch(sessionProvider(id)).value;
-  }
-
   Widget? _archivedNotice(ChatRoom room) {
     if (!room.isArchived) return null;
-    final s = _fullSession(room);
-    final to = s?.rescheduledTo;
-    String? body;
-    if (s != null) {
-      if (s.isReplaced) {
-        body = '${s.name} was replaced by a new session';
-      } else if (to != null) {
-        body = '${s.name} was rescheduled to ${dayLabel(to.startTime)}';
-      } else if (s.isCancelled) {
-        body = '${s.name} was cancelled';
-      }
-    }
+    // The room's SessionSummary doesn't name the new session: only a moved
+    // session's chat asks GET /sessions/{id} for it.
+    final to = room.session?.status == 'rescheduled'
+        ? ref.watch(sessionProvider(room.sessionId!)).value?.rescheduledTo
+        : null;
     return Padding(
       padding: TikumInsets.horizontal.copyWith(top: TikumSpace.sm),
       child: TikumNotice(
         tone: TikumTone.neutral,
         icon: TikumIcons.archive,
         title: 'This chat is archived',
-        body: body,
+        body: room.archivedNote,
         linkLabel: to == null ? null : 'View new session',
         onLink: to == null ? null : () => context.push('/session/${to.id}'),
       ),

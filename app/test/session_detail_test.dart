@@ -577,7 +577,7 @@ void main() {
       expect(find.text('View chat'), findsNothing);
 
       await _pumpDetail(tester, 's5', api: api);
-      expect(find.text('This session was rescheduled'), findsOneWidget);
+      expect(find.text('Moved to a new session'), findsOneWidget);
       expect(find.text('View chat'), findsNothing);
     });
   });
@@ -739,46 +739,35 @@ void main() {
     expect(find.textContaining('You joined'), findsNothing);
   });
 
-  // The API doesn't record why a session moved.
-  group('a reschedule says the date, not a reason', () {
-    testWidgets('on the old session', (tester) async {
-      await _pumpDetail(tester, 's5');
-
-      expect(find.text('This session was rescheduled'), findsOneWidget);
-      expect(
-        find.text('The new session is on Fri 21 Nov, 20:00'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('on the new session', (tester) async {
-      await _pumpDetail(tester, 's10-invited');
-
-      expect(find.text('Lina rescheduled this session'), findsOneWidget);
-      expect(
-        find.text('The old session was on Thu 13 Nov, 17:00'),
-        findsOneWidget,
-      );
-    });
-  });
-
-  // app-structure.md § Rescheduled or replaced: New session, link back.
-  group('link back to the old session', () {
-    testWidgets('a new start says "Rescheduled from"', (tester) async {
-      await _pumpDetail(tester, 's10');
-
-      expect(find.text('Rescheduled from Thu 13 Nov  ›'), findsOneWidget);
-    });
-
-    testWidgets('the same start says "Replaces an earlier session"', (
+  // app-structure.md § Moved to a new session: the new session is a normal
+  // session page with a link back.
+  group('the new session of a moved one', () {
+    testWidgets('reads like any invitation, then like any joined session', (
       tester,
     ) async {
       await _pumpDetail(tester, 's24');
+
+      expect(find.text('Dimas invited you'), findsOneWidget);
+      expect(find.text('Deadline: Sun 30 Nov, 06:00'), findsOneWidget);
+      expect(find.text("Who's going"), findsOneWidget);
+      expect(find.text('About'), findsOneWidget);
+      expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
+
       await tester.tap(find.text('Accept & join'));
       await tester.pumpAndSettle();
+      expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
+    });
 
-      expect(find.text('Replaces an earlier session  ›'), findsOneWidget);
-      expect(find.textContaining('Rescheduled from'), findsNothing);
+    testWidgets('links back for someone who was never invited', (tester) async {
+      final api = _editedApi((name, rows) {
+        if (name == 'invitations') {
+          rows.removeWhere((r) => (r as Map)['session_id'] == 's24');
+        }
+      });
+      await _pumpDetail(tester, 's24', api: api);
+
+      expect(find.text('Dimas invited you'), findsNothing);
+      expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
     });
   });
 

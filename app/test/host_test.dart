@@ -67,8 +67,7 @@ class _Transport implements ApiTransport {
 }
 
 /// s19 Coffee Cupping (Sat 22 Nov, 10:00, hosted by the user) moved to a new
-/// session: at the same start with another venue (a replacement), or a
-/// week later (a reschedule).
+/// session: at the same start with another venue, or a week later.
 Future<SampleBackend> _moveS19({required bool sameStart}) async {
   final backend = _testBackend();
   await backend.handle(
@@ -409,65 +408,44 @@ void main() {
     expect(find.text('Session cancelled'), findsOneWidget);
   });
 
+  // app-structure.md § Moved to a new session: whatever the host changed,
+  // every place says "moved", which stays true when the time didn't change.
   group('s19 moved to a new session', () {
-    testWidgets('at the same start, the host sees "replaced"', (tester) async {
-      final backend = await _moveS19(sameStart: true);
-      await _pump(
-        tester,
-        const SessionDetailScreen(sessionId: 's19'),
-        api: TikumApi(backend: backend),
-      );
+    for (final (sameStart, changed) in const [
+      (true, 'The venue changed'),
+      (false, 'The time and deadline changed'),
+    ]) {
+      testWidgets(changed, (tester) async {
+        final backend = await _moveS19(sameStart: sameStart);
+        final old = Session.fromJson(
+          (await backend.handle('GET', '/sessions/s19'))!
+              as Map<String, Object?>,
+        );
+        expect(listNoteOf(old), 'Moved to a new session');
 
-      expect(find.text('This session was replaced'), findsOneWidget);
-      expect(
-        find.text('You changed the venue to Kopi Kenangan'),
-        findsOneWidget,
-      );
-      expect(find.text('REPLACED'), findsOneWidget);
-      expect(find.text('Replaced by a new session'), findsOneWidget);
-      expect(find.textContaining('escheduled'), findsNothing);
-      expect(find.text('RESCHEDULED'), findsNothing);
+        await _pump(
+          tester,
+          const SessionDetailScreen(sessionId: 's19'),
+          api: TikumApi(backend: backend),
+        );
+        expect(find.text('Moved to a new session'), findsOneWidget);
+        expect(find.text(changed), findsOneWidget);
+        expect(find.text('View new session'), findsOneWidget);
+        expect(find.text('MOVED'), findsOneWidget);
+        expect(find.text('Moved'), findsOneWidget);
 
-      final old = Session.fromJson(
-        (await backend.handle('GET', '/sessions/s19'))! as Map<String, Object?>,
-      );
-      expect(listNoteOf(old), 'Replaced by a new session');
+        await _pumpChat(tester, backend);
+        expect(find.text('Moved to a new session'), findsOneWidget);
+        expect(find.text('View new session'), findsOneWidget);
 
-      await _pumpChat(tester, backend);
-      expect(
-        find.text('Coffee Cupping was replaced by a new session'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('a week later, the host sees "rescheduled to"', (tester) async {
-      final backend = await _moveS19(sameStart: false);
-      await _pump(
-        tester,
-        const SessionDetailScreen(sessionId: 's19'),
-        api: TikumApi(backend: backend),
-      );
-
-      expect(find.text('This session was rescheduled'), findsOneWidget);
-      expect(
-        find.text('The new session is on Sat 29 Nov, 10:00'),
-        findsOneWidget,
-      );
-      expect(find.text('RESCHEDULED'), findsOneWidget);
-      expect(find.text('Rescheduled to Sat 29 Nov'), findsOneWidget);
-      expect(find.textContaining('eplaced'), findsNothing);
-
-      final old = Session.fromJson(
-        (await backend.handle('GET', '/sessions/s19'))! as Map<String, Object?>,
-      );
-      expect(listNoteOf(old), 'Rescheduled to Sat 29 Nov');
-
-      await _pumpChat(tester, backend);
-      expect(
-        find.text('Coffee Cupping was rescheduled to Sat 29 Nov'),
-        findsOneWidget,
-      );
-    });
+        await _pump(
+          tester,
+          SessionDetailScreen(sessionId: old.rescheduledTo!.id),
+          api: TikumApi(backend: backend),
+        );
+        expect(find.text('Moved from an earlier session  ›'), findsOneWidget);
+      });
+    }
   });
 
   // app-structure.md § Manage participants: Mark attendance from the start

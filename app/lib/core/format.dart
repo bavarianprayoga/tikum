@@ -322,17 +322,6 @@ String? cancelReasonLabel(Session s) => switch (s.cancelReason) {
 /// Shows the reason as written, including any punctuation.
 String reasonLine(String reason) => 'Reason: $reason';
 
-/// A rescheduled session's line: "Replaced by a new session" when the new
-/// one keeps the start time, else "Rescheduled to Sun 16 Nov"
-/// (app-structure.md § Rescheduled or replaced).
-String rescheduledLabel(Session s) {
-  if (s.isReplaced) return 'Replaced by a new session';
-  final to = s.rescheduledTo;
-  return to == null
-      ? 'Rescheduled'
-      : 'Rescheduled to ${dayLabel(to.startTime)}';
-}
-
 /// Avatar initials: "Alvin Wijaya" -> "AW"; one word -> first letter plus the
 /// next consonant, as in the Figma avatars ("Raka" -> "RK", "Lina" -> "LN").
 String initialsOf(String name) {
@@ -366,37 +355,24 @@ String _joinAnd(List<String> parts) => parts.length <= 1
     ? parts.join()
     : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
 
-/// What a replacement changed, from `replacement_changes` ([changes]) and
-/// the new session's values ([replacement], null while it loads):
-/// "Dimas changed the venue to GOR Cilandak" (app-structure.md §
-/// Rescheduled or replaced).
-String replacementNote(
-  String host,
-  List<String>? changes,
-  Session? replacement,
-) {
-  final fields = changes ?? const <String>[];
+/// What the new session changed, from `replacement_changes`: "The venue
+/// changed", "The time and deadline changed". Null when nothing listed here
+/// did.
+String? changedNote(Session s) {
+  final fields = s.replacementChanges ?? const <String>[];
   bool any(List<String> names) => names.any(fields.contains);
-  final s = replacement;
   final parts = <String>[
-    if (any(const ['category_id', 'custom_category']))
-      s == null ? 'the category' : 'the category to ${s.categoryLabel}',
-    if (any(const ['start_time', 'end_time']))
-      s == null || !s.hasTime
-          ? 'the time'
-          : 'the time to ${dateRangeLabel(s.startTime, s.endTime)}',
+    if (any(const ['category_id', 'custom_category'])) 'category',
+    if (any(const ['start_time', 'end_time'])) 'time',
+    if (any(const ['confirmation_deadline'])) 'deadline',
     if (any(const ['place_id', 'place_name', 'address', 'location', 'area_id']))
-      s == null || s.placeName.isEmpty
-          ? 'the venue'
-          : 'the venue to ${s.placeName}',
-    if (any(const ['fee_type', 'fee_amount']))
-      s == null ? 'the fee' : 'the fee to ${feeLine(s)}',
+      'venue',
+    if (any(const ['fee_type', 'fee_amount'])) 'fee',
     if (any(const ['min_participants', 'max_participants', 'reserved_slots']))
-      'the number of spots',
-    if (any(const ['privacy'])) 'who can join',
+      'number of spots',
+    if (any(const ['privacy'])) 'privacy',
   ];
-  if (parts.isEmpty) return '$host changed the details of this session';
-  return '$host changed ${_joinAnd(parts)}';
+  return parts.isEmpty ? null : 'The ${_joinAnd(parts)} changed';
 }
 
 // ---------------------------------------------------------------- chat

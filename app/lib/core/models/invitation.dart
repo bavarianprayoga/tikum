@@ -43,7 +43,6 @@ class Invitation {
   bool get isAccepted => status == 'accepted';
   bool get isDeclined => status == 'declined';
   bool get isExpired => status == 'expired';
-  bool get isFromReschedule => source == 'reschedule';
   bool get isFromFriend => source == 'friend';
 
   Json toJson() => {

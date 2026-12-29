@@ -411,13 +411,8 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     if (isNew) {
       final confirmed = await showTikumDialog<bool>(
         context,
-        builder: (_) => _NewSessionDialog(
-          sessionName: _o.name,
-          body: _start.isAtSameMomentAs(_o.startTime)
-              ? 'Everyone who joined needs to accept the changes'
-              : 'Everyone who joined needs to accept the new time',
-          lines: _dialogLines(),
-        ),
+        builder: (_) =>
+            _NewSessionDialog(sessionName: _o.name, lines: _dialogLines()),
       );
       if (confirmed != true || !mounted) return;
       await _reschedule(newChanges);
@@ -436,9 +431,7 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
     final others = _o.joinedCount - 1;
     return [
       'The new session is on ${dayTimeLabel(_start)}',
-      _start.isAtSameMomentAs(_o.startTime)
-          ? 'This session shows as replaced and its chat closes'
-          : 'This session shows as rescheduled and its chat closes',
+      'This session shows as moved and its chat closes',
       if (others == 1)
         'The person who joined gets an invite to the new one'
       else if (others > 1)
@@ -890,15 +883,9 @@ class _EditSessionFormState extends ConsumerState<_EditSessionForm> {
 /// "Move $sessionName to a new session?" (10b): summary bullets and stacked buttons.
 /// Pops true for "Create new session".
 class _NewSessionDialog extends StatelessWidget {
-  const _NewSessionDialog({
-    required this.sessionName,
-    required this.body,
-    required this.lines,
-  });
+  const _NewSessionDialog({required this.sessionName, required this.lines});
 
   final String sessionName;
-
-  final String body;
   final List<String> lines;
 
   @override
@@ -934,7 +921,7 @@ class _NewSessionDialog extends StatelessWidget {
                     ),
                     const SizedBox(height: TikumSpace.sm),
                     Text(
-                      body,
+                      'Everyone who joined needs to accept the changes',
                       style: TikumText.body14.copyWith(
                         color: context.colors.inkMuted,
                       ),

@@ -176,15 +176,6 @@ _View _viewOf(Session s) {
 bool _friendsOnlyToMe(Session s) =>
     s.joinError == JoinError.friendsOnly && !s.isPastDeadline;
 
-bool _invitedByReschedule(Session s) =>
-    s.myInvitation != null &&
-    s.myInvitation!.isFromReschedule &&
-    s.rescheduledFrom != null;
-
-/// The invitation's valid-until moment (= the confirmation deadline).
-DateTime _validUntil(Session s) =>
-    s.myInvitation?.validUntil ?? s.confirmationDeadline;
-
 String? _privacyLabel(Session s) => switch (s.privacy) {
   'request' => 'REQUEST TO JOIN',
   'open' => 'OPEN',
@@ -195,7 +186,7 @@ String? _privacyLabel(Session s) => switch (s.privacy) {
 List<(String, TikumTagStyle)> _tags(Session s, _View v) {
   final String? status = switch (v) {
     _View.host => 'HOST',
-    _View.rescheduledOld => s.isReplaced ? 'REPLACED' : 'RESCHEDULED',
+    _View.rescheduledOld => 'MOVED',
     _View.cancelled => 'CANCELLED',
     _View.ended => s.isJoined ? 'JOINED' : null,
     _View.joined => 'JOINED',
@@ -225,13 +216,9 @@ List<(String, TikumTagStyle)> _tags(Session s, _View v) {
 }
 
 String _calendarDetail(Session s, _View v) {
-  if (v == _View.rescheduledOld) return rescheduledLabel(s);
+  if (v == _View.rescheduledOld) return 'Moved';
   if (v == _View.cancelled) return 'Cancelled';
   if (v == _View.ended) return 'Ended at ${timeLabel(s.endTime)}';
-  if ((v == _View.invited || v == _View.invitationExpired) &&
-      _invitedByReschedule(s)) {
-    return 'Was ${dayTimeLabel(s.rescheduledFrom!.startTime)}';
-  }
   if (s.isPastDeadline) {
     return 'Deadline was ${dayTimeLabel(s.confirmationDeadline)}';
   }
@@ -535,9 +522,6 @@ Future<void> _copyInvite(BuildContext context, Session s) async {
   if (context.mounted) _toast(context, 'Link copied');
 }
 
-void _openSession(BuildContext context, String id) =>
-    context.push('/session/$id');
-
 // ---------------------------------------------------------------- body
 
 class _SessionDetailBody extends ConsumerWidget {
@@ -556,15 +540,6 @@ class _SessionDetailBody extends ConsumerWidget {
         s.isJoined || (v != _View.cancelled && v != _View.rescheduledOld);
     final me = ref.watch(meProvider).value;
 
-    // A replaced session's banner names the new values ("Dimas changed the
-    // venue to GOR Cilandak."), so it reads the replacement.
-    final to = s.rescheduledTo;
-    final replacement = (to != null && s.isReplaced)
-        ? ref.watch(sessionProvider(to.id)).value
-        : null;
-
-    final hideDetails = v == _View.invited && _invitedByReschedule(s);
-
     final middle = <Widget>[
       TikumFeeSummary(
         heroTag: heroTag,
@@ -572,7 +547,8 @@ class _SessionDetailBody extends ConsumerWidget {
         amount: feeSummaryAmount(s),
         detail: feeSummaryDetail(s),
       ),
-      if (!hideDetails) ...[_participants(context, s, me?.id), _about(s)],
+      _participants(context, s, me?.id),
+      _about(s),
     ];
 
     return SingleChildScrollView(
@@ -588,9 +564,10 @@ class _SessionDetailBody extends ConsumerWidget {
             children: [
               _NoticeSlot(
                 switchKey: v,
-                padding: const EdgeInsets.only(bottom: TikumSpace.lg),
-                children: _topNotices(context, s, v, replacement),
+                padding: noticePadding(s),
+                children: _topNotices(context, s, v),
               ),
+              ?earlierSessionLink(context, s),
               _ticket(context, s, v),
             ],
           ),
@@ -632,82 +609,23 @@ class _SessionDetailBody extends ConsumerWidget {
     );
   }
 
-  List<Widget> _topNotices(
-    BuildContext context,
-    Session s,
-    _View v,
-    Session? replacement,
-  ) {
+  List<Widget> _topNotices(BuildContext context, Session s, _View v) {
     final host = s.host.firstName;
-    final from = s.rescheduledFrom;
-
     switch (v) {
-      case _View.joined:
-        if (from == null) return const [];
-        return [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TikumTextButton(
-              label: s.isReplacement
-                  ? 'Replaces an earlier session  ›'
-                  : 'Rescheduled from ${dayLabel(from.startTime)}  ›',
-              onPressed: () => _openSession(context, from.id),
-            ),
-          ),
-        ];
       case _View.invited:
-      case _View.invitationExpired:
-        if (_invitedByReschedule(s)) {
-          // This is the new session: its replacement_changes compare it
-          // with the one it replaced.
-          final replaced = s.isReplacement;
-          return [
-            TikumNotice(
-              tone: TikumTone.neutral,
-              icon: TikumIcons.repeat,
-              title: replaced
-                  ? '$host changed this session'
-                  : '$host rescheduled this session',
-              body: replaced
-                  ? replacementNote(host, s.replacementChanges, s)
-                  : 'The old session was on ${dayTimeLabel(from!.startTime)}',
-              linkLabel: 'View old session ›',
-              onLink: () => _openSession(context, from!.id),
-            ),
-          ];
-        }
-        if (v == _View.invited) {
-          final invitation = s.myInvitation!;
-          final inviter = invitation.invitedBy?.firstName ?? host;
-          final until = invitation.validUntil ?? s.confirmationDeadline;
-          return [
-            TikumNotice(
-              tone: TikumTone.neutral,
-              icon: TikumIcons.mail,
-              title: '$inviter invited you',
-              body: 'Join by ${dayTimeLabel(until)}, unless it fills up first',
-            ),
-          ];
-        }
-        return const [];
-      case _View.rescheduledOld:
-        final to = s.rescheduledTo;
+        final invitation = s.myInvitation!;
+        final inviter = invitation.invitedBy?.firstName ?? host;
+        final until = invitation.validUntil ?? s.confirmationDeadline;
         return [
           TikumNotice(
             tone: TikumTone.neutral,
-            icon: TikumIcons.repeat,
-            title: s.isReplaced
-                ? 'This session was replaced'
-                : 'This session was rescheduled',
-            body: s.isReplaced
-                ? replacementNote(host, s.replacementChanges, replacement)
-                : to == null
-                ? null
-                : 'The new session is on ${dayTimeLabel(to.startTime)}',
-            linkLabel: to == null ? null : 'View new session',
-            onLink: to == null ? null : () => _openSession(context, to.id),
+            icon: TikumIcons.mail,
+            title: '$inviter invited you',
+            body: 'Join by ${dayTimeLabel(until)}, unless it fills up first',
           ),
         ];
+      case _View.rescheduledOld:
+        return [movedNotice(context, s)];
       case _View.cancelled:
         final reason = cancelReasonLabel(s);
         return [
@@ -793,14 +711,7 @@ class _SessionDetailBody extends ConsumerWidget {
         "We'll let you know when $host answers",
       ),
       _View.canJoin => privacyNotice(),
-      _View.invited =>
-        _invitedByReschedule(s)
-            ? neutral(
-                TikumIcons.clock,
-                'Join by ${dayTimeLabel(_validUntil(s))}',
-                'Unless it fills up first',
-              )
-            : (s.isRequestPrivacy ? null : privacyNotice()),
+      _View.invited => s.isRequestPrivacy ? null : privacyNotice(),
       _View.invitationExpired => TikumNotice(
         title: 'Your invitation expired',
         // The API doesn't send when or why the invitation ended. This gives

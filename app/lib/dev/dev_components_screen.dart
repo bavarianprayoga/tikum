@@ -798,7 +798,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         locationLine: 'Futsal Arena, Ciputat',
         filled: 3,
         max: 10,
-        note: 'Rescheduled to Sun 16 Nov',
+        note: 'Moved to a new session',
         imagePath: _categoryImage('sports'),
         categoryColor: sports,
         onTap: () => _toast('Row tapped'),
@@ -1080,10 +1080,10 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _caption('bullet box'),
       const TikumBulletBox(
         lines: [
-          'A new session is created for Sun 23 Nov, 10:00',
-          'This session is marked Rescheduled and its chat is archived',
+          'The new session is on Sun 23 Nov, 10:00',
+          'This session shows as moved and its chat closes',
           'The 2 people who joined get an invite to the new one',
-          'The new session is also open to new people',
+          'New people can join it too',
         ],
       ),
     ]);

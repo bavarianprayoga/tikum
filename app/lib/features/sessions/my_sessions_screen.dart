@@ -66,8 +66,7 @@ TikumListStatus listStatusOf(Session s) {
   return TikumListStatus.upcoming;
 }
 
-/// "Cancelled, too few people joined" / "Rescheduled to Sun 16 Nov" / "Replaced by
-/// a new session".
+/// "Cancelled, too few people joined" / "Moved to a new session".
 String? listNoteOf(Session s) {
   if (s.isCancelled) {
     final reason = cancelReasonLabel(s);
@@ -76,7 +75,7 @@ String? listNoteOf(Session s) {
     // case first letter ("removed by Tikum").
     return 'Cancelled, ${reason == s.cancelReason ? reason : reason[0].toLowerCase() + reason.substring(1)}';
   }
-  if (s.isRescheduled) return rescheduledLabel(s);
+  if (s.isRescheduled) return movedLabel;
   return null;
 }
 

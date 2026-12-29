@@ -7,7 +7,7 @@ import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
 import '../../core/clock.dart' show tikumNow;
 import '../../core/format.dart';
-import '../../core/models/models.dart' show Session;
+import '../../core/models/models.dart' show Session, movedLabel;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -180,12 +180,6 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     final onOptions = widget.onOptions;
     final participants = ref.watch(participantsProvider(s.id)).value;
     final requests = participants?.requests.length ?? 0;
-    // A replaced session's banner names the new values ("You changed the
-    // venue to GOR Cilandak."), so it reads the replacement.
-    final to = s.rescheduledTo;
-    final replacement = (to != null && s.isReplaced)
-        ? ref.watch(sessionProvider(to.id)).value
-        : null;
 
     return Scaffold(
       appBar: TikumPageHeader(title: 'Your session', actionMenu: onOptions),
@@ -195,8 +189,15 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: TikumSpace.lg,
           children: [
-            ..._notices(context, s, replacement),
-            _print(_ticket(s)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final notice in _notices(context, s))
+                  Padding(padding: noticePadding(s), child: notice),
+                ?earlierSessionLink(context, s),
+                _print(_ticket(s)),
+              ],
+            ),
             TikumFeeSummary(
               heroTag: widget.heroTag,
               label: feeSummaryLabel(s),
@@ -211,7 +212,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
     );
   }
 
-  List<Widget> _notices(BuildContext context, Session s, Session? replacement) {
+  List<Widget> _notices(BuildContext context, Session s) {
     if (s.isCancelled) {
       final reason = cancelReasonLabel(s);
       return [
@@ -221,25 +222,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
         ),
       ];
     }
-    if (s.isRescheduled) {
-      final to = s.rescheduledTo;
-      return [
-        TikumNotice(
-          tone: TikumTone.neutral,
-          icon: TikumIcons.repeat,
-          title: s.isReplaced
-              ? 'This session was replaced'
-              : 'This session was rescheduled',
-          body: s.isReplaced
-              ? replacementNote('You', s.replacementChanges, replacement)
-              : to == null
-              ? null
-              : 'The new session is on ${dayTimeLabel(to.startTime)}',
-          linkLabel: to == null ? null : 'View new session',
-          onLink: to == null ? null : () => context.push('/session/${to.id}'),
-        ),
-      ];
-    }
+    if (s.isRescheduled) return [movedNotice(context, s)];
     if (isUnderMinimum(s)) {
       return [
         TikumNotice(
@@ -353,6 +336,35 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
   }
 }
 
+/// The banner of a session replaced by a new one, for everyone who opens it
+/// (app-structure.md § Moved to a new session).
+TikumNotice movedNotice(BuildContext context, Session s) => TikumNotice(
+  tone: TikumTone.neutral,
+  icon: TikumIcons.repeat,
+  title: movedLabel,
+  body: changedNote(s),
+  linkLabel: 'View new session',
+  onLink: () => context.push('/session/${s.rescheduledTo!.id}'),
+);
+
+/// The link above the ticket of a session that replaced an earlier one.
+Widget? earlierSessionLink(BuildContext context, Session s) {
+  final from = s.rescheduledFrom;
+  if (from == null) return null;
+  return Align(
+    alignment: Alignment.centerLeft,
+    child: TikumTextButton(
+      label: 'Moved from an earlier session  ›',
+      onPressed: () => context.push('/session/${from.id}'),
+    ),
+  );
+}
+
+/// The gap below the notices above the ticket. [earlierSessionLink] brings
+/// its own.
+EdgeInsets noticePadding(Session s) =>
+    EdgeInsets.only(bottom: s.rescheduledFrom == null ? TikumSpace.lg : 0);
+
 /// After the confirmation deadline, not started, and fewer people (joined +
 /// reserved) than the minimum: the host must cancel or reschedule (9e).
 /// A confirmed session stays confirmed after a late leave (jobs.md), so
@@ -373,9 +385,7 @@ String? _privacyTag(Session s) => switch (s.privacy) {
 
 List<(String, TikumTagStyle)> _hostTags(Session s) {
   if (s.isCancelled) return const [('CANCELLED', TikumTagStyle.strong)];
-  if (s.isRescheduled) {
-    return [(s.isReplaced ? 'REPLACED' : 'RESCHEDULED', TikumTagStyle.strong)];
-  }
+  if (s.isRescheduled) return const [('MOVED', TikumTagStyle.strong)];
   final String? second;
   if (s.isEnded) {
     second = 'ENDED';
@@ -392,7 +402,7 @@ List<(String, TikumTagStyle)> _hostTags(Session s) {
 
 String _whenDetail(Session s) {
   if (s.isCancelled) return 'Cancelled';
-  if (s.isRescheduled) return rescheduledLabel(s);
+  if (s.isRescheduled) return 'Moved';
   if (s.isEnded) return 'Ended at ${timeLabel(s.endTime)}';
   if (s.isOngoing) return 'Happening now, until ${timeLabel(s.endTime)}';
   if (s.isPastDeadline) {

@@ -7,6 +7,10 @@ import 'place.dart';
 import 'profile_summary.dart';
 import 'session_summary.dart' show attendanceOpen;
 
+/// What every list and page says of a session replaced by a new one,
+/// whatever the host changed (app-structure.md § Moved to a new session).
+const movedLabel = 'Moved to a new session';
+
 /// A link to another session in a reschedule chain: {id, start_time}.
 class SessionLink {
   const SessionLink({required this.id, required this.startTime});
@@ -333,22 +337,6 @@ class Session {
   bool get isCancelled => status == 'cancelled';
   bool get isRescheduled => status == 'rescheduled';
   bool get isConfirmed => status == 'confirmed';
-
-  /// Old session replaced by a new one at the same start time (the host
-  /// changed the venue, fee, ...). A new start time is "rescheduled"
-  /// (app-structure.md § Rescheduled or replaced).
-  bool get isReplaced {
-    final to = rescheduledTo;
-    return isRescheduled &&
-        to != null &&
-        to.startTime.isAtSameMomentAs(startTime);
-  }
-
-  /// New session that replaces an earlier one at the same start time.
-  bool get isReplacement {
-    final from = rescheduledFrom;
-    return from != null && from.startTime.isAtSameMomentAs(startTime);
-  }
 
   /// Cancelled or rescheduled: the session will not take place.
   bool get isInactive => isCancelled || isRescheduled;

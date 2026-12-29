@@ -34,9 +34,10 @@ const List<(String, String)> _questions = [
         'people join and rises if someone leaves.',
   ),
   (
-    'What happens when a session is rescheduled?',
-    "Tikum creates a new session and archives the old one's chat. Everyone "
-        'who joined gets an invite to the new time and can join again.',
+    'What does "Moved to a new session" mean?',
+    'The host changed something important, such as the time, venue or fee. '
+        "Tikum creates a new session and archives the old one's chat. Everyone "
+        'who joined gets an invite and can join again.',
   ),
   (
     'Do I pay in the app?',
