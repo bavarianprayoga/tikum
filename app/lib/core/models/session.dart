@@ -5,7 +5,7 @@ import 'invitation.dart';
 import 'json.dart';
 import 'place.dart';
 import 'profile_summary.dart';
-import 'session_summary.dart' show attendanceOpen;
+import 'session_summary.dart' show attendanceOpen, attendanceWindow;
 
 /// What every list and page says of a session replaced by a new one,
 /// whatever the host changed (app-structure.md § Moved to a new session).
@@ -355,9 +355,17 @@ class Session {
 
   bool get isPastDeadline => !now.isBefore(confirmationDeadline);
 
+  /// People can still join: until the confirmation deadline, unless it was
+  /// cancelled or moved. Only then can the host invite and answer requests
+  /// (participation.md).
+  bool get takesPeople => isUpcoming && !isPastDeadline;
+
   /// The host can mark attendance now ([attendanceOpen]).
   bool get isAttendanceOpen =>
       attendanceOpen(status: status, start: startTime, end: endTime, now: now);
+
+  /// The last moment the host can mark attendance.
+  DateTime get attendanceClosesAt => endTime.add(attendanceWindow);
 
   /// Joined participants plus reserved spots: the number shown as "7/20".
   int get takenCount => joinedCount + reservedSlots;

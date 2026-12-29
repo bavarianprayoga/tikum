@@ -23,13 +23,13 @@ import '../users/user_widgets.dart'
     show avatarHeroTag, TappableRow, openUserProfile;
 import 'participant_avatars.dart';
 
-/// Participants of a session (Figma 11a, 11a full, 11d approve, 11e reject;
-/// Figma's Undo on reject is left out: a rejection is final, only a pending
-/// request can be answered, participation.md § PATCH
-/// /sessions/{id}/participants/{user_id}): joined people with the host
-/// first, and reserved spots. The
-/// host also gets join requests and Invite friends; the API sends requests
-/// to the host only.
+/// Participants of a session (app-structure.md § Who's going; Figma 11a, 11a
+/// full, 11d approve, 11e reject; Figma's Undo on reject is left out: a
+/// rejection is final, only a pending request can be answered,
+/// participation.md § PATCH /sessions/{id}/participants/{user_id}): joined
+/// people with the host first, and reserved spots. Until the deadline the host
+/// also gets the join requests and, while a spot is left, Invite friends; the
+/// API sends requests to the host only.
 class ManageParticipantsScreen extends ConsumerWidget {
   const ManageParticipantsScreen({super.key, required this.sessionId});
 
@@ -37,14 +37,22 @@ class ManageParticipantsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The host's part goes at the deadline, also while the page is open.
+    ref.watch(minuteTickProvider);
     final sessionAsync = ref.watch(sessionProvider(sessionId));
     final session = sessionAsync.value;
     final async = ref.watch(participantsProvider(sessionId));
     final participants = async.value;
+    final managing = session != null && session.isHost && session.takesPeople;
+    final canInvite = managing && participants != null && !participants.isFull;
 
     final Widget? body;
     if (session != null && participants != null) {
-      body = _ParticipantsBody(session: session, participants: participants);
+      body = _ParticipantsBody(
+        session: session,
+        participants: participants,
+        managing: managing,
+      );
     } else if (async.hasError || sessionAsync.hasError) {
       body = TikumLoadError(
         title: "Couldn't load who's going",
@@ -61,9 +69,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: TikumPageHeader(
         title: "Who's going",
-        subtitle: session == null
-            ? null
-            : '${session.name} · ${dayTimeLabel(session.startTime)}',
+        subtitle: sessionSubtitle(session),
       ),
       body: TikumHandoff(
         skeleton: const Padding(
@@ -72,7 +78,7 @@ class ManageParticipantsScreen extends ConsumerWidget {
         ),
         child: body,
       ),
-      bottomNavigationBar: session?.isHost == true
+      bottomNavigationBar: canInvite
           ? TikumActionBar(
               primaryLabel: 'Invite friends',
               onPrimary: () => context.push('/session/$sessionId/invite'),
@@ -83,24 +89,20 @@ class ManageParticipantsScreen extends ConsumerWidget {
 }
 
 class _ParticipantsBody extends ConsumerWidget {
-  const _ParticipantsBody({required this.session, required this.participants});
+  const _ParticipantsBody({
+    required this.session,
+    required this.participants,
+    required this.managing,
+  });
 
   final Session session;
   final SessionParticipants participants;
 
+  /// The host, until the deadline: with the requests.
+  final bool managing;
+
   /// An answered request stays, with its answer, this long before it folds.
   static const _answerHold = Duration(milliseconds: 400);
-
-  String _requestsSubtitle() {
-    final spots = participants.spotsLeft;
-    // Requests still pending at the deadline expire (participation.md).
-    final deadline = session.isPastDeadline
-        ? 'Requests expired at the deadline'
-        : 'Approve before ${dayTimeLabel(session.confirmationDeadline)}';
-    return spots == 0
-        ? '$deadline · No spots left'
-        : '$deadline · ${spotsLeftLabel(spots)}';
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -110,13 +112,13 @@ class _ParticipantsBody extends ConsumerWidget {
     bool isMe(ParticipantEntry e) =>
         e.id == meId || (e.isHost && session.isHost);
     final p = participants;
-    final requests = p.requests;
-    final full = p.isFull;
+    final requests = managing ? p.requests : const <ParticipantEntry>[];
+    final full = managing && p.isFull;
     final reserved = p.reservedSlots;
 
     return SingleChildScrollView(
-      padding: (session.isHost ? TikumInsets.pageAboveBar : TikumInsets.page)
-          .copyWith(top: full && requests.isNotEmpty ? TikumSpace.sm : 0),
+      padding: (managing && !full ? TikumInsets.pageAboveBar : TikumInsets.page)
+          .copyWith(top: full ? TikumSpace.sm : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -125,26 +127,29 @@ class _ParticipantsBody extends ConsumerWidget {
           TikumAnimatedColumn(
             removeHold: _answerHold,
             children: [
-              if (full && requests.isNotEmpty)
-                TikumNotice(
-                  key: const ValueKey('full-notice'),
-                  title: "This session is full",
-                  body:
-                      'Raise the maximum in Edit session to approve more, '
-                      'or decline the request',
+              if (full)
+                const TikumNotice(
+                  key: ValueKey('full-notice'),
+                  tone: TikumTone.neutral,
+                  icon: TikumIcons.users,
+                  title: 'This session is full',
+                  body: 'Raise the maximum in Edit session to add more people',
                 ),
               if (requests.isNotEmpty)
                 TikumSectionTitle(
                   'Requests',
                   badge: requests.length,
                   key: const ValueKey('requests-title'),
-                  subtitle: _requestsSubtitle(),
+                  // Requests still pending then expire (participation.md).
+                  subtitle:
+                      'Approve before '
+                      '${dayTimeLabel(session.confirmationDeadline)}',
                 ),
               for (final r in requests)
                 _RequestRow(
                   key: ValueKey('request-${r.id}'),
                   entry: r,
-                  canApprove: !full && !session.isPastDeadline,
+                  canApprove: !full,
                   onAnswer: (approve) =>
                       actions.respondToRequest(session.id, r.id, approve),
                 ),
@@ -327,6 +332,7 @@ class _RequestRowState extends State<_RequestRow> {
         avatarHero: avatarHeroTag('requests', r.id),
         name: r.user.name,
         subtitle: r.subtitle,
+        subtitleLines: 2,
         trailing: AnimatedSwitcher(
           duration: TikumMotion.fadeOf(context, TikumMotion.short),
           reverseDuration: TikumMotion.exitOf(context, TikumMotion.short),

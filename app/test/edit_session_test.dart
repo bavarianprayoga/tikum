@@ -108,10 +108,7 @@ void main() {
           await tester.tap(find.text('Create new session'));
           await tester.pumpAndSettle();
 
-          expect(
-            find.text('New session created. We invited everyone who joined.'),
-            findsOneWidget,
-          );
+          expect(find.text('New session created'), findsOneWidget);
           final old = await _get(api, 's19');
           expect(old.status, 'rescheduled');
           final created = await _get(api, old.rescheduledTo!.id);
