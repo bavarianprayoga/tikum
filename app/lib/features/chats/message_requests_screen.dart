@@ -114,7 +114,7 @@ class MessageRequestsScreen extends ConsumerWidget {
                   avatarColor: avatarColorFor(c.request?.sender.id ?? c.id),
                   photoUrl: c.request?.sender.photoUrl,
                   attendedText: c.request?.attendedText ?? '',
-                  time: chatAgoLabel(c.lastMessageAt ?? c.createdAt),
+                  time: agoLabel(c.lastMessageAt ?? c.createdAt),
                   message: c.request?.message ?? c.preview,
                   contextLine: c.request?.context,
                   onBlock: () => _confirmBlock(context, ref, c),

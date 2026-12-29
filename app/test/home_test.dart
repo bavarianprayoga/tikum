@@ -38,6 +38,9 @@ void main() {
     // Board Game Night is Happening now, so it isn't a ticket as well.
     expect(find.text('Board Game Night'), findsOneWidget);
     expect(find.text('Browse by category'), findsOneWidget);
+    // No day header above them, so a ticket shows its date.
+    expect(find.text('Sat 15 Nov'), findsWidgets);
+    expect(find.text('Tomorrow'), findsNothing);
   });
 
   group('Home waits for my tickets', () {

@@ -1326,7 +1326,8 @@ class TikumPhotoStub extends StatelessWidget {
 }
 
 /// 84px row: photo stub with the time or status, vertical perforation, info.
-/// [untilLabel] is the small stub line ("to 21:00", or "19:00–21:00" when ended).
+/// [untilLabel] is the small stub line: under a day header "to 21:00", or
+/// "19:00–21:00" when ended; elsewhere the day, "Sat 15 Nov".
 /// [note] e.g. "Cancelled, too few people joined" or "Moved to a new session".
 class TikumSessionListRow extends StatelessWidget {
   const TikumSessionListRow({

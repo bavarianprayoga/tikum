@@ -269,9 +269,9 @@ class TappableRow extends StatelessWidget {
 }
 
 /// A session someone hosts, as a TikumSessionListRow (profile "Hosting").
-/// Future days show the date ("Sat 15 Nov") under the start time. Profiles
-/// embed a SessionSummary, so the row reads the full Session (fee, spots)
-/// and shows once it has loaded.
+/// The day ("Sat 15 Nov") is under the start time. Profiles embed a
+/// SessionSummary, so the row reads the full Session (fee, spots) and shows
+/// once it has loaded.
 class HostedSessionRow extends ConsumerWidget {
   const HostedSessionRow({super.key, required this.session});
 
@@ -281,19 +281,10 @@ class HostedSessionRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(sessionProvider(session.id)).value;
     if (s == null) return const SizedBox.shrink();
-    final status = listStatusOf(s);
-    final String until;
-    if (status == TikumListStatus.ended) {
-      until = timeRangeLabel(s.startTime, s.endTime);
-    } else if (daysFromToday(s.startTime) > 0) {
-      until = dayLabel(s.startTime);
-    } else {
-      until = 'to ${timeLabel(s.endTime)}';
-    }
     return TikumSessionListRow(
-      status: status,
+      status: listStatusOf(s),
       timeLabel: timeLabel(s.startTime),
-      untilLabel: until,
+      untilLabel: dayLabel(s.startTime),
       title: s.name,
       isHost: s.isHost,
       category: s.categoryLabel,

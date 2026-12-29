@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/clock.dart';
 import '../../core/format.dart';
 import '../../core/models/session.dart';
 import '../../core/providers.dart';
@@ -68,9 +67,8 @@ class _TicketStub extends StatelessWidget {
     final s = session;
     final colors = context.colors;
     final start = s.startTime;
-    final day = '${toJakarta(start).day}';
-    final month = shortDateLabel(start).split(' ').last.toUpperCase();
-    final when = '${dayLabel(start).split(' ').first} ${timeLabel(start)}';
+    final [day, month] = shortDateLabel(start).split(' ');
+    final when = timeLabel(start);
     final where = s.placeName.isEmpty ? when : '$when · ${s.placeName}';
     final going = [
       '${s.joinedCount} of ${s.maxParticipants} going',
@@ -96,7 +94,7 @@ class _TicketStub extends StatelessWidget {
     return Semantics(
       button: true,
       label:
-          '${s.name}, ${dayLabel(start)} ${timeLabel(start)}'
+          '${s.name}, ${dayTimeLabel(start)}'
           '${s.placeName.isEmpty ? '' : ', ${s.placeName}'}, $going. '
           'Open session',
       onTap: open,

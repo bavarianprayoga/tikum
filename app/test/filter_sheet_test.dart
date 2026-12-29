@@ -32,6 +32,18 @@ class _RecordingTransport implements ApiTransport {
 }
 
 void main() {
+  test('feeLabel for every fee filter the sheet can set', () {
+    for (final (min, max, label) in const [
+      (null, null, null),
+      (null, 0, 'Free'),
+      (200000, null, 'Rp200k+'),
+      (25000, 100000, 'Rp25k–100k'),
+      (50000, 50000, 'Rp50k'),
+    ]) {
+      expect(feeLabel(SessionQuery(feeMin: min, feeMax: max)), label);
+    }
+  });
+
   // app-structure.md § Discover: the apply button reads "Show sessions",
   // without a count, which would need a request on every filter change.
   testWidgets('the filter sheet shows no count and searches nothing', (

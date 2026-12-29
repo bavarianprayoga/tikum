@@ -145,7 +145,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 - [ ] Discover lists the categories with image, name and example activities. A category opens its list.
 - [ ] Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): category, date, time range, distance, area, fee, slots available. "Show sessions" applies them.
 - [ ] Search finds a session by part of its name.
-- [ ] Session cards show the cover (or the category image), status, fee, category, spots taken with reserved spots, and the venue, then distance · kecamatan ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
+- [ ] Session cards show the cover (or the category image), start, fee, category, spots taken with reserved spots, and the venue, then distance · kecamatan ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
 
 ### 3. Create a session (as the host account)
 
@@ -239,8 +239,8 @@ Open a GitHub issue on the repository, one bug per issue, with this template:
 2. Create → Fee type Split total, Rp500.000, 5–10 participants, 2 reserved spots
 3. Look at the per-person range
 
-**Expected:** Rp50k–Rp100k (docs/frontend/app-structure.md § Create session)
-**Actual:** Rp0–Rp0
+**Expected:** Rp50k–100k / person (docs/frontend/app-structure.md § Create session)
+**Actual:** Rp0 / person
 **Severity:** High
 **Build:** test APK from <date> / local main at <commit>
 **Device:** Pixel 7 emulator, Android 15, dark theme, default text size

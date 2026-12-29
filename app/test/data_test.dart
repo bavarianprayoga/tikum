@@ -19,27 +19,25 @@ void main() {
       Session.fromJson(asJson(await api.get('/sessions/$id')));
 
   group('format', () {
-    test('feeLine for the three fee types', () async {
-      expect(feeLine(await getSession('s1')), 'Free');
-      expect(feeLine(await getSession('s13')), 'Rp40k / person');
-      expect(feeLine(await getSession('s11')), 'Rp50k–100k / person');
+    test('feeShort for the three fee types', () async {
+      expect(feeShort(await getSession('s1')), 'Free');
+      expect(feeShort(await getSession('s13')), 'Rp40k');
+      expect(feeShort(await getSession('s11')), 'Rp50k–100k');
     });
 
-    test('sentAgoLabel', () {
+    test('agoLabel', () {
       final now = DateTime.utc(2025, 11, 14, 12);
-      expect(sentAgoLabel(now, now: now), 'Sent just now');
-      expect(
-        sentAgoLabel(now.subtract(const Duration(minutes: 12)), now: now),
-        'Sent 12m ago',
-      );
-      expect(
-        sentAgoLabel(now.subtract(const Duration(days: 2)), now: now),
-        'Sent 2d ago',
-      );
-      expect(
-        sentAgoLabel(now.subtract(const Duration(days: 15)), now: now),
-        'Sent 2w ago',
-      );
+      for (final (ago, label) in const [
+        // The phone's clock can run behind the API's.
+        (Duration(seconds: -30), 'now'),
+        (Duration(seconds: 59), 'now'),
+        (Duration(minutes: 12), '12m'),
+        (Duration(hours: 23), '23h'),
+        (Duration(days: 6, hours: 23), '6d'),
+        (Duration(days: 7), '7 Nov'),
+      ]) {
+        expect(agoLabel(now.subtract(ago), now: now), label);
+      }
     });
 
     test('formatRupiahShort', () {
@@ -48,12 +46,12 @@ void main() {
       expect(formatRupiahShort(1500000), 'Rp1.5jt');
       expect(formatRupiahShort(0), 'Rp0');
       expect(formatRupiahShort(500), 'Rp500');
-      // Rounded up as the API writes notifications, so a share never shows
-      // less than it is.
+      // Rounded up, so a share never shows less than it is.
       expect(formatRupiahShort(33334), 'Rp33.4k');
       expect(formatRupiahShort(999900), 'Rp999.9k');
       expect(formatRupiahShort(999901), 'Rp1jt');
-      expect(formatRupiahShort(1250000), 'Rp1.3jt');
+      expect(formatRupiahShort(1250000), 'Rp1.25jt');
+      expect(formatRupiahShort(1250001), 'Rp1.26jt');
     });
 
     test('currentSplitShare', () async {
@@ -81,8 +79,7 @@ void main() {
     test('date labels and greeting use the sample clock', () async {
       final s = await getSession('s11');
       expect(dayLabel(s.startTime), 'Sat 15 Nov');
-      expect(ticketWhenLabel(s.startTime), 'Sat 15 Nov · 19:00');
-      expect(cardWhenLabel(s.startTime), '15 Nov, 19:00');
+      expect(dayTimeLabel(s.startTime), 'Sat 15 Nov, 19:00');
       expect(sessionRangeLabel(s), 'Sat 15 Nov, 19:00–21:00');
       expect(timeLabel(s.confirmationDeadline), '18:00');
       expect(relativeDayTitle(s.startTime), 'Tomorrow');
@@ -247,7 +244,7 @@ void main() {
       expect(s.coverImage, sessionJson['cover_photo_url']);
       expect(s.feePerPerson?.current, 62500);
       expect(s.availableSlots, 2);
-      expect(feeLine(s), 'Rp50k–100k / person');
+      expect(feeShort(s), 'Rp50k–100k');
       expect(feeSummaryAmount(s), 'Rp62.5k / person');
       expect(s.area.city, 'South Tangerang');
       expect(s.area.districtCode, '36.74.03');
@@ -962,12 +959,12 @@ void main() {
       ]);
       expect(friends.every((f) => f.isAccepted), isTrue);
       expect(friends.map((f) => f.nextSessionLabel).toList(), [
-        'Car Meetup · Sat',
-        'Morning Run 5K · Sun',
-        'Karaoke Night · 21 Nov',
-        'Badminton Doubles · Sat',
-        'Ramen Hunting · 21 Nov',
-        'Morning Run 5K · Sun',
+        'Car Meetup · Sat 15 Nov',
+        'Morning Run 5K · Sun 16 Nov',
+        'Karaoke Night · Fri 21 Nov',
+        'Badminton Doubles · Sat 15 Nov',
+        'Ramen Hunting · Fri 21 Nov',
+        'Morning Run 5K · Sun 16 Nov',
       ]);
       expect(
         (await friendships(const {'status': 'outgoing'})).single.user.name,

@@ -213,7 +213,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
   }) {
     final time = c.isArchived || c.lastMessageAt == null
         ? ''
-        : chatAgoLabel(c.lastMessageAt!);
+        : agoLabel(c.lastMessageAt!);
     final session = c.session;
     if (c.isSession && session != null) {
       final date = shortDateLabel(session.startTime).split(' ');

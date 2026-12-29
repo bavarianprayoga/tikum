@@ -124,7 +124,7 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 - **Pin and archive:** a long press on a chat in Messages lifts its row, blurs the rest, and opens a menu under it, the view of a held message. It offers Pin chat (or Unpin chat) and Archive chat; in the Archived section, a chat the user archived offers Unarchive chat, and an archived session chat offers nothing. Up to 3 chats can be pinned on top of Messages, the latest pin first, each with a pin by its time; a fourth is refused with "You can pin up to 3 chats.". Archiving moves a chat into the Archived section for the user only: it stays there when new messages arrive, leaves the unread badge, and sends no notifications unless the user is mentioned. Pinning an archived chat brings it back; archiving a pinned chat unpins it. A pinned session chat that gets cancelled or rescheduled frees its pin.
 - **New message:** search your friends by name or username, or New group chat with several friends at once, up to 49: a group has at most 50 members, so Add members stops at its free places with "A group chat can have up to 50 members.". Group chats don't belong to a session, and members can add their friends.
 - **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
-- **Friends:** friend requests (Decline, Accept), then all friends with their next session and a chat button. From two characters, the search also lists People: everyone else who matches by username or name (GET /users), each with Add, Requested or Accept, as on Add friends. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
+- **Friends:** friend requests (Decline, Accept), then all friends with their next session ("Futsal 5v5 · Sun 16 Nov") and a chat button. From two characters, the search also lists People: everyone else who matches by username or name (GET /users), each with Add, Requested or Accept, as on Add friends. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
 - A media message without a caption is previewed as "Photo", "Video", "N photos", "N videos" or, for a mix, "N items", and a location without one as "📍" with its name, or "📍 Location".
 - A system message is previewed with the first name from `last_message.sender_name`: "You joined the session" for the user's own, "Bima joined the session" for others, "Bima added Sari to the group" with `subject_name`. "Someone" stands in when the profile is gone.
 
@@ -232,7 +232,7 @@ Data: [participation.md](../backend/api/participation.md).
 - **Media** (Chat options → Media): a grid of the chat's photos and videos, three to a row, newest first, archived chats included; videos show their length. More load as it scrolls, with Try again at the end when a later page fails. Tapping one opens the full-screen viewer at it. Without any, "No photos or videos yet".
 - **Message options:** a long press dims and blurs the chat and lifts the message, with the emoji bar above it and a menu below: Reply, Copy text, Edit (mine, for 15 minutes), Forward, Pin or Unpin, Message info (mine), then Unsend for everyone (mine), Delete for me, and Report message on other people's messages. A message its sender unsent reads "Message unsent", and one Tikum removed after a report "Message removed by Tikum", in the chat, in quotes and in the chat list. Either offers only Delete for me. Back or a tap outside closes it. Delete for me hides the message from me only, with Undo on its toast, like unsend. With TalkBack each message is one item, with Reply, React, Edit, Forward, Pin or Unpin, Message info and Delete for me as actions, under the same conditions as the menu; its label says "Forwarded" and "edited" when they apply.
 - **People:** tapping someone's avatar or name opens their profile in a direct chat; in a group or session chat it offers View profile and Send message. The header (avatar and title) opens the other person's profile in a direct chat, the session page in a session chat, and the member list in a group chat, where a tap opens a profile. Session chats list their members under Chat options → View members.
-- **Typing and last seen:** while someone types, the header's second line says "typing…" in a direct chat and "Bima is typing…", "Bima and Tika are typing…" or "3 people are typing…" in a group or session chat, in the accent colour. Otherwise a direct chat's header shows "online" (accent) or "last seen today at 08:15", "last seen yesterday at 21:03", "last seen 9 Dec", and falls back to "Friend" or "Not friends" when the other person's last seen is hidden ([me.md § Last seen](../backend/api/me.md#last-seen)). It refreshes a minute after the chat last updated, and not while the app is in the background.
+- **Typing and last seen:** while someone types, the header's second line says "typing…" in a direct chat and "Bima is typing…", "Bima and Tika are typing…" or "3 people are typing…" in a group or session chat, in the accent colour. Otherwise a direct chat's header shows "online" (accent) or "last seen Fri 14 Nov, 08:15", and falls back to "Friend" or "Not friends" when the other person's last seen is hidden ([me.md § Last seen](../backend/api/me.md#last-seen)). It refreshes a minute after the chat last updated, and not while the app is in the background.
 - **Blocked:** in a direct chat with someone I blocked, a bar "You blocked Bima. Tap to unblock." takes the composer's place; tapping it asks "Unblock Bima?". If a send or a reaction is refused because of a block made on another device, the chat asks "Unblock Bima to send a message?" instead of showing an error, and the message stays as not sent, ready for Send again. Group and session chats aren't affected by blocks.
 - **Chat options:** Search and Media in every chat, then Report and Block. Direct messages also have View profile and Mute chat; group and session chats have View members, and session chats View session.
 
@@ -293,11 +293,27 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 | Sessions tab row, Hosting lists on profiles | Category · venue · kecamatan, one line | Sports · GOR Bintaro · Pondok Aren |
 | Session page | Venue, then kecamatan, city · distance | Seduh Lab<br>Kebayoran Lama, South Jakarta · 7.5 km |
 
-- A session card also shows the cover photo (or the category's default image), the status (start time, Ongoing or Ended), the fee (Free, the price per person, or the Split total range), the category, and the slots with reserved spots ("7/20 · 2 reserved", reserved holes grey in the slot meter).
+- A session card also shows the cover photo (or the category's default image), the start and the fee ([Dates and fees](#dates-and-fees)), the category, and the slots with reserved spots ("7/20 · 2 reserved", reserved holes grey in the slot meter).
 - An Others session shows its activity in place of the category ("Volunteering · Tebet Eco Park · Tebet"). It stays in Others for filters, the Others category page and its colour.
 - The card puts the distance before the kecamatan, so a narrow card cuts off the area name, not the distance.
 - Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
 - Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).
+
+## Dates and fees
+
+Every screen writes them the same way (`core/format.dart`), and the API's texts follow ([notifications.md § Content templates](../backend/notifications.md#content-templates)).
+
+| What | Written as |
+| --- | --- |
+| A date with a time | "Sat 15 Nov, 19:00", also in the last seen, the photo viewer, reminders and the invite page |
+| A time next to its day (a day header or a date block) | "19:00"; a row in the Sessions tab adds "to 21:00", or "07:00–08:00" once ended |
+| A session row without a day header (Home, profiles) | "19:00", with "Sat 15 Nov" under it |
+| How long ago, in a list (chats, notifications, sent requests, search in a chat) | "now", "5m", "1h", "1d", then "8 Nov" from a week ago |
+| A day header, in the Sessions tab and in a chat | "Today", "Tomorrow", "Yesterday", then "Sun 16 Nov". Besides the choices in the Date filter, no other text does |
+| The fee in a list | "Free", "Rp40k", or the range of a Split total, "Rp50k–100k" |
+| The fee on the session page, in the fee filter and under Total cost | The same with "/ person". For a Split total, the session page shows what each person pays now |
+
+Amounts are rounded up to one decimal in thousands and two in millions ("Rp62.5k", "Rp1.25jt"), so a share never shows less than it is.
 
 ## Wide screens
 

@@ -32,7 +32,7 @@ class FriendEntry {
 
   String get id => user.id;
 
-  /// "Morning Run 5K · Sun", "Coffee Cupping · 22 Nov".
+  /// "Morning Run 5K · Sun 16 Nov".
   String? get nextSessionLabel {
     final s = nextSession;
     return s == null ? null : nextSessionLabelOf(s);

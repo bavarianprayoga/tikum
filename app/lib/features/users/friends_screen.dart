@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart' show sentAgoLabel;
+import '../../core/format.dart' show agoLabel;
 import '../../core/models/models.dart' show Friendship;
 import '../../core/pending.dart';
 import '../../core/providers.dart';
@@ -214,7 +214,7 @@ List<Widget> friendsListChildren(
               photoUrl: r.user.photoUrl,
               avatarHero: avatarHeroTag('sent', r.user.id),
               name: r.user.name,
-              subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
+              subtitle: '@${r.user.username} · ${agoLabel(r.createdAt)}',
               trailing: RowButton(
                 label: 'Cancel',
                 variant: TikumButtonVariant.secondaryDestructive,

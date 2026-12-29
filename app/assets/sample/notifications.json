@@ -3,8 +3,8 @@
   {"id": "n-s17-under-minimum", "user_id": "u-alvin", "session_id": "s17", "actor_id": null, "type": "under_minimum", "content": "Not enough participants yet.", "is_read": true, "sent_at": "2025-11-14T14:00:00+07:00"},
   {"id": "n-s10-invited", "user_id": "u-alvin", "session_id": "s10-invited", "actor_id": "u-lina", "type": "invitation", "content": "Lina invited you.", "is_read": true, "sent_at": "2025-11-13T16:30:00+07:00"},
 
-  {"id": "n-s11-reminder", "user_id": "u-alvin", "session_id": "s11", "actor_id": null, "type": "session_reminder", "content": "Starts Sat 15 Nov at 19:00.", "is_read": true, "sent_at": "2025-11-14T19:30:00+07:00"},
-  {"id": "n-s1-reminder", "user_id": "u-alvin", "session_id": "s1", "actor_id": null, "type": "session_reminder", "content": "Starts Fri 14 Nov at 19:00.", "is_read": true, "sent_at": "2025-11-14T18:30:00+07:00"},
+  {"id": "n-s11-reminder", "user_id": "u-alvin", "session_id": "s11", "actor_id": null, "type": "session_reminder", "content": "Starts Sat 15 Nov, 19:00.", "is_read": true, "sent_at": "2025-11-14T19:30:00+07:00"},
+  {"id": "n-s1-reminder", "user_id": "u-alvin", "session_id": "s1", "actor_id": null, "type": "session_reminder", "content": "Starts Fri 14 Nov, 19:00.", "is_read": true, "sent_at": "2025-11-14T18:30:00+07:00"},
   {"id": "n-s17-reminder", "user_id": "u-alvin", "session_id": "s17", "actor_id": null, "type": "session_reminder", "content": "Not enough participants yet.", "is_read": true, "sent_at": "2025-11-14T11:30:00+07:00"},
   {"id": "n-s11-price", "user_id": "u-alvin", "session_id": "s11", "actor_id": null, "type": "price_changed", "content": "The session was updated.", "is_read": true, "sent_at": "2025-11-13T19:00:00+07:00"},
   {"id": "n-s11-approved", "user_id": "u-alvin", "session_id": "s11", "actor_id": "u-raka", "type": "request_approved", "content": "Your request was approved.", "is_read": true, "sent_at": "2025-11-12T19:20:00+07:00"},

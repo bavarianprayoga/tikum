@@ -183,7 +183,7 @@ class _HappeningNow extends ConsumerWidget {
           imagePath: s.coverImage,
           locationLine: sessionPlaceLabel(s),
           distance: s.distanceKm == null ? null : distanceLabel(s.distanceKm!),
-          feeLabel: feeLine(s),
+          feeLabel: feeShort(s),
           filled: s.takenCount,
           max: s.maxParticipants,
           hostLabel: hostedByLabel(s),

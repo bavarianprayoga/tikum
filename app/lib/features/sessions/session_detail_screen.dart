@@ -495,7 +495,7 @@ class _SessionDetailBody extends ConsumerWidget {
     return TikumSessionTicket(
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
-      whenLabel: ticketWhenLabel(s.startTime),
+      whenLabel: dayTimeLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
       tags: _tags(s),

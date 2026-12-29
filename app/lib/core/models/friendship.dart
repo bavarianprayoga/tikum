@@ -47,7 +47,7 @@ class Friendship {
   bool get isAccepted => status == 'accepted';
   bool get isPending => status == 'pending';
 
-  /// "Futsal 5v5 · Sun" (within a week) or "Coffee Cupping · 22 Nov".
+  /// "Futsal 5v5 · Sun 16 Nov".
   String? get nextSessionLabel {
     final s = nextSession;
     return s == null ? null : nextSessionLabelOf(s);
@@ -63,11 +63,6 @@ class Friendship {
   };
 }
 
-/// "Futsal 5v5 · Sun" when [s] starts within a week, else
-/// "Coffee Cupping · 22 Nov".
-String nextSessionLabelOf(SessionSummary s) {
-  final when = daysFromToday(s.startTime) < 7
-      ? dayLabel(s.startTime).split(' ').first
-      : shortDateLabel(s.startTime);
-  return '${s.name} · $when';
-}
+/// "Futsal 5v5 · Sun 16 Nov".
+String nextSessionLabelOf(SessionSummary s) =>
+    '${s.name} · ${dayLabel(s.startTime)}';
