@@ -48,11 +48,8 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
     final key = (userId: widget.userId, role: _role);
     return Scaffold(
       appBar: TikumPageHeader(
-        title: isMe
-            ? 'Your sessions'
-            : profile == null
-            ? 'Sessions'
-            : "${profile.firstName}'s sessions",
+        title: 'Sessions',
+        subtitle: isMe ? me?.name : profile?.name,
       ),
       // Pull to refresh (architecture.md § Data freshness).
       body: TikumPullToRefresh(
@@ -79,8 +76,6 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
               ),
               children: _body(
                 ref.watch(userSessionsProvider(key)),
-                isMe,
-                profile?.firstName,
                 onRetry: () => ref.invalidate(userSessionsProvider(key)),
               ),
             ),
@@ -92,9 +87,7 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
 
   /// Null while the sessions load.
   List<Widget>? _body(
-    AsyncValue<List<Session>> async,
-    bool isMe,
-    String? name, {
+    AsyncValue<List<Session>> async, {
     required VoidCallback onRetry,
   }) {
     final sessions = async.value;
@@ -110,16 +103,10 @@ class _UserSessionsScreenState extends ConsumerState<UserSessionsScreen> {
       ];
     }
     if (sessions.isEmpty) {
-      final subject = isMe
-          ? "You haven't"
-          : name == null
-          ? "They haven't"
-          : "$name hasn't";
-      final action = _role == 'hosted' ? 'hosted' : 'attended';
       return [
-        TikumEmptyState(
+        const TikumEmptyState(
           icon: TikumIcons.sessions,
-          title: "$subject $action any sessions yet",
+          title: 'No sessions to show',
         ),
       ];
     }

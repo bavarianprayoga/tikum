@@ -55,10 +55,7 @@ void main() {
                                 showReportSheet(
                                   context,
                                   ref,
-                                  target: ReportTarget.session(
-                                    sessionId: s.id,
-                                    name: s.name,
-                                  ),
+                                  target: ReportTarget.session(sessionId: s.id),
                                 );
                               case 'reschedule':
                                 showRescheduleSheet(context, s);

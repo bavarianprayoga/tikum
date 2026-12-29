@@ -13,9 +13,9 @@ import '../../core/widgets/rows.dart';
 const String reportSentMessage =
     "Report sent. We'll review it within 24 hours.";
 
-/// What is reported: a session's host (9g), a session (9l), a chat message
-/// (12h) or a person from their profile.
-enum ReportKind { host, session, message, user }
+/// What is reported: a session (9l), a chat message (12h) or a person, from
+/// their profile, a chat or a session they host (9g).
+enum ReportKind { session, message, user }
 
 /// What a block does, as the block dialogs and Report's "Also block" say it
 /// (social.md § Blocks apply everywhere): no direct messages from them, and
@@ -28,35 +28,32 @@ const String blockEffectMessage =
 const String blockDialogMessage =
     '$blockEffectMessage You can unblock them in Settings.';
 
-/// The thing a report is about. [id] is the user id (host, user), the
-/// session id or the message id; [name] is the first name of the person
-/// behind it (host, sender, profile), used in the sheet texts.
+/// The thing a report is about. [id] is the session id, the message id or
+/// the user id.
 class ReportTarget {
-  const ReportTarget.host({required String userId, required this.name})
-    : kind = ReportKind.host,
-      id = userId,
-      senderId = null;
-
-  const ReportTarget.session({required String sessionId, required this.name})
+  const ReportTarget.session({required String sessionId})
     : kind = ReportKind.session,
       id = sessionId,
+      name = null,
       senderId = null;
 
   const ReportTarget.message({
     required String messageId,
     required String this.senderId,
-    required this.name,
+    required String this.name,
   }) : kind = ReportKind.message,
        id = messageId;
 
-  const ReportTarget.user({required String userId, required this.name})
+  const ReportTarget.user({required String userId, required String this.name})
     : kind = ReportKind.user,
       id = userId,
       senderId = null;
 
   final ReportKind kind;
   final String id;
-  final String name;
+
+  /// First name of the person, or of a message's sender; null for a session.
+  final String? name;
 
   /// A message's sender, blocked by "Also block": POST /reports takes
   /// `block_user` on user reports only (social.md).
@@ -157,26 +154,15 @@ class _ReportSheetState extends State<ReportSheet> {
   ReportTarget get _t => widget.target;
 
   String get _title => switch (_t.kind) {
-    ReportKind.session => 'Report this session',
+    ReportKind.session => 'Report session',
     ReportKind.message => 'Report message',
-    _ => 'Report ${_t.name}',
-  };
-
-  String get _subtitle => switch (_t.kind) {
-    ReportKind.session => "The host won't know it was you",
-    _ => "${_t.name} won't know it was you",
+    ReportKind.user => 'Report ${_t.name}',
   };
 
   List<_Reason> get _reasons => switch (_t.kind) {
     ReportKind.session => _sessionReasons,
     ReportKind.message => _messageReasons,
-    _ => _personReasons,
-  };
-
-  String get _detailsHint => switch (_t.kind) {
-    ReportKind.message => "What's wrong with this message?",
-    ReportKind.session => "What's wrong with this session?",
-    _ => 'What happened?',
+    ReportKind.user => _personReasons,
   };
 
   String get _toggleLabel => _t.kind == ReportKind.session
@@ -202,9 +188,7 @@ class _ReportSheetState extends State<ReportSheet> {
         details: details.isEmpty ? null : details,
         messageId: _t.kind == ReportKind.message ? _t.id : null,
         sessionId: isSession ? _t.id : null,
-        userId: (_t.kind == ReportKind.host || _t.kind == ReportKind.user)
-            ? _t.id
-            : null,
+        userId: _t.kind == ReportKind.user ? _t.id : null,
         alsoBlock: !isSession && _toggle,
         blockUserId: _t.senderId,
         hideSession: isSession && _toggle,
@@ -261,7 +245,7 @@ class _ReportSheetState extends State<ReportSheet> {
                         children: [
                           Text(_title, style: TikumText.title18Bold),
                           Text(
-                            _subtitle,
+                            "They won't know it was you",
                             style: TikumText.body13.copyWith(
                               color: context.colors.inkMuted,
                             ),
@@ -281,7 +265,7 @@ class _ReportSheetState extends State<ReportSheet> {
                       ),
                       TikumTextField(
                         label: 'Details (optional)',
-                        hint: _detailsHint,
+                        hint: 'What happened?',
                         controller: _details,
                         multiline: true,
                         maxLength: 500,

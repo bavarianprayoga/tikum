@@ -376,7 +376,7 @@ class _PrintTicket extends ConsumerWidget {
 /// A session as a ticket row. [standalone] rows have no day header above
 /// them (Home), so an upcoming one shows its day under the time, and the
 /// location line shows the distance instead of the category. [withDay]
-/// rows sit under a month header (a profile's past sessions), so every one
+/// rows are a profile's sessions, with no day header either, so every one
 /// shows its day under the time.
 class SessionRow extends StatelessWidget {
   const SessionRow(

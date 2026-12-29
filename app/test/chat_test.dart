@@ -231,7 +231,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final lina = find.byKey(const ValueKey('sent-request-f-11'));
-    final cancel = find.descendant(of: lina, matching: find.text('Cancel'));
+    final cancel = find.descendant(of: lina, matching: find.text('Requested'));
 
     await tester.tap(cancel);
     await tester.pumpAndSettle();
@@ -266,10 +266,12 @@ void main() {
     final andre = find.byKey(const ValueKey('person-u-andre'));
     expect(andre, findsOneWidget);
 
-    await tester.tap(find.descendant(of: andre, matching: find.text('Add')));
+    await tester.tap(
+      find.descendant(of: andre, matching: find.text('Add friend')),
+    );
     await tester.pumpAndSettle();
 
-    // Andre moves from People to Sent requests, with Cancel.
+    // Andre moves from People to Sent requests, with the same button.
     expect(find.text('Friend request sent'), findsOneWidget);
     expect(andre, findsNothing);
     expect(find.text('Sent requests'), findsOneWidget);
@@ -290,7 +292,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: sent, matching: find.text('Cancel')),
+      find.descendant(of: sent, matching: find.text('Requested')),
       findsOneWidget,
     );
   });
