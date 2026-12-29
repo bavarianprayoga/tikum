@@ -1211,7 +1211,7 @@ describe('Sessions (e2e)', () => {
             actor_id: null,
             type: 'session_reminder',
             content: expect.stringMatching(
-              /^Starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
+              /^Starts \w{3} \d{1,2} \w{3}, \d{2}:\d{2}\.$/,
             ),
           },
           {
@@ -1219,7 +1219,7 @@ describe('Sessions (e2e)', () => {
             actor_id: null,
             type: 'session_reminder',
             content: expect.stringMatching(
-              /^Starts \w{3} \d{1,2} \w{3} at \d{2}:\d{2}\.$/,
+              /^Starts \w{3} \d{1,2} \w{3}, \d{2}:\d{2}\.$/,
             ),
           },
         ]),

@@ -14,20 +14,24 @@ export function startOfJakartaDay(instant: Date): Date {
   return new Date(local - (local % DAY_MS) - JAKARTA_OFFSET_MS);
 }
 
-/** "Sat 12 Dec" in Asia/Jakarta, as the notices and the invite page write a session's start. */
-export const JAKARTA_DATE = new Intl.DateTimeFormat('en-GB', {
+/** `en-US` for "Sep", as the app writes it: `en-GB` has "Sept". */
+const JAKARTA_DATE_TIME = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Jakarta',
   weekday: 'short',
   day: 'numeric',
   month: 'short',
-});
-/** "19:00" in Asia/Jakarta. */
-export const JAKARTA_TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Jakarta',
   hour: '2-digit',
   minute: '2-digit',
   hourCycle: 'h23',
 });
+
+/** "Sat 12 Dec, 19:00" in Asia/Jakarta, as the app writes a date with a time. */
+export function jakartaDateTime(instant: Date): string {
+  const part = Object.fromEntries(
+    JAKARTA_DATE_TIME.formatToParts(instant).map((p) => [p.type, p.value]),
+  );
+  return `${part.weekday} ${part.day} ${part.month}, ${part.hour}:${part.minute}`;
+}
 
 /**
  * A timestamp in a response body: RFC 3339 in UTC with millisecond precision,

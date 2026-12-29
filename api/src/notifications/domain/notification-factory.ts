@@ -1,4 +1,4 @@
-import { JAKARTA_DATE, JAKARTA_TIME } from '../../common/time.js';
+import { jakartaDateTime } from '../../common/time.js';
 
 /** The published session a notice is about, as the templates render it. */
 export interface NoticeSession {
@@ -106,10 +106,8 @@ function render(notice: Notice, actorName: string | null): string {
           return 'Not enough participants yet.';
         case 'start_72h':
         case 'start_24h':
-        case 'start_1h': {
-          const { startTime } = notice.session;
-          return `Starts ${JAKARTA_DATE.format(startTime)} at ${JAKARTA_TIME.format(startTime)}.`;
-        }
+        case 'start_1h':
+          return `Starts ${jakartaDateTime(notice.session.startTime)}.`;
         case 'attendance':
           return 'Mark who came.';
       }
