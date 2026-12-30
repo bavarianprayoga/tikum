@@ -170,7 +170,7 @@ describe('sendOutcome', () => {
     'app/network-error',
     'app/invalid-credential',
     'messaging/unknown-error',
-  ])('retries after %s', (code) => {
+  ] as const)('retries after %s', (code) => {
     expect(sendOutcome(messages, [null, code, null, null])).toEqual({
       unregistered: [],
       transient: code,

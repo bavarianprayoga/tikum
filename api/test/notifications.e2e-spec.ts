@@ -5,6 +5,7 @@ import { JobScheduler } from '../src/jobs/job-scheduler.js';
 import {
   PushSender,
   type PushMessage,
+  type PushErrorCode,
 } from '../src/notifications/domain/push.js';
 import { NotificationsService } from '../src/notifications/notifications.service.js';
 import { SessionJobsService } from '../src/sessions/session-jobs.service.js';
@@ -37,7 +38,7 @@ describe('Notifications (e2e)', () => {
   let notifications: NotificationsService;
   // No test calls Firebase. The app's own worker may deliver the same jobs,
   // so the fake answers by token, and tests read what was sent by id.
-  const fcmAnswers = new Map<string, string>();
+  const fcmAnswers = new Map<string, PushErrorCode>();
   const push = { sendEach: vi.fn<PushSender['sendEach']>() };
   const pushedFor = (notificationId: string): PushMessage[] =>
     push.sendEach.mock.calls
