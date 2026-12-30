@@ -106,6 +106,12 @@ class ProfileSummary {
     'relationship': relationship.code,
   };
 
+  /// Whether [query] is in the name or the username; "@bima" finds bima.
+  bool matches(String query) {
+    final q = query.trim().toLowerCase().replaceFirst('@', '');
+    return name.toLowerCase().contains(q) || username.toLowerCase().contains(q);
+  }
+
   @override
   bool operator ==(Object other) => other is ProfileSummary && other.id == id;
 

@@ -20,7 +20,7 @@ const maxForwardChats = 5;
 /// message requests to me and direct chats with people I blocked left out.
 List<ChatRoom> forwardTargets(List<ChatRoom> rooms) => [
   for (final c in rooms)
-    if (!c.isReadOnly &&
+    if (!c.isArchived &&
         !c.isIncomingRequest &&
         !(c.otherUser?.isBlocked ?? false))
       c,
@@ -72,7 +72,6 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
   }
 
   void _send() {
-    if (_picked.isEmpty) return;
     final picked = List<String>.of(_picked);
     for (final id in picked) {
       ref

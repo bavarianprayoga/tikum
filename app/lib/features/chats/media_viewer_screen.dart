@@ -295,7 +295,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
 
     final Widget body;
     if (message != null && message.hasMedia) {
-      final m = message;
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -307,14 +306,14 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
                 physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
                 // The next photo starts unzoomed.
                 onPageChanged: (_) => _zoom.value = Matrix4.identity(),
-                itemCount: m.attachments.length,
+                itemCount: message.attachments.length,
                 itemBuilder: (context, i) {
-                  final a = m.attachments[i];
+                  final a = message.attachments[i];
                   if (a.isVideo) {
                     return _VideoPage(
                       url: a.url,
                       poster: a.imagePath,
-                      label: 'Video ${i + 1} of ${m.attachments.length}',
+                      label: 'Video ${i + 1} of ${message.attachments.length}',
                     );
                   }
                   return InteractiveViewer(
@@ -323,11 +322,12 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
                     maxScale: 4,
                     child: chatMediaHero(
                       context: context,
-                      tag: chatMediaHeroTag(m.id, i),
+                      tag: chatMediaHeroTag(message.id, i),
                       child: Center(
                         child: Semantics(
                           image: true,
-                          label: 'Photo ${i + 1} of ${m.attachments.length}',
+                          label:
+                              'Photo ${i + 1} of ${message.attachments.length}',
                           child: tikumImage(
                             a.imagePath,
                             fit: BoxFit.contain,
@@ -342,7 +342,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
               ),
             ),
           ),
-          if (m.hasText)
+          if (message.hasText)
             Opacity(
               opacity: _cover,
               child: SafeArea(
@@ -352,7 +352,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
                     top: TikumSpace.lg,
                     bottom: TikumSpace.xxxl,
                   ),
-                  child: Text(m.text, style: TikumText.body14),
+                  child: Text(message.text, style: TikumText.body14),
                 ),
               ),
             ),
@@ -378,7 +378,6 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
       body = Center(child: CircularProgressIndicator(color: accent.light));
     }
 
-    final shown = message;
     // Black viewer in both modes: its caption, header and empty state use
     // the dark theme, and the status bar keeps light icons. Sheets and
     // toasts open from the outer context, so they follow the app theme.
@@ -398,9 +397,9 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
                     ? ''
                     : (message.isMine ? 'You' : message.sender.name),
                 subtitle: message == null ? null : dayTimeLabel(message.sentAt),
-                onShare: shown == null ? null : () => _save(shown),
-                showMore: shown != null && !shown.isMine,
-                onMore: shown == null ? null : () => _options(shown),
+                onShare: message == null ? null : () => _save(message),
+                showMore: message != null && !message.isMine,
+                onMore: message == null ? null : () => _options(message),
               ),
             ),
           ),

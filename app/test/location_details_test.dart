@@ -117,7 +117,6 @@ void main() {
     await _tap(tester, 'Use this location');
     expect(_text(tester, 'Venue name'), 'Lapangan Banteng');
     expect(_text(tester, 'Note (optional)'), 'Gate 2');
-    // The address is the new spot's.
     expect(_text(tester, 'Address'), 'New street');
 
     await _tap(tester, 'Use this location');

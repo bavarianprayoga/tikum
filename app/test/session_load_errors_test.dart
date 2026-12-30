@@ -84,8 +84,6 @@ Finder get _rows => find.descendant(
   matching: find.byType(TikumSessionListRow),
 );
 
-// Finding 4: an error had nothing to press, and a failed reload replaced
-// what was on screen with it.
 void main() {
   testWidgets('Sessions keeps its list when loading it again fails', (
     tester,

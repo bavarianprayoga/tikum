@@ -12,16 +12,12 @@ class BlockedUser {
     createdAt: parseTime(json['created_at']),
   );
 
-  /// The blocked person.
   final ProfileSummary user;
 
-  /// When the block was made.
   final DateTime createdAt;
 
   String get userId => user.id;
 
   /// "Blocked on 2 Nov".
   String get blockedOnText => blockedOnLabel(createdAt);
-
-  Json toJson() => {'user': user.toJson(), 'created_at': timeToJson(createdAt)};
 }

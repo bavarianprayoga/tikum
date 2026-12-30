@@ -74,7 +74,6 @@ Future<void> _pumpScaled(WidgetTester tester, double scale, Widget home) async {
   await tester.pumpAndSettle();
 }
 
-/// [children] down a scrolling page.
 Widget _page(List<Widget> children) => Scaffold(
   body: SingleChildScrollView(
     padding: const EdgeInsets.all(16),
@@ -294,7 +293,7 @@ List<Widget> _chips() => [
         onTap: () {},
       ),
       const TikumTag('Creative & Learning', style: TikumTagStyle.category),
-      const TikumTag('Host', small: true),
+      const TikumTag('Host'),
       const TikumTag('Friends only', style: TikumTagStyle.outline),
       const TikumBadge(128),
       TikumReactionChip(
@@ -390,7 +389,6 @@ void main() {
             appBar: const TikumPageHeader(
               title: 'Participants',
               subtitle: 'Futsal Sabtu Pagi',
-              actionLabel: 'Done',
             ),
             body: Column(
               children: [

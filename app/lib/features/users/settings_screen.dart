@@ -17,31 +17,29 @@ import '../../core/widgets/rows.dart';
 import '../../core/widgets/skeleton.dart';
 import 'push_settings_screen.dart' show pushSummary;
 
-/// "system" follows the device, shown as "Same as device"; anything other
-/// than light is Dark.
-String _themeLabel(String theme) => switch (theme) {
-  'light' => 'Light',
-  'system' => 'Same as device',
-  _ => 'Dark',
-};
+/// (value, label) options. "system" follows the device.
+const _themes = [
+  ('dark', 'Dark'),
+  ('light', 'Light'),
+  ('system', 'Same as device'),
+];
 
-String _messagePermissionLabel(String value) => switch (value) {
-  'friends' => 'Friends',
-  'nobody' => 'Nobody',
-  _ => 'Everyone',
-};
+/// Who can message me, and who sees my last seen.
+const _audiences = [
+  ('everyone', 'Everyone'),
+  ('friends', 'Friends'),
+  ('nobody', 'Nobody'),
+];
 
-String _friendsVisibilityLabel(String value) => switch (value) {
-  'friends' => 'Friends',
-  'nobody' => 'Only me',
-  _ => 'Everyone',
-};
+const _friendsAudiences = [
+  ('everyone', 'Everyone'),
+  ('friends', 'Friends'),
+  ('nobody', 'Only me'),
+];
 
-String _lastSeenVisibilityLabel(String value) => switch (value) {
-  'friends' => 'Friends',
-  'nobody' => 'Nobody',
-  _ => 'Everyone',
-};
+/// [value]'s label in [options]; anything unknown counts as the first.
+String _labelOf(List<(String, String)> options, String value) =>
+    options.firstWhere((o) => o.$1 == value, orElse: () => options.first).$2;
 
 /// The last seen setting is reciprocal (me.md § Last seen).
 const _lastSeenNote =
@@ -168,11 +166,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final picked = await _choose(
       title: 'Theme',
       subtitle: 'Light is easier to read in bright places',
-      options: const [
-        ('dark', 'Dark'),
-        ('light', 'Light'),
-        ('system', 'Same as device'),
-      ],
+      options: _themes,
       current: current,
       preview: (theme) => _ThemeThumbnail(theme),
     );
@@ -201,17 +195,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final picked = await _choose(
       title: 'Who can message me',
       subtitle: "People you block can't message you",
-      options: const [
-        ('everyone', 'Everyone'),
-        ('friends', 'Friends'),
-        ('nobody', 'Nobody'),
-      ],
+      options: _audiences,
       current: me.messagePermission,
     );
     if (picked == null || picked == me.messagePermission || !mounted) return;
     await _save(
       'message',
-      _messagePermissionLabel(picked),
+      _labelOf(_audiences, picked),
       () => _actions.updateProfile(messagePermission: picked),
     );
   }
@@ -220,17 +210,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final picked = await _choose(
       title: 'Who can see my friends',
       subtitle: 'Everyone still sees your friend count and mutual friends',
-      options: const [
-        ('everyone', 'Everyone'),
-        ('friends', 'Friends'),
-        ('nobody', 'Only me'),
-      ],
+      options: _friendsAudiences,
       current: me.friendsVisibility,
     );
     if (picked == null || picked == me.friendsVisibility || !mounted) return;
     await _save(
       'friends',
-      _friendsVisibilityLabel(picked),
+      _labelOf(_friendsAudiences, picked),
       () => _actions.updateProfile(friendsVisibility: picked),
     );
   }
@@ -241,17 +227,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final picked = await _choose(
       title: 'Who can see my last seen',
       subtitle: _lastSeenNote,
-      options: const [
-        ('everyone', 'Everyone'),
-        ('friends', 'Friends'),
-        ('nobody', 'Nobody'),
-      ],
+      options: _audiences,
       current: me.lastSeenVisibility,
     );
     if (picked == null || picked == me.lastSeenVisibility || !mounted) return;
     await _save(
       'last-seen',
-      _lastSeenVisibilityLabel(picked),
+      _labelOf(_audiences, picked),
       () => _actions.updateProfile(lastSeenVisibility: picked),
     );
   }
@@ -307,8 +289,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   // ------------------------------------------------------------ build
-
-  Widget _gap() => const SizedBox(height: TikumSpace.xl);
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +361,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
-            _gap(),
+            const SizedBox(height: TikumSpace.xl),
             TikumSettingsRow(
               icon: TikumIcons.bell,
               label: 'Push notifications',
@@ -400,7 +380,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.theme,
                   label: 'Theme',
-                  value: _themeLabel(theme),
+                  value: _labelOf(_themes, theme),
                   onTap: _pickTheme,
                 ),
                 TikumSettingsRow(
@@ -419,7 +399,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   label: 'Who can message me',
                   value:
                       _picked['message'] ??
-                      _messagePermissionLabel(me.messagePermission),
+                      _labelOf(_audiences, me.messagePermission),
                   onTap: () => _pickMessagePermission(me),
                 ),
                 TikumSettingsRow(
@@ -427,7 +407,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   label: 'Who can see my friends',
                   value:
                       _picked['friends'] ??
-                      _friendsVisibilityLabel(me.friendsVisibility),
+                      _labelOf(_friendsAudiences, me.friendsVisibility),
                   onTap: () => _pickFriendsVisibility(me),
                 ),
                 TikumSettingsRow(
@@ -436,7 +416,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   description: _lastSeenNote,
                   value:
                       _picked['last-seen'] ??
-                      _lastSeenVisibilityLabel(me.lastSeenVisibility),
+                      _labelOf(_audiences, me.lastSeenVisibility),
                   onTap: () => _pickLastSeenVisibility(me),
                 ),
                 TikumSettingsRow(
@@ -462,7 +442,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
             ),
-            _gap(),
+            const SizedBox(height: TikumSpace.xl),
             logOut,
             const SizedBox(height: TikumSpace.xl),
             Semantics(

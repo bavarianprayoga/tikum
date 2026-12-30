@@ -8,13 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart' show initialsOf;
 import '../../core/models/models.dart' show Me;
 import '../../core/api/media_uploader.dart';
-import '../../core/auth/auth_state.dart'
-    show
-        invalidUsernameMessage,
-        isValidUsername,
-        nameRequiredMessage,
-        nameTooLongMessage,
-        usernameRequiredMessage;
+import '../../core/auth/auth_state.dart' show nameErrorFor, usernameErrorFor;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -112,17 +106,10 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
 
   String get _handle => _username.text.trim().replaceFirst('@', '');
 
-  String? get _nameError {
-    final name = _name.text.trim();
-    if (name.isEmpty) return nameRequiredMessage;
-    return name.length > 50 ? nameTooLongMessage : null;
-  }
+  String? get _nameError => nameErrorFor(_name.text.trim());
 
-  String? get _usernameError {
-    final handle = _handle.toLowerCase();
-    if (handle.isEmpty) return usernameRequiredMessage;
-    return isValidUsername(handle) ? _takenError : invalidUsernameMessage;
-  }
+  String? get _usernameError =>
+      usernameErrorFor(_handle.toLowerCase()) ?? _takenError;
 
   bool get _valid => _nameError == null && _usernameError == null;
 
@@ -208,13 +195,11 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
     }
 
     try {
-      final path = uploader is ProgressMediaUploader
-          ? await uploader.uploadWithProgress(
-              image,
-              purpose: 'avatar',
-              onProgress: onProgress,
-            )
-          : await uploader.upload(image, purpose: 'avatar');
+      final path = await uploader.upload(
+        image,
+        purpose: 'avatar',
+        onProgress: onProgress,
+      );
       if (!mounted) return;
       setState(() {
         _photoPath = path;
@@ -265,7 +250,7 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
+        if (e.code == 'USERNAME_TAKEN') {
           if (_handle.toLowerCase() == handle) {
             _usernameTouched = true;
             _takenError = e.message;

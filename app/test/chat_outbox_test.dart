@@ -28,6 +28,7 @@ class _Uploader extends Fake implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
+    UploadProgress? onProgress,
   }) async {
     uploads.add(media);
     await hold?.future;
@@ -109,7 +110,7 @@ void main() {
   final photo = PickedImage(Uint8List.fromList([1, 2, 3]), 'image/jpeg');
   final poster = PickedImage(Uint8List.fromList([6]), 'image/jpeg');
 
-  // Audit finding 7: Android closing the app lost what wasn't sent.
+  // Android closing the app lost what wasn't sent.
   test('a message the app closed on comes back as not sent, and goes out '
       'with its id once it is sent again', () async {
     final clip = File('${root.path}/small.mp4')..writeAsBytesSync([4, 5]);

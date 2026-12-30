@@ -1,7 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Supabase Auth and the Tikum API. The debug and profile manifests add
-         it too; a release build only gets it from here. -->
+    <!-- Supabase Auth and the Tikum API. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Push notifications on Android 13+ (asked at runtime after onboarding). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>

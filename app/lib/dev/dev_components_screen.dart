@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/models/category.dart' show categoryActivities;
 import '../core/theme.dart';
 import '../core/widgets/bars.dart';
 import '../core/widgets/buttons.dart';
@@ -15,16 +16,6 @@ import '../core/widgets/menu.dart';
 import '../core/widgets/profile_widgets.dart';
 import '../core/widgets/rows.dart';
 import '../core/widgets/ticket.dart';
-
-const _slugs = [
-  'sports',
-  'games',
-  'automotive',
-  'food_drinks',
-  'entertainment',
-  'creative_learning',
-  'others',
-];
 
 List<(String, Color)> _colourSwatches(TikumPalette p) => [
   ('canvas', p.canvas),
@@ -99,8 +90,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
   int _radioIndex = 0;
   final _mapSearch = TextEditingController();
   bool _autoCancel = true;
-  bool _came = true;
-  bool _noShow = false;
   int _areaIndex = 0;
   final _composerText = TextEditingController();
   final _captionText = TextEditingController(
@@ -211,7 +200,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     return _section('Colours', [
       for (final (name, color) in _colourSwatches(context.colors))
         _Swatch(name, color),
-      for (final slug in _slugs)
+      for (final slug in categoryActivities.keys)
         _Swatch('category($slug)', TikumColors.category(slug)),
     ]);
   }
@@ -344,7 +333,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         spacing: 8,
         runSpacing: 8,
         children: [
-          for (final slug in _slugs)
+          for (final slug in categoryActivities.keys)
             TikumChip(
               label: slug.replaceAll('_', ' '),
               selected: _selectedSlugs.contains(slug),
@@ -406,14 +395,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
             ),
         ],
       ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final tone in TikumBadgeTone.values) TikumBadge(3, tone: tone),
-        ],
-      ),
+      const Align(alignment: Alignment.centerLeft, child: TikumBadge(3)),
       Wrap(
         spacing: 12,
         runSpacing: 12,
@@ -563,18 +545,14 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     ]);
   }
 
-  static const _categoryRows = <(String, String, String)>[
-    ('sports', 'Sports', 'Badminton, futsal, running, hiking'),
-    ('games', 'Games', 'Video games, board games, chess'),
-    ('automotive', 'Automotive', 'Morning rides, touring, car meetups'),
-    ('food_drinks', 'Food & Drinks', 'Coffee, dining, food hunting'),
-    ('entertainment', 'Entertainment', 'Concerts, karaoke, movies, parties'),
-    (
-      'creative_learning',
-      'Creative & Learning',
-      'Photography, workshops, study groups',
-    ),
-    ('others', 'Others', "Anything that doesn't fit above"),
+  static const _categoryRows = <(String, String)>[
+    ('sports', 'Sports'),
+    ('games', 'Games'),
+    ('automotive', 'Automotive'),
+    ('food_drinks', 'Food & Drinks'),
+    ('entertainment', 'Entertainment'),
+    ('creative_learning', 'Creative & Learning'),
+    ('others', 'Others'),
   ];
 
   static String _categoryImage(String slug) =>
@@ -612,16 +590,11 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _caption('slot meter (regular, small)'),
       const Align(
         alignment: Alignment.centerLeft,
-        child: TikumSlotMeter(filled: 6, max: 10, minLabel: 'min 4'),
+        child: TikumSlotMeter(filled: 6, max: 10),
       ),
       const Align(
         alignment: Alignment.centerLeft,
-        child: TikumSlotMeter(
-          filled: 7,
-          max: 20,
-          small: true,
-          reservedLabel: '1 reserved',
-        ),
+        child: TikumSlotMeter(filled: 7, max: 20, small: true),
       ),
       _caption('session card (240, horizontal list)'),
       SingleChildScrollView(
@@ -776,19 +749,19 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         onTap: () => _toast('Row tapped'),
       ),
       _caption('category tiles'),
-      for (final (slug, label, activities) in _categoryRows.take(3))
+      for (final (slug, label) in _categoryRows.take(3))
         TikumCategoryTile(
           label: label,
-          activities: activities,
+          activities: categoryActivities[slug]!,
           imagePath: _categoryImage(slug),
           categoryColor: TikumColors.category(slug),
           onTap: () => _toast('$label tapped'),
         ),
       _caption('interest rows'),
-      for (final (slug, label, activities) in _categoryRows)
+      for (final (slug, label) in _categoryRows)
         TikumInterestRow(
           label: label,
-          activities: activities,
+          activities: categoryActivities[slug]!,
           imagePath: _categoryImage(slug),
           categoryColor: TikumColors.category(slug),
           selected: _interests.contains(slug),
@@ -1031,21 +1004,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           onUse: () => _toast('Use this location tapped'),
         ),
       ),
-      _caption('attendance toggle (came, no-show)'),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TikumAttendanceToggle(
-          cameSelected: _came,
-          onChanged: (value) => setState(() => _came = value),
-        ),
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TikumAttendanceToggle(
-          cameSelected: !_noShow,
-          onChanged: (value) => setState(() => _noShow = !value),
-        ),
-      ),
       _caption('map preview'),
       TikumMapPreview(onMovePin: () => _toast('Move pin tapped')),
       _caption('bullet box'),
@@ -1066,6 +1024,9 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
     final automotive = TikumColors.category('automotive');
     final entertainment = TikumColors.category('entertainment');
     void longPress() => _toast('Message options');
+    List<TikumMenuAction> moreMenu() => [
+      TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
+    ];
     void mediaTap(int index) => _toast('Media ${index + 1} tapped');
 
     return _section('Chat widgets', [
@@ -1117,9 +1078,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           subtitle: '5 people · Fri 14 Nov, 19:00',
           avatar: TikumAvatar('BG', size: 36, color: games),
           onBack: () {},
-          onMore: () => [
-            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
-          ],
+          onMore: moreMenu,
         ),
       ),
       _frame(
@@ -1128,9 +1087,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           subtitle: '@raka',
           avatar: const TikumAvatar('RK', size: 36),
           onBack: () {},
-          onMore: () => [
-            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
-          ],
+          onMore: moreMenu,
         ),
       ),
       _frame(
@@ -1143,9 +1100,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
             ringColor: context.colors.canvas,
           ),
           onBack: () {},
-          onMore: () => [
-            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
-          ],
+          onMore: moreMenu,
         ),
       ),
       _frame(
@@ -1155,9 +1110,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           subtitle: 'Today, 14:02',
           onBack: () {},
           onShare: () => _toast('Share sheet'),
-          onMore: () => [
-            TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
-          ],
+          onMore: moreMenu,
         ),
       ),
       _caption('pinned message'),

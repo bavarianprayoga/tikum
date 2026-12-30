@@ -133,6 +133,7 @@ class _FakeUploader implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
+    UploadProgress? onProgress,
   }) async {
     if (++_uploadCalls == failUploadAt) throw uploadFailure;
     await holdUpload?.future;
@@ -290,7 +291,6 @@ void main() {
 
     expect(uploader.picks.single.source, MediaSource.photoCamera);
     expect(_inTray('Photo 1'), findsOneWidget);
-    // With something to send it is Send.
     expect(find.bySemanticsLabel('Camera'), findsNothing);
     expect(find.bySemanticsLabel('Send'), findsOneWidget);
   });
@@ -543,7 +543,6 @@ void main() {
     final retry = find.bySemanticsLabel('Not sent. Send again');
     expect(retry, findsOneWidget);
     expect(tester.getSize(retry), const Size(48, 48));
-    // Left of the bubble.
     expect(
       tester.getCenter(retry).dx,
       lessThan(tester.getTopLeft(find.text('Running late')).dx),

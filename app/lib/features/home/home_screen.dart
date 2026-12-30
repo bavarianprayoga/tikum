@@ -90,8 +90,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final categoriesAsync = ref.watch(categoriesProvider);
     final tickets = ticketsAsync.value;
     final categories = categoriesAsync.value;
-    final meAsync = ref.watch(meProvider);
-    final Me? me = meAsync.hasValue ? meAsync.requireValue : null;
+    final me = ref.watch(meProvider).value;
 
     // The feed reloads when a location fix arrives, and the device copy
     // shows while the API's loads: keep the old one on screen meanwhile,

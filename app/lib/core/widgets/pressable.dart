@@ -1,29 +1,18 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
 
-/// How far a finger may travel before the press counts as a drag (Flutter's
-/// kTouchSlop).
-const double _touchSlop = 18;
-
-/// Sinks [child] to [scale] while a finger is on it (#7).
+/// Sinks [child] a little while a finger is on it.
 ///
 /// Only listens to raw pointer events, so the child's own InkWell or
 /// GestureDetector still receives the tap. The press is released on pointer
 /// up, on cancel, and as soon as the finger travels past the touch slop (a
 /// scroll, not a tap). Under reduced motion the scale changes in one frame.
 class TikumPressable extends StatelessWidget {
-  const TikumPressable({
-    super.key,
-    required this.child,
-    this.scale = 0.98,
-    this.enabled = true,
-  });
+  const TikumPressable({super.key, required this.child, this.enabled = true});
 
   final Widget child;
-
-  /// The scale while pressed.
-  final double scale;
 
   /// When false the child never sinks (e.g. a card without onTap).
   final bool enabled;
@@ -33,7 +22,7 @@ class TikumPressable extends StatelessWidget {
     enabled: enabled,
     child: child,
     builder: (context, pressed, child) => AnimatedScale(
-      scale: pressed ? scale : 1,
+      scale: pressed ? 0.98 : 1,
       duration: TikumMotion.of(context, TikumMotion.press),
       curve: TikumMotion.standard,
       child: child,
@@ -89,7 +78,7 @@ class _TikumPressBuilderState extends State<TikumPressBuilder> {
       onPointerMove: (e) {
         final start = _downAt[e.pointer];
         if (start == null) return;
-        if ((e.position - start).distance > _touchSlop) {
+        if ((e.position - start).distance > kTouchSlop) {
           _update(() => _downAt.remove(e.pointer));
         }
       },

@@ -106,9 +106,7 @@ class TikumMediaItem {
   final String? durationLabel;
 }
 
-// ---------------------------------------------------------------------------
-// Shared private parts
-// ---------------------------------------------------------------------------
+// Shared private parts.
 
 /// 48x48 tap target around a smaller icon.
 class _IconTap extends StatelessWidget {
@@ -269,9 +267,7 @@ class _PlayPainter extends CustomPainter {
   bool shouldRepaint(_PlayPainter oldDelegate) => false;
 }
 
-// ---------------------------------------------------------------------------
-// Avatars
-// ---------------------------------------------------------------------------
+// Avatars.
 
 /// Stacked pair of circles for group chats ([size] 44 in rows, 36 in the
 /// chat header). The front circle has a 2px Surface ring.
@@ -332,10 +328,6 @@ class TikumGroupAvatar extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Chat row (Inbox)
-// ---------------------------------------------------------------------------
 
 enum TikumChatRowType { dm, session, group }
 
@@ -482,7 +474,6 @@ class TikumChatRow extends StatelessWidget {
     }
     final tick = checked;
     if (tick != null) {
-      final colors = context.colors;
       content = Row(
         children: [
           Expanded(
@@ -493,21 +484,7 @@ class TikumChatRow extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(right: 14),
-            child: Container(
-              width: 24,
-              height: 24,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: tick ? colors.ink : colors.surface,
-                border: tick
-                    ? null
-                    : Border.all(color: colors.border, width: 1.5),
-              ),
-              child: tick
-                  ? TikumIcon(TikumIcons.check, size: 16, color: colors.onInk)
-                  : null,
-            ),
+            child: TikumCheckCircle(checked: tick),
           ),
         ],
       );
@@ -543,9 +520,30 @@ class TikumChatRow extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Location card
-// ---------------------------------------------------------------------------
+/// The 24 px circle of a picker's row, with a tick when [checked].
+class TikumCheckCircle extends StatelessWidget {
+  const TikumCheckCircle({super.key, required this.checked});
+
+  final bool checked;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: 24,
+      height: 24,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: checked ? colors.ink : colors.surface,
+        border: checked ? null : Border.all(color: colors.border, width: 1.5),
+      ),
+      child: checked
+          ? TikumIcon(TikumIcons.check, size: 16, color: colors.onInk)
+          : null,
+    );
+  }
+}
 
 /// A shared location inside a bubble (chats.md § Share a location): a still
 /// map with the pin, then the name and the address. [onTap] opens the point
@@ -626,10 +624,6 @@ class TikumLocationCard extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Media thumb
-// ---------------------------------------------------------------------------
 
 /// Hero tag shared by a message's photo [index] in the chat and in the
 /// media viewer, so the photo flies between them.
@@ -764,17 +758,27 @@ class TikumMediaThumb extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Chat message: see chat_bubble.dart; long-press focus view: chat_focus.dart
-// ---------------------------------------------------------------------------
+// Chat message: see chat_bubble.dart; long-press focus view: chat_focus.dart.
 
-/// The quoted message above the composer's field: the name in its colour
-/// ("You" or a first name), one line of the text, and a close button.
-/// [compact] has the name and the text on one line.
-class _ReplyBar extends StatelessWidget {
-  const _ReplyBar({required this.quote, required this.compact, this.onCancel});
+/// What the composer's field is for, above it: the quoted message of a reply,
+/// or the message being edited with an [icon]. [title] ("You", a first name or
+/// "Edit message"), one line of [text], and a close button. [compact] has both
+/// texts on one line.
+class _ComposerBar extends StatelessWidget {
+  const _ComposerBar({
+    required this.semanticsLabel,
+    this.icon,
+    required this.title,
+    required this.titleColor,
+    required this.text,
+    required this.compact,
+    required this.cancelLabel,
+    this.onCancel,
+  });
 
-  final TikumQuote quote;
+  final String semanticsLabel, title, text, cancelLabel;
+  final TikumIcons? icon;
+  final Color titleColor;
   final bool compact;
   final VoidCallback? onCancel;
 
@@ -793,83 +797,28 @@ class _ReplyBar extends StatelessWidget {
           constraints: BoxConstraints(minHeight: compact ? 40 : 52),
           child: Row(
             children: [
+              if (icon case final icon?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: TikumIcon(icon, size: 16, color: colors.accent),
+                ),
               Expanded(
                 child: Semantics(
                   container: true,
-                  label: 'Replying to ${quote.name}: ${quote.text}',
+                  label: semanticsLabel,
                   excludeSemantics: true,
                   child: _QuoteLines(
                     compact: compact,
-                    padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                    title: quote.name,
-                    titleStyle: style.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: _nameColor(context, quote.color ?? colors.accent),
+                    padding: EdgeInsets.fromLTRB(
+                      icon == null ? 12 : 10,
+                      8,
+                      4,
+                      8,
                     ),
-                    text: quote.text,
-                    textStyle: style.copyWith(color: colors.inkMuted),
-                  ),
-                ),
-              ),
-              _IconTap(
-                label: 'Cancel reply',
-                height: compact ? 40 : 48,
-                onTap: onCancel,
-                child: TikumIcon(TikumIcons.x, size: 16, color: colors.ink),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The message being edited, above the composer's field: "Edit message",
-/// one line of its text as sent, and a close button. [compact] has both on
-/// one line.
-class _EditBar extends StatelessWidget {
-  const _EditBar({required this.text, required this.compact, this.onCancel});
-
-  final String text;
-  final bool compact;
-  final VoidCallback? onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final style = TikumText.body12.copyWith(fontSize: 12.5);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(2, 0, 2, compact ? 4 : 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceMuted,
-          borderRadius: const BorderRadius.all(Radius.circular(12)),
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: compact ? 40 : 52),
-          child: Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: TikumIcon(
-                  TikumIcons.pencil,
-                  size: 16,
-                  color: colors.accent,
-                ),
-              ),
-              Expanded(
-                child: Semantics(
-                  container: true,
-                  label: 'Edit message: $text',
-                  excludeSemantics: true,
-                  child: _QuoteLines(
-                    compact: compact,
-                    padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-                    title: 'Edit message',
+                    title: title,
                     titleStyle: style.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: colors.accent,
+                      color: titleColor,
                     ),
                     text: text,
                     textStyle: style.copyWith(color: colors.inkMuted),
@@ -877,7 +826,7 @@ class _EditBar extends StatelessWidget {
                 ),
               ),
               _IconTap(
-                label: 'Cancel edit',
+                label: cancelLabel,
                 height: compact ? 40 : 48,
                 onTap: onCancel,
                 child: TikumIcon(TikumIcons.x, size: 16, color: colors.ink),
@@ -890,8 +839,8 @@ class _EditBar extends StatelessWidget {
   }
 }
 
-/// The texts of [_ReplyBar] and [_EditBar]: [title] above [text], or before
-/// it when [compact].
+/// The texts of [_ComposerBar]: [title] above [text], or before it when
+/// [compact].
 class _QuoteLines extends StatelessWidget {
   const _QuoteLines({
     required this.compact,
@@ -950,22 +899,18 @@ class TikumLinkText extends StatefulWidget {
     this.text, {
     super.key,
     required this.style,
+    required this.accent,
     this.onTap,
-    this.linkColor,
     this.mentions = const [],
-    this.mentionColor,
   });
 
   final String text;
   final TextStyle style;
   final ValueChanged<Uri>? onTap;
 
-  /// The addresses' colour; null = the text's.
-  final Color? linkColor;
+  /// The colour of addresses and mentions.
+  final Color accent;
   final List<TikumMention> mentions;
-
-  /// The mentions' colour; null = the text's.
-  final Color? mentionColor;
 
   @override
   State<TikumLinkText> createState() => _TikumLinkTextState();
@@ -978,12 +923,12 @@ typedef _TextPart = ({int start, int end, Uri? uri, int mention});
 class _TikumLinkTextState extends State<TikumLinkText> {
   TextStyle get _linkStyle => TextStyle(
     decoration: TextDecoration.underline,
-    color: widget.linkColor,
-    decorationColor: widget.linkColor,
+    color: widget.accent,
+    decorationColor: widget.accent,
   );
 
   TextStyle get _mentionStyle =>
-      TextStyle(color: widget.mentionColor, fontWeight: FontWeight.w600);
+      TextStyle(color: widget.accent, fontWeight: FontWeight.w600);
 
   final _recognizers = <TapGestureRecognizer>[];
 
@@ -1009,8 +954,7 @@ class _TikumLinkTextState extends State<TikumLinkText> {
   void didUpdateWidget(TikumLinkText oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.text != widget.text ||
-        oldWidget.linkColor != widget.linkColor ||
-        oldWidget.mentionColor != widget.mentionColor ||
+        oldWidget.accent != widget.accent ||
         !listEquals(_places(oldWidget.mentions), _places(widget.mentions)) ||
         (oldWidget.onTap == null) != (widget.onTap == null)) {
       _disposeRecognizers();
@@ -1188,10 +1132,6 @@ class TikumSystemMessage extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Chat header
-// ---------------------------------------------------------------------------
 
 /// Chat app bar. Includes top safe-area padding, and grows with large text
 /// ([tikumBarSize]). [avatar] e.g. TikumAvatar
@@ -1405,10 +1345,6 @@ class TikumChatHeader extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Pinned message
-// ---------------------------------------------------------------------------
-
 /// The room's pinned message above the chat's messages: a full-width
 /// Surface bar with a pin, the sender's [name] in accent text and one line
 /// of [text]. Tapping it ([onTap]) shows the message; [onUnpin] adds an
@@ -1512,10 +1448,6 @@ class TikumPinnedMessage extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Composer
-// ---------------------------------------------------------------------------
 
 /// Message composer. Includes bottom safe-area padding, which gives way to
 /// the keyboard (10 above and below the field while it's open). The field
@@ -1673,11 +1605,27 @@ class TikumComposer extends StatelessWidget {
           curve: TikumMotion.enter,
           alignment: Alignment.bottomCenter,
           child: edit != null
-              ? _EditBar(text: edit, compact: compact, onCancel: onCancelEdit)
-              : quote != null
-              ? _ReplyBar(
-                  quote: quote,
+              ? _ComposerBar(
+                  semanticsLabel: 'Edit message: $edit',
+                  icon: TikumIcons.pencil,
+                  title: 'Edit message',
+                  titleColor: context.colors.accent,
+                  text: edit,
                   compact: compact,
+                  cancelLabel: 'Cancel edit',
+                  onCancel: onCancelEdit,
+                )
+              : quote != null
+              ? _ComposerBar(
+                  semanticsLabel: 'Replying to ${quote.name}: ${quote.text}',
+                  title: quote.name,
+                  titleColor: _nameColor(
+                    context,
+                    quote.color ?? context.colors.accent,
+                  ),
+                  text: quote.text,
+                  compact: compact,
+                  cancelLabel: 'Cancel reply',
                   onCancel: onCancelReply,
                 )
               : const SizedBox(width: double.infinity),
@@ -2060,10 +2008,6 @@ class _AddMoreTile extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Message request card
-// ---------------------------------------------------------------------------
 
 /// Message request: sender and message, then a perforation and Block /
 /// Delete / Accept actions.

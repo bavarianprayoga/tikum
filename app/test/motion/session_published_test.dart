@@ -86,7 +86,6 @@ Future<void> _showsOnce(WidgetTester tester) async {
 
 void main() {
   group('Session published', () {
-    // It showed on the page that was leaving, went with it and came back.
     // Every way in goes through the app's own router and Create.
     for (final (way, open) in <(String, Future<void> Function(WidgetTester))>[
       // The draft has the new session's id, so the session is there already

@@ -7,6 +7,7 @@ import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
+import '../../core/widgets/chat_widgets.dart' show TikumCheckCircle;
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
@@ -19,17 +20,6 @@ import 'chat_navigation.dart' show retryFailed;
 
 /// All my friends (GET /friends without a session).
 final _allFriendsProvider = friendsProvider('');
-
-List<FriendEntry> _filter(List<FriendEntry> friends, String query) {
-  final q = query.trim().toLowerCase();
-  if (q.isEmpty) return friends;
-  return [
-    for (final f in friends)
-      if (f.user.name.toLowerCase().contains(q) ||
-          f.user.username.toLowerCase().contains(q))
-        f,
-  ];
-}
 
 /// A tappable [TikumUserRow].
 class _TapRow extends StatelessWidget {
@@ -120,7 +110,7 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(_allFriendsProvider);
     final friends = async.value;
-    final shown = friends == null ? null : _filter(friends, _query);
+    final shown = friends?.where((f) => f.user.matches(_query)).toList();
 
     return Scaffold(
       appBar: const TikumPageHeader(
@@ -270,7 +260,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
               u.id,
           };
     final friends = async.value?.where((f) => !members.contains(f.id)).toList();
-    final shown = friends == null ? null : _filter(friends, _query);
+    final shown = friends?.where((f) => f.user.matches(_query)).toList();
     // Someone checked can leave the list when the current friends replace the
     // kept ones: they have no row to uncheck, and the API would refuse all.
     final selected = [
@@ -322,7 +312,9 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
                     photoUrl: f.user.photoUrl,
                     name: f.user.name,
                     subtitle: '@${f.user.username}',
-                    trailing: _CheckCircle(checked: _selected.contains(f.id)),
+                    trailing: TikumCheckCircle(
+                      checked: _selected.contains(f.id),
+                    ),
                   ),
                 ),
               ),
@@ -336,31 +328,6 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
         primaryBusy: _saving && !_done,
         primaryDone: _done,
       ),
-    );
-  }
-}
-
-class _CheckCircle extends StatelessWidget {
-  const _CheckCircle({required this.checked});
-
-  final bool checked;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 24,
-      height: 24,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: checked ? context.colors.ink : context.colors.surface,
-        border: checked
-            ? null
-            : Border.all(color: context.colors.border, width: 1.5),
-      ),
-      child: checked
-          ? TikumIcon(TikumIcons.check, size: 16, color: context.colors.onInk)
-          : null,
     );
   }
 }

@@ -11,7 +11,6 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
-import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/skeleton.dart';
@@ -30,7 +29,7 @@ class ProfileScreen extends ConsumerWidget {
 
     final Widget? body;
     if (me != null) {
-      body = _ProfileBody(me: me, onEdit: () => context.push('/profile/edit'));
+      body = _ProfileBody(me: me);
     } else if (meAsync.hasError) {
       body = TikumLoadError(
         title: "Couldn't load your profile",
@@ -58,10 +57,9 @@ class ProfileScreen extends ConsumerWidget {
 }
 
 class _ProfileBody extends ConsumerWidget {
-  const _ProfileBody({required this.me, required this.onEdit});
+  const _ProfileBody({required this.me});
 
   final Me me;
-  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,7 +76,7 @@ class _ProfileBody extends ConsumerWidget {
             photoUrl: me.photoUrl,
             name: me.name,
             username: '@${me.username}',
-            onEditProfile: onEdit,
+            onEditProfile: () => context.push('/profile/edit'),
             onShareProfile: () => shareProfile(
               context,
               id: me.id,
@@ -109,21 +107,7 @@ class _ProfileBody extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const TikumSectionTitle('Interests'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final c in me.interests)
-                      TikumChip(
-                        label: c.name,
-                        selected: true,
-                        style: TikumChipStyle.category,
-                        size: TikumChipSize.small,
-                        categorySlug: c.slug,
-                        onTap: null,
-                      ),
-                  ],
-                ),
+                interestChips(me.interests),
               ],
             ),
           if (hosting.isNotEmpty)

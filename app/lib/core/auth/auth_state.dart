@@ -142,6 +142,20 @@ final RegExp _usernamePattern = RegExp(r'^[a-z0-9][a-z0-9._]{2,29}$');
 /// Whether [username] (lowercase, without @) passes POST /me's rule.
 bool isValidUsername(String username) => _usernamePattern.hasMatch(username);
 
+/// What's wrong with a trimmed [name], or null.
+String? nameErrorFor(String name) => name.isEmpty
+    ? nameRequiredMessage
+    : name.length > 50
+    ? nameTooLongMessage
+    : null;
+
+/// What's wrong with [username] (lowercase, without @), or null.
+String? usernameErrorFor(String username) => username.isEmpty
+    ? usernameRequiredMessage
+    : isValidUsername(username)
+    ? null
+    : invalidUsernameMessage;
+
 /// The username onboarding offers for [name]: its letters and digits in
 /// lowercase, up to 30 ("Alvin Wijaya" → `alvinwijaya`). Empty when fewer
 /// than 3 are left.
@@ -168,6 +182,14 @@ const String rateLimitedMessage =
     'Too many tries. Wait a minute and try again.';
 const String codeResentMessage = 'New code sent';
 const String authFailedMessage = 'Something went wrong. Try again.';
+
+/// The message of an [AuthFailure] that any auth call can end in.
+String _failureMessage(AuthFailure failure) => switch (failure) {
+  AuthFailure.rateLimited => rateLimitedMessage,
+  AuthFailure.network => connectionErrorMessage,
+  _ => authFailedMessage,
+};
+
 const String googleUnavailableMessage =
     "Google sign-in isn't available yet. Use your email and password.";
 
@@ -248,9 +270,7 @@ class AuthNotifier extends Notifier<AuthState> {
         return switch (failure) {
           AuthFailure.invalidCredentials => wrongPasswordMessage,
           AuthFailure.emailNotConfirmed => emailNotConfirmedMessage,
-          AuthFailure.rateLimited => rateLimitedMessage,
-          AuthFailure.network => connectionErrorMessage,
-          _ => authFailedMessage,
+          _ => _failureMessage(failure),
         };
       }
     }
@@ -327,9 +347,7 @@ class AuthNotifier extends Notifier<AuthState> {
         if (failure != AuthFailure.samePassword) {
           return switch (failure) {
             AuthFailure.invalidCode => invalidCodeMessage,
-            AuthFailure.rateLimited => rateLimitedMessage,
-            AuthFailure.network => connectionErrorMessage,
-            _ => authFailedMessage,
+            _ => _failureMessage(failure),
           };
         }
       }
@@ -344,11 +362,7 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       await _gateway?.resendSignUpCode(email.trim());
     } on AuthFailure catch (failure) {
-      return switch (failure) {
-        AuthFailure.rateLimited => rateLimitedMessage,
-        AuthFailure.network => connectionErrorMessage,
-        _ => authFailedMessage,
-      };
+      return _failureMessage(failure);
     }
     return null;
   }
@@ -384,11 +398,7 @@ class AuthNotifier extends Notifier<AuthState> {
         redirectTo: authCallbackUrl,
       );
     } on AuthFailure catch (failure) {
-      return switch (failure) {
-        AuthFailure.rateLimited => rateLimitedMessage,
-        AuthFailure.network => connectionErrorMessage,
-        _ => authFailedMessage,
-      };
+      return _failureMessage(failure);
     }
     return null;
   }
@@ -404,9 +414,7 @@ class AuthNotifier extends Notifier<AuthState> {
       return switch (failure) {
         AuthFailure.weakPassword => weakPasswordMessage,
         AuthFailure.samePassword => samePasswordMessage,
-        AuthFailure.rateLimited => rateLimitedMessage,
-        AuthFailure.network => connectionErrorMessage,
-        _ => authFailedMessage,
+        _ => _failureMessage(failure),
       };
     }
     await _notePasswordChanged();

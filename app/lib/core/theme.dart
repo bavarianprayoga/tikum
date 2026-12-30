@@ -117,7 +117,6 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
     alertText: Color(0xFFF26B7A),
   );
 
-  /// Light mode.
   static const light = TikumPalette(
     canvas: Color(0xFFF7F5EF),
     surface: Color(0xFFFFFFFF),
@@ -171,37 +170,25 @@ class TikumPalette extends ThemeExtension<TikumPalette> {
 
   @override
   TikumPalette copyWith({
-    Color? canvas,
-    Color? surface,
-    Color? surfaceMuted,
-    Color? ink,
-    Color? inkMuted,
-    Color? inkSubtle,
-    Color? onInk,
-    Color? border,
-    Color? borderStrong,
-    Color? alertSubtle,
     Color? accent,
-    Color? onAccent,
     Color? accentOnInk,
     Color? readTickOnAccent,
-    Color? alertText,
   }) => TikumPalette(
-    canvas: canvas ?? this.canvas,
-    surface: surface ?? this.surface,
-    surfaceMuted: surfaceMuted ?? this.surfaceMuted,
-    ink: ink ?? this.ink,
-    inkMuted: inkMuted ?? this.inkMuted,
-    inkSubtle: inkSubtle ?? this.inkSubtle,
-    onInk: onInk ?? this.onInk,
-    border: border ?? this.border,
-    borderStrong: borderStrong ?? this.borderStrong,
-    alertSubtle: alertSubtle ?? this.alertSubtle,
+    canvas: canvas,
+    surface: surface,
+    surfaceMuted: surfaceMuted,
+    ink: ink,
+    inkMuted: inkMuted,
+    inkSubtle: inkSubtle,
+    onInk: onInk,
+    border: border,
+    borderStrong: borderStrong,
+    alertSubtle: alertSubtle,
     accent: accent ?? this.accent,
-    onAccent: onAccent ?? this.onAccent,
+    onAccent: onAccent,
     accentOnInk: accentOnInk ?? this.accentOnInk,
     readTickOnAccent: readTickOnAccent ?? this.readTickOnAccent,
-    alertText: alertText ?? this.alertText,
+    alertText: alertText,
   );
 
   // By value: tikumTheme builds a new palette on every call, and ThemeData
@@ -560,27 +547,16 @@ ThemeData tikumTheme([
           accent: accent.deep,
           accentOnInk: accent.light,
         );
-  final scheme = isDark
-      ? ColorScheme.dark(
-          primary: palette.accent,
-          onPrimary: palette.onAccent,
-          secondary: palette.accent,
-          onSecondary: palette.onAccent,
-          surface: palette.surface,
-          onSurface: palette.ink,
-          error: TikumColors.alert,
-          onError: TikumColors.onColor,
-        )
-      : ColorScheme.light(
-          primary: palette.accent,
-          onPrimary: palette.onAccent,
-          secondary: palette.accent,
-          onSecondary: palette.onAccent,
-          surface: palette.surface,
-          onSurface: palette.ink,
-          error: TikumColors.alert,
-          onError: TikumColors.onColor,
-        );
+  final scheme = (isDark ? ColorScheme.dark : ColorScheme.light)(
+    primary: palette.accent,
+    onPrimary: palette.onAccent,
+    secondary: palette.accent,
+    onSecondary: palette.onAccent,
+    surface: palette.surface,
+    onSurface: palette.ink,
+    error: TikumColors.alert,
+    onError: TikumColors.onColor,
+  );
   final base = ThemeData(brightness: brightness, fontFamily: TikumFonts.sans);
   return ThemeData(
     brightness: brightness,
@@ -591,7 +567,6 @@ ThemeData tikumTheme([
     textTheme: base.textTheme.apply(
       bodyColor: palette.ink,
       displayColor: palette.ink,
-      fontFamily: TikumFonts.sans,
     ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: palette.accent,

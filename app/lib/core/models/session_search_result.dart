@@ -12,9 +12,4 @@ class SessionSearchResult {
 
   final int total;
   final List<Session> sessions;
-
-  Json toJson() => {
-    'items': sessions.map((s) => s.toJson()).toList(),
-    'total': total,
-  };
 }

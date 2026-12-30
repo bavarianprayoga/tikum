@@ -24,11 +24,6 @@ class HomeSection {
     'hosts_joined' => "From hosts of sessions you've joined",
     _ => 'Sessions',
   };
-
-  Json toJson() => {
-    'key': key,
-    'items': sessions.map((s) => s.toJson()).toList(),
-  };
 }
 
 /// GET /home.
@@ -53,9 +48,4 @@ class HomeFeed {
     }
     return null;
   }
-
-  Json toJson() => {
-    'happening_now': happeningNow?.toJson(),
-    'sections': sections.map((s) => s.toJson()).toList(),
-  };
 }

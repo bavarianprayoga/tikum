@@ -1,9 +1,5 @@
 part of 'chat_widgets.dart';
 
-// ---------------------------------------------------------------------------
-// Long-press focus view
-// ---------------------------------------------------------------------------
-
 /// One row of the focus view's menu: a 20px leading icon and the label.
 /// [alert] rows (Unsend, Delete, Report) are in the palette's alertText.
 /// [onSelected] runs once the view has closed.
@@ -613,10 +609,6 @@ class _FocusMenu extends StatelessWidget {
     ],
   );
 }
-
-// ---------------------------------------------------------------------------
-// Reaction flight
-// ---------------------------------------------------------------------------
 
 /// Flies [emoji] from [from] (global) to the reaction chip's spot, which
 /// [to] gives in global coordinates each frame (null: where it last was):

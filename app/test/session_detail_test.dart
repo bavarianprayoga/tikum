@@ -329,7 +329,6 @@ void main() {
     expect(transport.sessionGets, 2);
   });
 
-  // It stayed open, without a way out, for as long as the page reloaded.
   testWidgets("s11: Leave closes when a reload under way doesn't end", (
     tester,
   ) async {

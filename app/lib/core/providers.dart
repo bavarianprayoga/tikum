@@ -21,7 +21,6 @@ import 'api/media_uploader.dart'
         PickedImage,
         PickedMedia,
         PickedVideo,
-        ProgressMediaUploader,
         maxChatMediaBytes,
         maxVideoSeconds,
         mediaUploaderProvider;
@@ -1714,7 +1713,6 @@ class ChatActions {
 
 final chatActionsProvider = Provider<ChatActions>((ref) => ChatActions(ref));
 
-/// Where an [OutgoingMessage] is.
 enum OutgoingStatus { sending, sent, failed }
 
 /// A message written on this device that the chat's messages don't have
@@ -2191,19 +2189,13 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
           final stored = o.uploaded[media];
           if (stored != null) return stored;
           final fields = {'chat_room_id': chatId, 'message_id': o.id};
-          final path = uploader is ProgressMediaUploader
-              ? await uploader.uploadWithProgress(
-                  media,
-                  purpose: 'chat_media',
-                  fields: fields,
-                  onProgress: (sent, of) =>
-                      report(of > 0 ? size(media) * sent / of : 0),
-                )
-              : await uploader.upload(
-                  media,
-                  purpose: 'chat_media',
-                  fields: fields,
-                );
+          final path = await uploader.upload(
+            media,
+            purpose: 'chat_media',
+            fields: fields,
+            onProgress: (sent, of) =>
+                report(of > 0 ? size(media) * sent / of : 0),
+          );
           o.uploaded[media] = path;
           unawaited(_save());
           done += size(media);
@@ -2530,14 +2522,6 @@ final chatUploadProvider =
 
 // ---------------------------------------------------------------- notifications
 
-/// The GET /notifications query for one group of [tab]
-/// (notifications.md § GET /notifications).
-Map<String, String> notificationsQuery(
-  String tab, {
-  required bool needsAction,
-  String? cursor,
-}) => {'tab': tab, 'needs_action': '$needsAction', 'cursor': ?cursor};
-
 /// One tab of the Notifications screen, as the screen loads it with two
 /// calls at the same time: `needs_action=true` (every page) for "Waiting for
 /// you", and the first page of `needs_action=false`; [loadMore] appends the
@@ -2562,11 +2546,7 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
     final keep = await showCopy(key, (json, _) => _decode(json));
     final api = ref.watch(apiProvider);
     final [needsAction, rest] = await Future.wait([
-      _allPages(
-        api,
-        '/notifications',
-        notificationsQuery(tab, needsAction: true),
-      ),
+      _allPages(api, '/notifications', {'tab': tab, 'needs_action': 'true'}),
       _page(api),
     ]);
     final json = {'needs_action': needsAction, 'rest': rest};
@@ -2592,7 +2572,7 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsTab>
   /// One page of the other notifications, the first without a [cursor].
   Future<Object?> _page(TikumApi api, {String? cursor}) => api.get(
     '/notifications',
-    query: notificationsQuery(tab, needsAction: false, cursor: cursor),
+    query: {'tab': tab, 'needs_action': 'false', 'cursor': ?cursor},
   );
 
   /// Appends the next page of the other notifications, if there is one.
@@ -2642,7 +2622,6 @@ final unreadNotificationsCountProvider = FutureProvider<int>((ref) async {
   return tab.unreadTotal;
 });
 
-/// Marking notifications read.
 class NotificationActions {
   NotificationActions(this._ref);
 
@@ -2812,26 +2791,6 @@ final blockedUsersProvider = _kept<List<BlockedUser>>(
   (json, _) => asJsonList(json).map(BlockedUser.fromJson).toList(),
 );
 
-/// The POST /reports body (social.md § POST /reports): one target,
-/// `hide_session` and `block_user` only when set.
-Map<String, Object?> reportBody({
-  required String reason,
-  String? details,
-  String? messageId,
-  String? sessionId,
-  String? userId,
-  bool blockUser = false,
-  bool hideSession = false,
-}) => {
-  'reason': reason,
-  'details': ?details,
-  'message_id': ?messageId,
-  'session_id': ?sessionId,
-  'user_id': ?userId,
-  if (hideSession) 'hide_session': true,
-  if (blockUser) 'block_user': true,
-};
-
 /// A message report was sent, but the block after it failed.
 const String blockAfterReportFailedMessage =
     "Report sent, but we couldn't block them. Try again.";
@@ -2931,15 +2890,15 @@ class SocialActions {
   }) async {
     await _api.post(
       '/reports',
-      body: reportBody(
-        reason: reason,
-        details: details,
-        messageId: messageId,
-        sessionId: sessionId,
-        userId: userId,
-        blockUser: alsoBlock && userId != null,
-        hideSession: hideSession && sessionId != null,
-      ),
+      body: {
+        'reason': reason,
+        'details': ?details,
+        'message_id': ?messageId,
+        'session_id': ?sessionId,
+        'user_id': ?userId,
+        if (hideSession && sessionId != null) 'hide_session': true,
+        if (alsoBlock && userId != null) 'block_user': true,
+      },
     );
     final blockId = blockUserId;
     if (alsoBlock && userId == null && blockId != null) {
@@ -3004,13 +2963,6 @@ final notificationSettingsProvider = FutureProvider<List<NotificationSetting>>((
   return asItems(json).map(NotificationSetting.fromJson).toList();
 });
 
-/// The PUT /me/notification-settings body: `{items: [{type, is_enabled}]}`.
-Map<String, Object?> notificationSettingsBody(
-  List<NotificationSetting> settings,
-) => {
-  'items': [for (final s in settings) s.toJson()],
-};
-
 /// The keys kept in [displayPrefsProvider] (its allowList; reading any
 /// other key throws).
 const displayPrefsKeys = {'theme', 'text_size', 'accent'};
@@ -3021,6 +2973,14 @@ const displayPrefsKeys = {'theme', 'text_size', 'accent'};
 final displayPrefsProvider = Provider<SharedPreferencesWithCache?>(
   (ref) => null,
 );
+
+/// Saves a display setting on the device. When that fails, the setting still
+/// applies for this session.
+Future<void> _savePref(Ref ref, String key, String value) async {
+  try {
+    await ref.read(displayPrefsProvider)?.setString(key, value);
+  } on Object catch (_) {}
+}
 
 const _textSizes = {'small', 'default', 'large', 'extra_large'};
 
@@ -3035,13 +2995,9 @@ class TextSizeNotifier extends Notifier<String> {
   }
 
   /// Applies [textSize] at once, then saves it on the device.
-  Future<void> set(String textSize) async {
+  Future<void> set(String textSize) {
     state = textSize;
-    try {
-      await ref.read(displayPrefsProvider)?.setString('text_size', textSize);
-    } on Object catch (_) {
-      // The size still applies for this session; it just isn't saved.
-    }
+    return _savePref(ref, 'text_size', textSize);
   }
 }
 
@@ -3076,13 +3032,9 @@ class ThemeNotifier extends Notifier<String> {
   }
 
   /// Applies [theme] at once, then saves it on the device.
-  Future<void> set(String theme) async {
+  Future<void> set(String theme) {
     state = theme;
-    try {
-      await ref.read(displayPrefsProvider)?.setString('theme', theme);
-    } on Object catch (_) {
-      // The theme still applies for this session; it just isn't saved.
-    }
+    return _savePref(ref, 'theme', theme);
   }
 }
 
@@ -3101,13 +3053,9 @@ class AccentNotifier extends Notifier<TikumAccent> {
   }
 
   /// Applies [accent] at once, then saves it on the device.
-  Future<void> set(TikumAccent accent) async {
+  Future<void> set(TikumAccent accent) {
     state = accent;
-    try {
-      await ref.read(displayPrefsProvider)?.setString('accent', accent.name);
-    } on Object catch (_) {
-      // The accent still applies for this session; it just isn't saved.
-    }
+    return _savePref(ref, 'accent', accent.name);
   }
 }
 
@@ -3155,7 +3103,9 @@ class SettingsActions {
     try {
       final json = await _api.put(
         '/me/notification-settings',
-        body: notificationSettingsBody(settings),
+        body: {
+          'items': [for (final s in settings) s.toJson()],
+        },
       );
       return asItems(json).map(NotificationSetting.fromJson).toList();
     } finally {

@@ -2,7 +2,8 @@ import 'json.dart';
 
 /// Helper text per category slug: example activities, shown in onboarding
 /// and on the Discover category cards (reference-data.md § Category rules).
-/// App copy: the API sends only `{id, name, slug}`.
+/// App copy: the API sends only `{id, name, slug}`. People's avatar colours
+/// follow this order (participant_avatars.dart).
 const Map<String, String> categoryActivities = {
   'sports': 'Badminton, futsal, running, hiking',
   'games': 'Video games, board games, chess',

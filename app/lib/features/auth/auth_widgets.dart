@@ -117,9 +117,7 @@ class LogoDots extends ColorMapper {
 
 /// Line, "or", line (gap 12).
 class TikumOrDivider extends StatelessWidget {
-  const TikumOrDivider({super.key, this.label = 'or'});
-
-  final String label;
+  const TikumOrDivider({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -134,7 +132,7 @@ class TikumOrDivider extends StatelessWidget {
         line,
         const SizedBox(width: 12),
         Text(
-          label,
+          'or',
           style: TikumText.body13.copyWith(color: context.colors.inkMuted),
         ),
         const SizedBox(width: 12),
@@ -150,12 +148,12 @@ class TikumAuthFooter extends StatelessWidget {
     super.key,
     required this.prompt,
     required this.link,
-    this.onLink,
+    required this.onLink,
   });
 
   final String prompt;
   final String link;
-  final VoidCallback? onLink;
+  final VoidCallback onLink;
 
   static const _radius = BorderRadius.all(Radius.circular(8));
 
@@ -173,7 +171,6 @@ class TikumAuthFooter extends StatelessWidget {
         const SizedBox(width: 4),
         Semantics(
           button: true,
-          enabled: onLink != null,
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -214,12 +211,12 @@ class TikumGoogleButton extends StatelessWidget {
   const TikumGoogleButton({
     super.key,
     required this.onPressed,
-    this.label = 'Sign in with Google',
     this.busy = false,
   });
 
+  static const _label = 'Sign in with Google';
+
   final VoidCallback? onPressed;
-  final String label;
 
   /// Google's window is open or its answer is on the way: a spinner stands
   /// in for the logo.
@@ -233,7 +230,7 @@ class TikumGoogleButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: label,
+      label: _label,
       value: busy ? 'Loading' : null,
       onTap: onPressed,
       excludeSemantics: true,
@@ -267,7 +264,7 @@ class TikumGoogleButton extends StatelessWidget {
                   const SizedBox(width: 12),
                   Flexible(
                     child: Text(
-                      label,
+                      _label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TikumText.body15Medium.copyWith(

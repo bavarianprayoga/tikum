@@ -1,9 +1,5 @@
 part of 'chat_widgets.dart';
 
-// ---------------------------------------------------------------------------
-// Chat message
-// ---------------------------------------------------------------------------
-
 /// Where my message is, shown as an icon after its time: a clock while it
 /// goes out, ✓ once stored, ✓✓ once read, an alert when it wasn't sent.
 enum TikumMessageStatus {
@@ -378,29 +374,19 @@ class TikumChatBubble extends StatelessWidget {
       return _thumb(0, width, width * 180 / _mediaWidth);
     }
     final cell = (width - 4) / 2;
-    if (media.length == 2) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _thumb(0, cell, cell * 152 / 114),
-          const SizedBox(width: 4),
-          _thumb(1, cell, cell * 152 / 114),
-        ],
-      );
-    }
+    Widget pair(int first, double height) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _thumb(first, cell, height),
+        const SizedBox(width: 4),
+        _thumb(first + 1, cell, height),
+      ],
+    );
+    if (media.length == 2) return pair(0, cell * 152 / 114);
     final rows = <Widget>[];
     for (var i = 0; i < media.length; i += 2) {
       if (i + 1 < media.length) {
-        rows.add(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _thumb(i, cell, cell),
-              const SizedBox(width: 4),
-              _thumb(i + 1, cell, cell),
-            ],
-          ),
-        );
+        rows.add(pair(i, cell));
       } else {
         rows.add(_thumb(i, width, cell));
       }
@@ -500,9 +486,8 @@ class TikumChatBubble extends StatelessWidget {
         text ?? '',
         style: style,
         onTap: onLinkTap,
-        linkColor: isMe ? context.colors.onAccent : context.colors.accent,
+        accent: isMe ? context.colors.onAccent : context.colors.accent,
         mentions: mentions,
-        mentionColor: isMe ? context.colors.onAccent : context.colors.accent,
       );
     }
     return _MetaFlow(
@@ -746,9 +731,7 @@ class TikumChatBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.hasBoundedWidth
-            ? constraints.maxWidth
-            : 412.0;
+        final width = constraints.maxWidth;
         final retry = isMe && onRetry != null;
         final indent = !isMe && showAvatar ? avatarIndent : 0.0;
         final available = width - indent - (retry ? 48 : 0);
@@ -1260,9 +1243,7 @@ class _RenderMetaFlow extends RenderBox
       defaultPaint(context, offset);
 }
 
-// ---------------------------------------------------------------------------
-// Replies and reactions
-// ---------------------------------------------------------------------------
+// Replies and reactions.
 
 /// The quoted message of a reply: who wrote it and its text ("Photo",
 /// "Message unsent", "Message removed by Tikum"). [onTap] jumps to it.
@@ -1294,13 +1275,12 @@ class TikumMention {
   final VoidCallback? onTap;
 }
 
-/// One emoji on a message: how many chose it, and whether I did.
+/// One emoji on a message, and how many chose it.
 class TikumReactionCount {
-  const TikumReactionCount(this.emoji, this.count, {this.mine = false});
+  const TikumReactionCount(this.emoji, this.count);
 
   final String emoji;
   final int count;
-  final bool mine;
 }
 
 /// [TikumQuote] in a bubble: a tinted block with the name in its colour
@@ -1662,9 +1642,7 @@ class _ReplyIcon extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Message list parts
-// ---------------------------------------------------------------------------
+// Message list parts.
 
 /// Which way a new message comes in.
 enum TikumEntrance {

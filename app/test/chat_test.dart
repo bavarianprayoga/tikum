@@ -196,7 +196,7 @@ void main() {
     expect(find.text('Message request deleted'), findsOneWidget);
   });
 
-  // Audit B6: a second tap sent a second PATCH, whose 409 toast replaced
+  // A second tap sent a second PATCH, whose 409 toast replaced
   // "Message request deleted".
   testWidgets('a double tap on Delete deletes the request once', (
     tester,

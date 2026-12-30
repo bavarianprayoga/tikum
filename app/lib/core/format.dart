@@ -242,10 +242,7 @@ String? relativeDaySubtitle(DateTime time, {DateTime? now}) {
 }
 
 /// Query value for `date`: "2025-11-15".
-String dateParam(DateTime time) {
-  final j = toJakarta(time);
-  return '${j.year.toString().padLeft(4, '0')}-${_two(j.month)}-${_two(j.day)}';
-}
+String dateParam(DateTime time) => jakartaIso(time).substring(0, 10);
 
 // ---------------------------------------------------------------- other
 
@@ -371,8 +368,6 @@ String durationLabel(int seconds) {
   final s = seconds < 0 ? 0 : seconds;
   return '${s ~/ 60}:${_two(s % 60)}';
 }
-
-// ---------------------------------------------------------------- milestone 5
 
 /// "1 mutual friend", "2 mutual friends", or null for none.
 String? mutualFriendsLabel(int count) {

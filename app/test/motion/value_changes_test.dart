@@ -19,7 +19,7 @@ final _png = base64Decode(
 
 /// Picks [_png]; each upload waits for [answer] and reports through the
 /// captured [onProgress].
-class _FakeUploader implements ProgressMediaUploader {
+class _FakeUploader implements MediaUploader {
   Completer<String> answer = Completer<String>();
   UploadProgress? onProgress;
 
@@ -30,7 +30,7 @@ class _FakeUploader implements ProgressMediaUploader {
   }) async => PickedImage(_png, 'image/png');
 
   @override
-  Future<String> uploadWithProgress(
+  Future<String> upload(
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
@@ -39,13 +39,6 @@ class _FakeUploader implements ProgressMediaUploader {
     this.onProgress = onProgress;
     return answer.future;
   }
-
-  @override
-  Future<String> upload(
-    PickedMedia media, {
-    required String purpose,
-    Map<String, String> fields = const {},
-  }) => uploadWithProgress(media, purpose: purpose, fields: fields);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

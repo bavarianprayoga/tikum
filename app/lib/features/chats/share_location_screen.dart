@@ -223,17 +223,7 @@ class _ShareLocationScreenState extends ConsumerState<ShareLocationScreen> {
               fit: StackFit.expand,
               children: [
                 _mapView(),
-                IgnorePointer(
-                  child: Center(
-                    child: Transform.translate(
-                      offset: Offset(
-                        0,
-                        TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
-                      ),
-                      child: TikumMapPin(lifted: _moving),
-                    ),
-                  ),
-                ),
+                IgnorePointer(child: TikumCenteredMapPin(lifted: _moving)),
                 Positioned(
                   left: 8,
                   top: 0,

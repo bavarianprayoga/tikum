@@ -78,24 +78,6 @@ class UserProfile {
     return 'Friends with ${names.join(', ')} and '
         '$others ${others == 1 ? 'other' : 'others'}';
   }
-
-  Json toJson() => {
-    'id': user.id,
-    'username': user.username,
-    'name': user.name,
-    'photo_path': user.photoPath,
-    'photo_url': user.photoUrl,
-    'relationship': user.relationship.code,
-    'interests': interests.map((c) => c.toJson()).toList(),
-    'hosted_count': hostedCount,
-    'attended_count': attendance.attended,
-    'attendance_recorded_count': attendance.recorded,
-    'friends_count': friendsCount,
-    'mutual_friends_count': mutualFriendsCount,
-    'mutual_friends': mutualFriends.map((f) => f.toJson()).toList(),
-    'friendship': friendship?.toJson(),
-    'hosting_soon': hostingSoon.map((s) => s.toJson()).toList(),
-  };
 }
 
 /// A person on Add friends: an item of GET /users?q= (ProfileSummary plus

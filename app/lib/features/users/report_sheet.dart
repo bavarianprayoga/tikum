@@ -25,9 +25,32 @@ const String blockEffectMessage =
     "They can't message you, and you won't see each other's sessions. Group "
     'and session chats stay as they are.';
 
-/// The block dialogs' body.
 const String blockDialogMessage =
     '$blockEffectMessage You can unblock them in Settings.';
+
+/// "Block Bima?" over a chat that stays open.
+void confirmBlock(BuildContext context, WidgetRef ref, ProfileSummary person) {
+  showTikumDialog<void>(
+    context,
+    builder: (dialogContext) => TikumDialog(
+      title: 'Block ${person.firstName}?',
+      body: blockDialogMessage,
+      confirmLabel: 'Block',
+      onConfirm: () async {
+        Navigator.of(dialogContext).pop();
+        try {
+          await ref.read(socialActionsProvider).block(person.id);
+        } on TikumApiException catch (e) {
+          if (context.mounted) showTikumToast(context, e.message);
+          return;
+        }
+        if (context.mounted) {
+          showTikumToast(context, '${person.firstName} blocked');
+        }
+      },
+    ),
+  );
+}
 
 /// The thing a report is about. [id] is the session id, the message id or
 /// the user id.

@@ -12,13 +12,11 @@ class TikumIconSwitcher extends StatelessWidget {
     super.key,
     required this.value,
     required this.child,
-    this.alignment = Alignment.center,
   });
 
   /// What [child] shows; a change of it starts the change.
   final Object? value;
   final Widget child;
-  final AlignmentGeometry alignment;
 
   static const double _smallest = 0.6;
   static const double _blur = 3;
@@ -33,7 +31,7 @@ class TikumIconSwitcher extends StatelessWidget {
       switchInCurve: TikumMotion.standard,
       switchOutCurve: TikumMotion.standard,
       layoutBuilder: (current, previous) =>
-          Stack(alignment: alignment, children: [...previous, ?current]),
+          Stack(alignment: Alignment.center, children: [...previous, ?current]),
       transitionBuilder: (child, animation) {
         // The leaving icon takes no taps and isn't read out.
         final leaving = child.key != key;

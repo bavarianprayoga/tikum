@@ -42,10 +42,6 @@ final _stubWhen13 = TikumText.tag12.copyWith(
   color: TikumColors.onColor,
 );
 
-// ---------------------------------------------------------------------------
-// Perforation
-// ---------------------------------------------------------------------------
-
 /// Ticket tear line: a dashed Ink line with a 14px notch at each end.
 /// Horizontal = full width x 14; vertical = 14 x full height.
 /// [notchColor] is the colour behind the card (Canvas by default).
@@ -150,13 +146,8 @@ class _PerforationPainter extends CustomPainter {
       oldDelegate.lineColor != lineColor;
 }
 
-// ---------------------------------------------------------------------------
-// Slot meter
-// ---------------------------------------------------------------------------
-
 /// One hole per slot (max 10 holes; above 10 slots the holes fill
-/// proportionally). [minLabel] / [reservedLabel] are shown after a " · ",
-/// e.g. minLabel "min 4", reservedLabel "1 reserved".
+/// proportionally).
 ///
 /// When [filled] grows by one (same [max]), the newly filled hole is
 /// "punched": it shrinks to half and springs back over
@@ -170,17 +161,11 @@ class TikumSlotMeter extends StatefulWidget {
     required this.filled,
     required this.max,
     this.small = false,
-    this.minLabel,
-    this.reservedLabel,
-    this.showIcon = true,
   });
 
   final int filled;
   final int max;
   final bool small;
-  final String? minLabel;
-  final String? reservedLabel;
-  final bool showIcon;
 
   @override
   State<TikumSlotMeter> createState() => _TikumSlotMeterState();
@@ -246,124 +231,64 @@ class _TikumSlotMeterState extends State<TikumSlotMeter>
   Widget build(BuildContext context) {
     final filled = widget.filled;
     final max = widget.max;
-    final minLabel = widget.minLabel;
-    final reservedLabel = widget.reservedLabel;
     final holes = _holeCount(max);
     final filledHoles = _filledHoles(filled, max);
     final holeSize = widget.small ? 8.0 : 10.0;
     final stroke = widget.small ? 1.0 : 1.2;
     final fill = TikumMotion.of(context, TikumMotion.short);
-    final muted = TikumText.mono11.copyWith(color: context.colors.inkMuted);
-
-    final semantic = StringBuffer('$filled of $max spots taken');
-    if (minLabel != null) semantic.write(', $minLabel');
-    if (reservedLabel != null) semantic.write(', $reservedLabel');
-
-    final hasRest = minLabel != null || reservedLabel != null;
-    Widget count({required bool bounded}) {
-      final rest = Text.rich(
-        TextSpan(
-          children: [
-            if (minLabel != null) TextSpan(text: ' · $minLabel', style: muted),
-            if (reservedLabel != null && minLabel == null)
-              TextSpan(text: ' · $reservedLabel', style: muted),
-          ],
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-      final ticker = TikumCountTicker(
-        '$filled/$max',
-        style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
-      );
-      if (!bounded) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [ticker, if (hasRest) rest],
-        );
-      }
-      // The count takes the room first, and only text too large for even
-      // the count shrinks it to fit.
-      return LayoutBuilder(
-        builder: (context, box) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: box.maxWidth),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: ticker,
-              ),
-            ),
-            if (hasRest) Flexible(child: rest),
-          ],
-        ),
-      );
-    }
+    final count = TikumCountTicker(
+      '$filled/$max',
+      style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
+    );
 
     return Semantics(
-      label: semantic.toString(),
+      label: '$filled of $max spots taken',
       excludeSemantics: true,
-      // The count may only flex when the width is bounded (inside a Row as a
-      // non-flex child the width is unbounded).
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.showIcon) ...[
-                  const TikumIcon(TikumIcons.user, size: 14),
-                  const SizedBox(width: TikumSpace.xs),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const TikumIcon(TikumIcons.user, size: 14),
+            const SizedBox(width: TikumSpace.xs),
+            _piece(
+              context,
+              widget.heroTag,
+              'slots',
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < holes; i++) ...[
+                    if (i > 0) const SizedBox(width: 2),
+                    ScaleTransition(
+                      key: ValueKey('slot-hole-$i'),
+                      scale: i == _punched ? _scale : _whole,
+                      child: _Hole(
+                        size: holeSize,
+                        stroke: stroke,
+                        filled: i < filledHoles,
+                        duration: fill,
+                      ),
+                    ),
+                  ],
                 ],
-                _piece(
-                  context,
-                  widget.heroTag,
-                  'slots',
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < holes; i++) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        ScaleTransition(
-                          key: ValueKey('slot-hole-$i'),
-                          scale: i == _punched ? _scale : _whole,
-                          child: _Hole(
-                            size: holeSize,
-                            stroke: stroke,
-                            filled: i < filledHoles,
-                            duration: fill,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                if (constraints.hasBoundedWidth)
-                  Flexible(child: count(bounded: true))
-                else
-                  count(bounded: false),
-              ],
+              ),
             ),
-          ),
-          if (minLabel != null && reservedLabel != null)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: TikumSpace.xs,
-              children: [
-                TikumIcon(
-                  TikumIcons.users,
-                  size: 14,
-                  color: context.colors.inkMuted,
+            const SizedBox(width: 6),
+            // Text too large for the room left shrinks to fit. The count may
+            // only flex when the width is bounded (as a Row's non-flex child
+            // it isn't).
+            if (constraints.hasBoundedWidth)
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: count,
                 ),
-                Text(reservedLabel, style: muted),
-              ],
-            ),
-        ],
+              )
+            else
+              count,
+          ],
+        ),
       ),
     );
   }
@@ -399,9 +324,7 @@ class _Hole extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Shared private parts
-// ---------------------------------------------------------------------------
+// Shared private parts.
 
 /// Cover photo, BoxFit.cover. Falls back to Surface muted if the asset is missing.
 class _Photo extends StatelessWidget {
@@ -729,17 +652,11 @@ class _IconText extends StatelessWidget {
     required this.icon,
     required this.text,
     required this.style,
-    this.iconColor,
-    this.iconOpacity = 1,
   });
 
   final TikumIcons icon;
   final String text;
   final TextStyle style;
-
-  /// Defaults to the palette's inkMuted.
-  final Color? iconColor;
-  final double iconOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -753,11 +670,11 @@ class _IconText extends StatelessWidget {
     return Row(
       children: [
         Opacity(
-          opacity: iconOpacity,
+          opacity: venue ? 1 : 0.7,
           child: TikumIcon(
             icon,
             size: 14,
-            color: iconColor ?? context.colors.inkMuted,
+            color: venue ? context.colors.inkMuted : context.colors.ink,
           ),
         ),
         const SizedBox(width: TikumSpace.xs),
@@ -779,10 +696,6 @@ class _IconText extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Session card (Home, category and search lists)
-// ---------------------------------------------------------------------------
 
 /// Session ticket card. [width] inside horizontal lists; null = fill width.
 class TikumSessionCard extends StatelessWidget {
@@ -898,8 +811,6 @@ class TikumSessionCard extends StatelessWidget {
                   icon: TikumIcons.coins,
                   text: feeLabel,
                   style: TikumText.body13Medium,
-                  iconColor: context.colors.ink,
-                  iconOpacity: 0.7,
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -932,10 +843,6 @@ class TikumSessionCard extends StatelessWidget {
     return SizedBox(width: width, child: card);
   }
 }
-
-// ---------------------------------------------------------------------------
-// Session ticket (session details)
-// ---------------------------------------------------------------------------
 
 /// 18px icon + title (Medium 15) + optional detail (Regular 13 Ink muted).
 /// With [onTap] the row is a button.
@@ -1031,10 +938,8 @@ class TikumSessionTicket extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final holes = max <= 0 ? 0 : math.min(max, 10);
-    final filledHoles = max <= 10
-        ? math.max(0, math.min(filled, holes))
-        : math.max(0, math.min((filled * 10 / max).round(), 10));
+    final holes = _holeCount(max);
+    final filledHoles = _filledHoles(filled, max);
 
     return _TicketShell(
       heroTag: heroTag,
@@ -1256,10 +1161,6 @@ class TikumParticipantsStrip extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Session list row (Sessions tab)
-// ---------------------------------------------------------------------------
 
 enum TikumListStatus { upcoming, ongoing, ended, cancelled, rescheduled }
 
@@ -1595,6 +1496,7 @@ class TikumSessionListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted12 = TikumText.body12.copyWith(color: context.colors.inkMuted);
     final info = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 84),
       child: Padding(
@@ -1645,30 +1547,17 @@ class TikumSessionListRow extends StatelessWidget {
                   context,
                   heroTag,
                   'category',
-                  Text(
-                    name,
-                    style: TikumText.body12.copyWith(
-                      color: context.colors.inkMuted,
-                    ),
-                  ),
+                  Text(name, style: muted12),
                 ),
               ),
             _IconText(
               heroTag: heroTag,
               icon: TikumIcons.pin,
               text: locationLine,
-              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
+              style: muted12,
             ),
             if (distance case final km?)
-              TikumMetaRow(
-                TikumIcons.locate,
-                Text(
-                  km,
-                  style: TikumText.body12.copyWith(
-                    color: context.colors.inkMuted,
-                  ),
-                ),
-              ),
+              TikumMetaRow(TikumIcons.locate, Text(km, style: muted12)),
             _meta(context),
           ],
         ),

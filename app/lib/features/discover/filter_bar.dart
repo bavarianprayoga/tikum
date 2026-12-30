@@ -119,8 +119,6 @@ class FilterBar extends ConsumerWidget {
     return query.copyWith(timeFrom: from, timeTo: to);
   }
 
-  // --------------------------------------------------------------- build
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final count = filterCount(query);

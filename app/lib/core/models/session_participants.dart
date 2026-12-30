@@ -10,19 +10,16 @@ class ParticipantEntry {
     required this.user,
     required this.attendance,
     required this.status,
-    this.joinedAt,
     this.attended,
     this.isHost = false,
     this.mutualFriendsCount = 0,
   });
 
-  /// `{user, status, joined_at, attended, is_host, attendance,
-  /// mutual_friends_count}`.
+  /// `{user, status, attended, is_host, attendance, mutual_friends_count}`.
   factory ParticipantEntry.fromJson(Json json) => ParticipantEntry(
     user: ProfileSummary.fromJson(asJson(json['user'])),
     attendance: AttendanceRecord.fromJson(asJson(json['attendance'])),
     status: json['status'] as String,
-    joinedAt: parseTimeOrNull(json['joined_at']),
     attended: json['attended'] as bool?,
     isHost: json['is_host'] as bool? ?? false,
     mutualFriendsCount: intOrNull(json['mutual_friends_count']) ?? 0,
@@ -35,7 +32,6 @@ class ParticipantEntry {
 
   /// `pending`, `joined`, `left`, `rejected` or `expired`.
   final String status;
-  final DateTime? joinedAt;
 
   /// At this session; null until the host marks attendance.
   final bool? attended;
@@ -55,16 +51,6 @@ class ParticipantEntry {
     if (mutual <= 0) return base;
     return '$base · $mutual mutual ${mutual == 1 ? 'friend' : 'friends'}';
   }
-
-  Json toJson() => {
-    'user': user.toJson(),
-    'status': status,
-    'joined_at': timeToJson(joinedAt),
-    'attended': attended,
-    'is_host': isHost,
-    'attendance': attendance.toJson(),
-    'mutual_friends_count': mutualFriendsCount,
-  };
 }
 
 /// Someone the host or a reschedule invited (objects.md § Participant,
@@ -129,12 +115,4 @@ class SessionParticipants {
   }
 
   bool get isFull => takenCount >= maxParticipants;
-
-  Json toJson() => {
-    'requests': requests.map((e) => e.toJson()).toList(),
-    'joined': joined.map((e) => e.toJson()).toList(),
-    'reserved_slots': reservedSlots,
-    'max_participants': maxParticipants,
-    'joined_count': joined.length,
-  };
 }

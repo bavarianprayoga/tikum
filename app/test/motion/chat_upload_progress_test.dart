@@ -20,7 +20,7 @@ final _jpeg = File('assets/images/sessions/board-game-night.jpg')
     .readAsBytesSync();
 
 /// Picks one photo; each upload reports 50%, waits for [hold], then 100%.
-class _ProgressUploader implements ProgressMediaUploader {
+class _ProgressUploader implements MediaUploader {
   Completer<void>? hold;
   int uploads = 0;
 
@@ -47,13 +47,6 @@ class _ProgressUploader implements ProgressMediaUploader {
 
   @override
   Future<String> upload(
-    PickedMedia media, {
-    required String purpose,
-    Map<String, String> fields = const {},
-  }) => uploadWithProgress(media, purpose: purpose, fields: fields);
-
-  @override
-  Future<String> uploadWithProgress(
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},

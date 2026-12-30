@@ -12,7 +12,6 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
-import '../../core/widgets/inputs.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/menu.dart';
 import '../../core/widgets/rows.dart';
@@ -261,21 +260,7 @@ class _ProfileBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const TikumSectionTitle('Interests'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final c in p.interests)
-                      TikumChip(
-                        label: c.name,
-                        selected: true,
-                        style: TikumChipStyle.category,
-                        size: TikumChipSize.small,
-                        categorySlug: c.slug,
-                        onTap: null,
-                      ),
-                  ],
-                ),
+                interestChips(p.interests),
               ],
             ),
           if (p.hostingSoon.isNotEmpty)

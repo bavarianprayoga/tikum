@@ -132,7 +132,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
             // GET /sessions takes q up to 100 characters (sessions.md).
             maxLength: 100,
           ),
-          // Categories ↔ results crossfade (#10).
           AnimatedSwitcher(
             duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
             reverseDuration: TikumMotion.exitOf(context, TikumMotion.crossFade),
@@ -342,7 +341,7 @@ class SessionResults extends StatelessWidget {
 /// Shows a session search [result] (5b, 5d). The first load shows
 /// [BrowseLoading]; while a new query or new filters load, the results
 /// last shown stay at 50% under a 2 px accent progress line, and the new
-/// results crossfade in (#28). Reloads and refreshes of the same query keep
+/// results crossfade in. Reloads and refreshes of the same query keep
 /// the results as before (the location arriving reloads the search), also
 /// when they fail.
 class _KeepPreviousResults extends StatefulWidget {

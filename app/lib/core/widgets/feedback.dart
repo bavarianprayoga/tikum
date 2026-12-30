@@ -25,6 +25,66 @@ Future<bool> runOnce(Future<void> Function() action, {Object? key}) async {
 
 final Set<Object?> _running = {};
 
+/// A centred dialog's box: up to 348 px wide, with [title] read out as it
+/// opens, [body] under it and then [children].
+class TikumDialogFrame extends StatelessWidget {
+  const TikumDialogFrame({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.children,
+  });
+
+  final String title;
+  final String? body;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxWidth = MediaQuery.sizeOf(context).width - 32;
+
+    return SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          child: SizedBox(
+            width: maxWidth < 348 ? maxWidth : 348,
+            child: Material(
+              color: context.colors.surface,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.all(TikumSpace.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      container: true,
+                      namesRoute: true,
+                      header: true,
+                      child: Text(title, style: TikumText.title18Bold),
+                    ),
+                    if (body case final body?) ...[
+                      const SizedBox(height: TikumSpace.sm),
+                      Text(
+                        body,
+                        style: TikumText.body14.copyWith(
+                          color: context.colors.inkMuted,
+                        ),
+                      ),
+                    ],
+                    ...children,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Centred confirm dialog. child = optional summary box or TikumTextField shown
 /// above the buttons.
 class TikumDialog extends StatelessWidget {
@@ -38,8 +98,6 @@ class TikumDialog extends StatelessWidget {
     this.cancelLabel = 'Cancel',
     this.onCancel,
     this.child,
-    this.tertiaryLabel,
-    this.onTertiary,
     this.confirmBusy = false,
     this.holdLabel,
   });
@@ -49,8 +107,8 @@ class TikumDialog extends StatelessWidget {
   final String? holdLabel;
 
   final String title, confirmLabel, cancelLabel;
-  final String? body, tertiaryLabel;
-  final VoidCallback? onConfirm, onCancel, onTertiary;
+  final String? body;
+  final VoidCallback? onConfirm, onCancel;
   final TikumButtonVariant confirmVariant;
   final Widget? child;
 
@@ -59,65 +117,16 @@ class TikumDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final maxWidth = media.size.width - 32;
-    final width = maxWidth < 348 ? maxWidth : 348.0;
-
     return Padding(
-      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            child: SizedBox(
-              width: width,
-              child: Material(
-                color: context.colors.surface,
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Read out as the dialog opens.
-                      Semantics(
-                        container: true,
-                        namesRoute: true,
-                        header: true,
-                        child: Text(title, style: TikumText.title18Bold),
-                      ),
-                      if (body != null) ...[
-                        const SizedBox(height: TikumSpace.sm),
-                        Text(
-                          body!,
-                          style: TikumText.body14.copyWith(
-                            color: context.colors.inkMuted,
-                          ),
-                        ),
-                      ],
-                      if (child != null) ...[
-                        const SizedBox(height: TikumSpace.sm),
-                        child!,
-                      ],
-                      const SizedBox(height: TikumSpace.lg),
-                      LayoutBuilder(builder: _buttons),
-                      if (tertiaryLabel != null) ...[
-                        const SizedBox(height: TikumSpace.sm),
-                        Center(
-                          child: TikumTextButton(
-                            label: tertiaryLabel!,
-                            onPressed: onTertiary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: TikumDialogFrame(
+        title: title,
+        body: body,
+        children: [
+          if (child != null) ...[const SizedBox(height: TikumSpace.sm), child!],
+          const SizedBox(height: TikumSpace.lg),
+          LayoutBuilder(builder: _buttons),
+        ],
       ),
     );
   }
@@ -172,7 +181,6 @@ class TikumDialog extends StatelessWidget {
   }
 }
 
-/// showDialog with barrierColor TikumColors.scrim. onCancel default = Navigator.pop.
 Future<T?> showTikumDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -280,10 +288,8 @@ class TikumSheet extends StatelessWidget {
   }
 }
 
-/// showModalBottomSheet with barrierColor scrim, transparent background,
-/// radius 20 top, isScrollControlled. With [overShell] it opens over the
-/// whole app, the tab's top bar and tab bar included, and limits its own
-/// height.
+/// With [overShell] the sheet opens over the whole app, the tab's top bar
+/// and tab bar included, and limits its own height.
 Future<T?> showTikumSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -295,8 +301,6 @@ Future<T?> showTikumSheet<T>(
     isScrollControlled: true,
     // Clear of a camera cutout at the side; the scrim reaches the edges.
     useSafeArea: true,
-    isDismissible: true,
-    enableDrag: true,
     showDragHandle: false, // Each body draws its own TikumSheetHandle.
     // Keep a tappable strip of scrim even for a tall form.
     constraints: BoxConstraints(

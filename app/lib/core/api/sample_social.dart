@@ -37,10 +37,6 @@ const Map<String, String> _notificationTab = {
 
 const List<String> _notificationTabs = ['sessions', 'friends', 'system'];
 
-/// The push toggles in the order GET /me/notification-settings lists them,
-/// with their defaults (me.md § Notification settings).
-const Map<String, bool> _settingDefaults = notificationDefaults;
-
 /// `reason` codes per report target (social.md § POST /reports).
 const Map<String, List<String>> _reportReasons = {
   'session_id': [
@@ -65,6 +61,12 @@ const Map<String, List<String>> _reportReasons = {
     'something_else',
   ],
 };
+
+TikumApiException _invalid(String message) =>
+    TikumApiException(400, message, code: 'VALIDATION_FAILED');
+
+TikumApiException _notFound(String what) =>
+    TikumApiException(404, 'Not found: $what', code: 'NOT_FOUND');
 
 /// The social part of [SampleBackend]: users and profiles, `friendships`,
 /// `blocks`, `reports`, `notifications` and `notification_settings`, in the
@@ -113,12 +115,6 @@ class _SocialStore {
   String _nowIso() => jakartaIso(tikumNow());
 
   // ------------------------------------------------------------ helpers
-
-  static TikumApiException _invalid(String message) =>
-      TikumApiException(400, message, code: 'VALIDATION_FAILED');
-
-  static TikumApiException _notFound(String what) =>
-      TikumApiException(404, 'Not found: $what', code: 'NOT_FOUND');
 
   /// `400 VALIDATION_FAILED` for a key outside [allowed] (strict schemas,
   /// conventions.md § Requests).
@@ -433,7 +429,7 @@ class _SocialStore {
       'attended_count': p['attended_count'],
       'attendance_recorded_count': p['joined_count'],
       'friends_count': friendsCount(id),
-      'mutual_friends_count': isMe ? 0 : _b._mutualFriendCount(id),
+      'mutual_friends_count': isMe ? 0 : _b._mutualFriends(id).length,
       // Up to 3 by name, whatever their friends_visibility.
       'mutual_friends': isMe || blocked
           ? <_Row>[]
@@ -510,7 +506,7 @@ class _SocialStore {
           ..._b._summaryJson(u['id'] as String),
           'mutual_friends_count': u['id'] == _me
               ? 0
-              : _b._mutualFriendCount(u['id'] as String),
+              : _b._mutualFriends(u['id'] as String).length,
         },
     ];
     return _page(items, params, 'user-friends');
@@ -584,7 +580,7 @@ class _SocialStore {
       for (final p in [...byUsername, ...byName])
         {
           ..._b._summaryJson(p['id'] as String),
-          'mutual_friends_count': _b._mutualFriendCount(p['id'] as String),
+          'mutual_friends_count': _b._mutualFriends(p['id'] as String).length,
           'friendship_id': _friendshipWith(p['id'] as String)?['id'],
         },
     ];
@@ -689,13 +685,7 @@ class _SocialStore {
             _isLastAsked(n);
       case 'invitation':
         if (s == null) return false;
-        final pending = _b._invitations.any(
-          (i) =>
-              i['session_id'] == s['id'] &&
-              i['user_id'] == _me &&
-              i['status'] == 'pending',
-        );
-        return pending &&
+        return _b._pendingInvitation(s['id'] as String, _me) != null &&
             (s['status'] == 'open' || s['status'] == 'confirmed') &&
             _b._now(s).isBefore(_t(s['start_time'])) &&
             !_b._isPastDeadline(s) &&
@@ -829,7 +819,7 @@ class _SocialStore {
   /// GET /me/notification-settings: `{items}`, all 5 types.
   _Row settingsJson() => {
     'items': [
-      for (final e in _settingDefaults.entries)
+      for (final e in notificationDefaults.entries)
         {
           'type': e.key,
           'is_enabled': (_setting(e.key)?['is_enabled'] as bool?) ?? e.value,
@@ -850,7 +840,7 @@ class _SocialStore {
       final type = item['type'];
       final enabled = item['is_enabled'];
       if (type is! String ||
-          !_settingDefaults.containsKey(type) ||
+          !notificationDefaults.containsKey(type) ||
           enabled is! bool ||
           updates.containsKey(type)) {
         throw _invalid('Invalid notification setting.');
@@ -941,11 +931,7 @@ class _SocialStore {
         if (body[key] case final String value) key: value,
     };
     if (targets.length != 1) {
-      throw const TikumApiException(
-        400,
-        reportTargetError,
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid(reportTargetError);
     }
     final key = targets.keys.single;
     final id = targets.values.single;

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show agoLabel;
-import '../../core/models/models.dart' show Friendship;
+import '../../core/models/models.dart' show Friendship, ProfileSummary;
 import '../../core/pending.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -105,13 +105,31 @@ List<Widget> friendsListChildren(
   Widget fade(Widget child) =>
       FirstLoadFadeIn(index: index++, reveal: reveal, child: child);
 
-  bool matches(String name, String username) {
-    final q = query.trim().toLowerCase().replaceFirst('@', '');
-    if (q.isEmpty) return true;
-    return name.toLowerCase().contains(q) || username.toLowerCase().contains(q);
-  }
-
-  Future<bool> decline(Friendship r) => declineFriendRequest(ref, owner, r.id);
+  /// A row of [list] (its avatar's hero) that opens the person's profile.
+  Widget personRow(
+    ProfileSummary user, {
+    required String list,
+    required Key key,
+    required String? subtitle,
+    required Widget trailing,
+  }) => TappableRow(
+    key: key,
+    onTap: () => openUserProfile(
+      context,
+      user.id,
+      user: user,
+      heroTag: avatarHeroTag(list, user.id),
+    ),
+    child: TikumUserRow(
+      initials: user.initials,
+      avatarColor: avatarColorFor(user.id),
+      photoUrl: user.photoUrl,
+      avatarHero: avatarHeroTag(list, user.id),
+      name: user.name,
+      subtitle: subtitle,
+      trailing: trailing,
+    ),
+  );
 
   Future<bool> accept(Friendship r) => runWithToast(
     context,
@@ -126,22 +144,20 @@ List<Widget> friendsListChildren(
   final allRequests = requestsAsync.value ?? const <Friendship>[];
   final requests = [
     for (final r in allRequests)
-      if (!removed.contains(r.id) && matches(r.user.name, r.user.username)) r,
+      if (!removed.contains(r.id) && r.user.matches(query)) r,
   ];
   final allSent =
       ref.watch(outgoingFriendRequestsProvider).value ?? const <Friendship>[];
   final sent = [
     for (final r in allSent)
-      if (!removed.contains(r.id) && matches(r.user.name, r.user.username)) r,
+      if (!removed.contains(r.id) && r.user.matches(query)) r,
   ];
   final friends = friendsAsync.value;
   final shown = friends == null
       ? null
       : [
           for (final f in friends)
-            if (!removed.contains(f.id) &&
-                matches(f.user.name, f.user.username))
-              f,
+            if (!removed.contains(f.id) && f.user.matches(query)) f,
         ];
   if (shown != null) reveal.shown();
   // 2+ characters: also everyone else GET /users?q= finds.
@@ -168,25 +184,14 @@ List<Widget> friendsListChildren(
             ),
           for (final r in requests)
             fade(
-              TappableRow(
+              personRow(
+                r.user,
+                list: 'requests',
                 key: ValueKey('friend-request-${r.id}'),
-                onTap: () => openUserProfile(
-                  context,
-                  r.user.id,
-                  user: r.user,
-                  heroTag: avatarHeroTag('requests', r.user.id),
-                ),
-                child: TikumUserRow(
-                  initials: r.user.initials,
-                  avatarColor: avatarColorFor(r.user.id),
-                  photoUrl: r.user.photoUrl,
-                  avatarHero: avatarHeroTag('requests', r.user.id),
-                  name: r.user.name,
-                  subtitle: '@${r.user.username}',
-                  trailing: TikumAnswerButtons(
-                    onDecline: () => decline(r),
-                    onAccept: () => accept(r),
-                  ),
+                subtitle: '@${r.user.username}',
+                trailing: TikumAnswerButtons(
+                  onDecline: () => declineFriendRequest(ref, owner, r.id),
+                  onAccept: () => accept(r),
                 ),
               ),
             ),
@@ -197,26 +202,15 @@ List<Widget> friendsListChildren(
       fade(TikumSectionTitle('Sent requests', count: '${sent.length}')),
       for (final r in sent)
         fade(
-          TappableRow(
+          personRow(
+            r.user,
+            list: 'sent',
             key: ValueKey('sent-request-${r.id}'),
-            onTap: () => openUserProfile(
-              context,
-              r.user.id,
-              user: r.user,
-              heroTag: avatarHeroTag('sent', r.user.id),
-            ),
-            child: TikumUserRow(
-              initials: r.user.initials,
-              avatarColor: avatarColorFor(r.user.id),
-              photoUrl: r.user.photoUrl,
-              avatarHero: avatarHeroTag('sent', r.user.id),
-              name: r.user.name,
-              subtitle: '@${r.user.username} · ${agoLabel(r.createdAt)}',
-              trailing: FriendButton(
-                r.user,
-                friendshipId: r.id,
-                list: outgoingFriendRequestsProvider,
-              ),
+            subtitle: '@${r.user.username} · ${agoLabel(r.createdAt)}',
+            trailing: FriendButton(
+              r.user,
+              friendshipId: r.id,
+              list: outgoingFriendRequestsProvider,
             ),
           ),
         ),
@@ -226,31 +220,17 @@ List<Widget> friendsListChildren(
       fade(const TikumSectionTitle('All friends')),
   ];
 
-  Widget row(Friendship f) {
-    final user = f.user;
-    return TappableRow(
-      key: ValueKey('friend-${user.id}'),
-      onTap: () => openUserProfile(
-        context,
-        user.id,
-        user: user,
-        heroTag: avatarHeroTag('friends', user.id),
-      ),
-      child: TikumUserRow(
-        initials: user.initials,
-        avatarColor: avatarColorFor(user.id),
-        photoUrl: user.photoUrl,
-        avatarHero: avatarHeroTag('friends', user.id),
-        name: user.name,
-        subtitle: f.nextSessionLabel,
-        trailing: TikumIconButton(
-          icon: TikumIcons.chat,
-          semanticLabel: 'Message ${user.firstName}',
-          onPressed: () => openDirectChat(context, ref, user.id),
-        ),
-      ),
-    );
-  }
+  Widget row(Friendship f) => personRow(
+    f.user,
+    list: 'friends',
+    key: ValueKey('friend-${f.user.id}'),
+    subtitle: f.nextSessionLabel,
+    trailing: TikumIconButton(
+      icon: TikumIcons.chat,
+      semanticLabel: 'Message ${f.user.firstName}',
+      onPressed: () => openDirectChat(context, ref, f.user.id),
+    ),
+  );
 
   children.addAll(
     handoffChildren(

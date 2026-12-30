@@ -157,11 +157,6 @@ class MessageReaction {
   final List<ProfileSummary> users;
 
   bool hasUser(String id) => users.any((u) => u.id == id);
-
-  Json toJson() => {
-    'emoji': emoji,
-    'users': users.map((u) => u.toJson()).toList(),
-  };
 }
 
 /// Message (objects.md § Message): a text message with attachments, or a
@@ -342,9 +337,6 @@ class ChatMessage {
   bool get hasText => text.trim().isNotEmpty;
   bool get hasMedia => attachments.isNotEmpty;
 
-  /// Two or more attachments (album bubble).
-  bool get isAlbum => attachments.length > 1;
-
   /// What the status icon announces: "Read" / "Read by 2" / "Sent" / null.
   String? get statusLabel => switch (status) {
     'read' || 'sent' when (readers ?? 0) > 0 => 'Read by $readers',
@@ -376,27 +368,6 @@ class ChatMessage {
     mentionRanges: mentionRanges,
     location: location,
   );
-
-  Json toJson() => {
-    'id': id,
-    'chat_room_id': chatRoomId,
-    'sender': sender.toJson(),
-    'kind': kind,
-    'event': event,
-    'subject': subject?.toJson(),
-    'content': content,
-    'reply_to': replyTo?.toJson(),
-    'reactions': reactions.map((r) => r.toJson()).toList(),
-    'sent_at': timeToJson(sentAt),
-    'unsent_at': timeToJson(unsentAt),
-    'is_removed': isRemoved,
-    'edited_at': timeToJson(editedAt),
-    'is_forwarded': isForwarded,
-    'mentions': mentions.map((p) => p.toJson()).toList(),
-    'mention_ranges': mentionRanges.map((r) => r.toJson()).toList(),
-    'location': location?.toJson(),
-    'attachments': attachments.map((a) => a.toJson()).toList(),
-  };
 }
 
 /// One photo or video of a chat's Media page (chats.md § GET

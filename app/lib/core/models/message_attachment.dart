@@ -47,38 +47,16 @@ class MessageAttachment {
   final int? width;
   final int? height;
 
-  bool get isPhoto => mediaType == 'photo';
   bool get isVideo => mediaType == 'video';
 
   /// What to draw: the photo, or a video's poster frame.
   String get imagePath =>
       (isVideo ? thumbnailUrl ?? thumbnailPath : null) ?? url ?? filePath;
-
-  Json toJson() => {
-    'id': id,
-    'media_type': mediaType,
-    'file_path': filePath,
-    'url': url,
-    'thumbnail_path': thumbnailPath,
-    'thumbnail_url': thumbnailUrl,
-    'duration_seconds': durationSeconds,
-    'width': width,
-    'height': height,
-  };
 }
 
 /// One picked item to send with POST /chats/{id}/messages: its uploaded
 /// path (chats.md § POST /chats/{id}/messages).
 class NewAttachment {
-  const NewAttachment({
-    required this.filePath,
-    required this.mediaType,
-    this.durationSeconds,
-    this.thumbnailPath,
-    this.width,
-    this.height,
-  });
-
   const NewAttachment.photo(this.filePath, {this.width, this.height})
     : mediaType = 'photo',
       durationSeconds = null,

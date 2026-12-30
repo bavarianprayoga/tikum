@@ -36,7 +36,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   /// An uploader whose Storage is at [port] on this computer.
-  Future<ProgressMediaUploader> connect(int port) async {
+  Future<MediaUploader> connect(int port) async {
     useRealHttp();
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -61,7 +61,8 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    return container.read(mediaUploaderProvider)! as ProgressMediaUploader;
+    final uploader = container.read(mediaUploaderProvider);
+    return uploader!;
   }
 
   final photo = PickedImage(Uint8List(8), 'image/jpeg');
@@ -73,8 +74,8 @@ void main() {
     ),
   );
 
-  // Finding 2: the Storage client throws a ClientException here, which no
-  // screen catches: Save as draft stayed busy for good.
+  // The Storage client throws a ClientException here, which no screen
+  // catches: Save as draft stayed busy for good.
   test('an upload that loses the connection is a connection error', () async {
     // Nothing listens on this port.
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -84,7 +85,7 @@ void main() {
 
     for (final onProgress in [null, (int sent, int total) {}]) {
       await expectLater(
-        uploader.uploadWithProgress(
+        uploader.upload(
           photo,
           purpose: 'session_cover',
           onProgress: onProgress,
@@ -153,11 +154,7 @@ void main() {
       (photo, 'chat_media'),
       (video, 'chat_media'),
     ]) {
-      await uploader.uploadWithProgress(
-        media,
-        purpose: purpose,
-        onProgress: (_, _) {},
-      );
+      await uploader.upload(media, purpose: purpose, onProgress: (_, _) {});
     }
 
     expect(puts, [

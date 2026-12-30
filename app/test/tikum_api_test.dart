@@ -77,10 +77,8 @@ void main() {
       },
     );
 
-    // BB-04-01: building the live client used to pin "now" to the sample
-    // data's 14 Nov 2025. flutter_test_config.dart pins the sample clock for
-    // every test, so this one puts the device clock back, as main() leaves
-    // it in live mode.
+    // BB-04-01. flutter_test_config.dart pins the sample clock for every
+    // test; put the device clock back, as main() does in live mode.
     test('live mode follows the device clock', () {
       final sampleClock = tikumClock;
       addTearDown(() => tikumClock = sampleClock);

@@ -102,8 +102,6 @@ class _TikumThemeSpreadState extends State<TikumThemeSpread>
       child: Stack(
         alignment: Alignment.topLeft,
         fit: StackFit.expand,
-        // Above the MaterialApp there is no Directionality yet.
-        textDirection: TextDirection.ltr,
         children: [
           RepaintBoundary(
             key: _app,

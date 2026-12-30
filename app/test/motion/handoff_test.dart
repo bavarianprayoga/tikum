@@ -14,7 +14,7 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
   ),
 );
 
-/// Counts its own builds from scratch.
+/// Counts how many times its State is created.
 class _Row extends StatefulWidget {
   const _Row();
 
@@ -71,7 +71,6 @@ void main() {
           children: tabListChildren(
             tab: tab,
             skeleton: _skeleton,
-            head: 10,
             children: [
               for (var i = 0; i < 200; i++)
                 SizedBox(height: 100, child: Text('tab $tab row $i')),

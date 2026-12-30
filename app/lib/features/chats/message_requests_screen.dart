@@ -16,7 +16,8 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import '../participants/participant_avatars.dart';
-import '../users/report_sheet.dart' show blockDialogMessage;
+import '../users/report_sheet.dart' show confirmBlock;
+import '../users/user_widgets.dart' show runWithToast;
 import 'chat_navigation.dart' show retryFailed;
 
 /// Message requests ('/message-requests', Figma 7b), opened from the row at
@@ -25,72 +26,29 @@ import 'chat_navigation.dart' show retryFailed;
 class MessageRequestsScreen extends ConsumerWidget {
   const MessageRequestsScreen({super.key});
 
-  /// Runs [action] on [c]; whether it went through. A refusal shows as a
-  /// toast. runOnce: a second tap would send a second PATCH, whose 409 toast
-  /// replaces the first one's.
-  Future<bool> _answer(
-    BuildContext context,
-    ChatRoom c,
-    Future<Object?> Function() action,
-  ) async {
-    var ok = false;
-    await runOnce(() async {
-      try {
-        await action();
-        ok = true;
-      } on TikumApiException catch (e) {
-        if (context.mounted) showTikumToast(context, e.message);
-      }
-    }, key: ('chat request', c.id));
-    return ok;
-  }
+  /// A second tap would send a second PATCH, whose 409 toast replaces the
+  /// first one's.
+  Object _key(ChatRoom c) => ('chat request', c.id);
 
   // Declining is final (chats.md § PATCH /chats/{id}): no Undo. The card
   // says "Deleted", then folds when the list reloads without it.
-  Future<bool> _delete(BuildContext context, WidgetRef ref, ChatRoom c) async {
-    final ok = await _answer(
-      context,
-      c,
-      () => ref.read(chatActionsProvider).respondToRequest(c.id, false),
-    );
-    if (ok && context.mounted) {
-      showTikumToast(context, 'Message request deleted');
-    }
-    return ok;
-  }
+  Future<bool> _delete(BuildContext context, WidgetRef ref, ChatRoom c) =>
+      runWithToast(
+        context,
+        () => ref.read(chatActionsProvider).respondToRequest(c.id, false),
+        key: _key(c),
+        message: 'Message request deleted',
+      );
 
   Future<bool> _accept(BuildContext context, WidgetRef ref, ChatRoom c) async {
-    final ok = await _answer(
+    final ok = await runWithToast(
       context,
-      c,
       () => ref.read(chatActionsProvider).respondToRequest(c.id, true),
+      key: _key(c),
     );
     // Back from the chat returns to the Social tab, not this list.
     if (ok && context.mounted) context.pushReplacement('/chat/${c.id}');
     return ok;
-  }
-
-  void _confirmBlock(BuildContext context, WidgetRef ref, ChatRoom c) {
-    final sender = c.otherUser!;
-    final name = sender.firstName;
-    showTikumDialog<void>(
-      context,
-      builder: (dialogContext) => TikumDialog(
-        title: 'Block $name?',
-        body: blockDialogMessage,
-        confirmLabel: 'Block',
-        onConfirm: () async {
-          Navigator.of(dialogContext).pop();
-          try {
-            await ref.read(socialActionsProvider).block(sender.id);
-          } on TikumApiException catch (e) {
-            if (context.mounted) showTikumToast(context, e.message);
-            return;
-          }
-          if (context.mounted) showTikumToast(context, '$name blocked');
-        },
-      ),
-    );
   }
 
   /// An answered request says so, then folds away; the last one leaves the
@@ -114,7 +72,7 @@ class MessageRequestsScreen extends ConsumerWidget {
                   photoUrl: c.otherUser!.photoUrl,
                   time: agoLabel(c.lastMessageAt ?? c.createdAt),
                   message: c.preview,
-                  onBlock: () => _confirmBlock(context, ref, c),
+                  onBlock: () => confirmBlock(context, ref, c.otherUser!),
                   onDelete: () => _delete(context, ref, c),
                   onAccept: () => _accept(context, ref, c),
                 ),

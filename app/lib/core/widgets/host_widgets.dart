@@ -18,9 +18,7 @@ import 'labels.dart';
 import 'metadata.dart';
 import 'touch_target.dart';
 
-// ---------------------------------------------------------------------------
-// Form rows
-// ---------------------------------------------------------------------------
+// Form rows.
 
 /// Label (+ optional description) with a TikumToggle on the right. Tapping
 /// anywhere on the row flips the value.
@@ -336,9 +334,7 @@ class TikumDraftRow extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Map
-// ---------------------------------------------------------------------------
+// Map.
 
 const _mapAsset = 'assets/images/map.svg';
 
@@ -372,14 +368,10 @@ class TikumMapView extends StatelessWidget {
     super.key,
     this.showLabels = true,
     this.showAttribution = true,
-    this.attributionPadding = const EdgeInsets.only(left: 12, bottom: 8),
   });
 
   final bool showLabels;
   final bool showAttribution;
-
-  /// Only left and bottom are used.
-  final EdgeInsets attributionPadding;
 
   /// (text, x fraction, y fraction, area label). Positions follow the roads
   /// drawn in map.svg.
@@ -426,11 +418,7 @@ class TikumMapView extends StatelessWidget {
                       ),
                     ),
                 if (showAttribution)
-                  Positioned(
-                    left: attributionPadding.left,
-                    bottom: attributionPadding.bottom,
-                    child: const _GoogleLabel(),
-                  ),
+                  const Positioned(left: 12, bottom: 8, child: _GoogleLabel()),
               ],
             ),
           );
@@ -567,15 +555,18 @@ class _MapPinPainter extends CustomPainter {
 }
 
 /// Places a TikumMapPin so its tip sits on the centre of the parent.
-class _CenteredPin extends StatelessWidget {
-  const _CenteredPin();
+class TikumCenteredMapPin extends StatelessWidget {
+  const TikumCenteredMapPin({super.key, this.lifted = false});
+
+  /// [TikumMapPin.lifted].
+  final bool lifted;
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Transform.translate(
         offset: Offset(0, TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy),
-        child: const TikumMapPin(),
+        child: TikumMapPin(lifted: lifted),
       ),
     );
   }
@@ -590,18 +581,16 @@ class TikumMapSearchBar extends StatefulWidget {
     super.key,
     required this.onBack,
     this.controller,
-    this.hint = 'Search for a place',
     this.onChanged,
-    this.onSubmitted,
     this.onTap,
     this.autofocus = false,
   });
 
+  static const _hint = 'Search for a place';
+
   final VoidCallback? onBack;
   final TextEditingController? controller;
-  final String hint;
   final ValueChanged<String>? onChanged;
-  final ValueChanged<String>? onSubmitted;
   final VoidCallback? onTap;
   final bool autofocus;
 
@@ -671,12 +660,11 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
       readOnly: readOnly,
       autofocus: widget.autofocus && !readOnly,
       onChanged: widget.onChanged,
-      onSubmitted: widget.onSubmitted,
       textInputAction: TextInputAction.search,
       style: textStyle,
       cursorColor: context.colors.accent,
       decoration: InputDecoration.collapsed(
-        hintText: widget.hint,
+        hintText: TikumMapSearchBar._hint,
         hintStyle: textStyle.copyWith(color: context.colors.inkMuted),
       ),
     );
@@ -731,7 +719,7 @@ class _TikumMapSearchBarState extends State<TikumMapSearchBar> {
     if (readOnly) {
       pill = Semantics(
         button: true,
-        label: widget.hint,
+        label: TikumMapSearchBar._hint,
         excludeSemantics: true,
         onTap: widget.onTap,
         child: GestureDetector(
@@ -946,7 +934,7 @@ class TikumMapPreview extends StatelessWidget {
               )
             else
               const TikumMapView(showLabels: false),
-            const _CenteredPin(),
+            const TikumCenteredMapPin(),
             if (showMovePin)
               Positioned(
                 right: 10,
@@ -972,132 +960,6 @@ class TikumMapPreview extends StatelessWidget {
                 ),
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Attendance toggle, bullet box
-// ---------------------------------------------------------------------------
-
-/// "Came | No-show" pill. Came selected = Ink fill; No-show selected = Alert
-/// fill. Each segment has a 48px tall hit area.
-class TikumAttendanceToggle extends StatelessWidget {
-  const TikumAttendanceToggle({
-    super.key,
-    required this.cameSelected,
-    required this.onChanged,
-  });
-
-  /// true = Came, false = No-show.
-  final bool cameSelected;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final handler = onChanged;
-    return SizedBox(
-      height: 48,
-      child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 6.5,
-            bottom: 6.5,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.colors.surfaceMuted,
-                borderRadius: const BorderRadius.all(Radius.circular(10)),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _AttendanceSegment(
-                  label: 'Came',
-                  selected: cameSelected,
-                  selectedFill: context.colors.ink,
-                  selectedText: context.colors.onInk,
-                  onTap: handler == null ? null : () => handler(true),
-                ),
-                _AttendanceSegment(
-                  label: 'No-show',
-                  selected: !cameSelected,
-                  selectedFill: TikumColors.alert,
-                  selectedText: TikumColors.onColor,
-                  onTap: handler == null ? null : () => handler(false),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AttendanceSegment extends StatelessWidget {
-  const _AttendanceSegment({
-    required this.label,
-    required this.selected,
-    required this.selectedFill,
-    required this.selectedText,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final Color selectedFill;
-  final Color selectedText;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      enabled: onTap != null,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: 48,
-          child: Center(
-            child: AnimatedContainer(
-              duration: TikumMotion.fadeOf(context, TikumMotion.short),
-              // Two 70px segments + 3px padding each side = 146px.
-              constraints: const BoxConstraints(minWidth: 70),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: selected ? selectedFill : context.colors.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              // Factors of 1 keep the box hugging the text (35px bar) while
-              // centring it inside the 70px minimum width.
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TikumText.body12Medium.copyWith(
-                    height: 15 / 12,
-                    color: selected ? selectedText : context.colors.ink,
-                  ),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

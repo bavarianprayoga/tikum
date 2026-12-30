@@ -24,7 +24,7 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/image.dart' show isNetworkImagePath;
 import '../../core/widgets/photo_sheet.dart';
 import 'create_widgets.dart';
-import 'host_pickers.dart' show deadlineHourOptions;
+import 'host_pickers.dart' show deadlineHourOptions, fromJakartaFields;
 import 'session_detail_screen.dart' show SessionRouteExtra;
 
 /// Bundled session photos offered as cover photos (the category photos are
@@ -142,12 +142,7 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     super.initState();
     // Default: tomorrow 19:00-21:00 in Asia/Jakarta.
     final j = toJakarta(tikumNow());
-    final start = DateTime.utc(
-      j.year,
-      j.month,
-      j.day + 1,
-      19,
-    ).subtract(jakartaOffset);
+    final start = fromJakartaFields(j.year, j.month, j.day + 1, 19, 0);
     _form = SessionForm(start: start, end: start.add(const Duration(hours: 2)));
 
     final sourceId = widget.draftId ?? widget.hostAgainId;
@@ -534,18 +529,12 @@ class _CreateSessionScreenState extends ConsumerState<CreateSessionScreen> {
     final uploader = ref.read(mediaUploaderProvider);
     if (image == null || _coverPath != null || uploader == null) return;
     final fields = {'session_id': widget.draftId ?? _newId};
-    _coverPath = uploader is ProgressMediaUploader
-        ? await uploader.uploadWithProgress(
-            image,
-            purpose: 'session_cover',
-            fields: fields,
-            onProgress: onProgress,
-          )
-        : await uploader.upload(
-            image,
-            purpose: 'session_cover',
-            fields: fields,
-          );
+    _coverPath = await uploader.upload(
+      image,
+      purpose: 'session_cover',
+      fields: fields,
+      onProgress: onProgress,
+    );
   }
 
   /// Live: a cover from the camera or the device (or none).
@@ -871,76 +860,39 @@ class _LeaveDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final maxWidth = media.size.width - 32;
-    final width = maxWidth < 348 ? maxWidth : 348.0;
     void choose(_LeaveChoice c) => Navigator.of(context).pop(c);
 
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          child: SizedBox(
-            width: width,
-            child: Material(
-              color: context.colors.surface,
-              borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(TikumSpace.xl),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Read out as the dialog opens, as in TikumDialog.
-                    Semantics(
-                      container: true,
-                      namesRoute: true,
-                      header: true,
-                      child: const Text(
-                        'Leave without creating?',
-                        style: TikumText.title18Bold,
-                      ),
-                    ),
-                    const SizedBox(height: TikumSpace.sm),
-                    Text(
-                      'Save it as a draft to finish later',
-                      style: TikumText.body14.copyWith(
-                        color: context.colors.inkMuted,
-                      ),
-                    ),
-                    const SizedBox(height: TikumSpace.lg),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TikumButton(
-                            label: 'Discard',
-                            variant: TikumButtonVariant.secondaryDestructive,
-                            onPressed: () => choose(_LeaveChoice.delete),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TikumButton(
-                            label: 'Save as draft',
-                            onPressed: () => choose(_LeaveChoice.save),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: TikumSpace.sm),
-                    Center(
-                      child: TikumTextButton(
-                        label: 'Keep editing',
-                        onPressed: () => choose(_LeaveChoice.keep),
-                      ),
-                    ),
-                  ],
-                ),
+    return TikumDialogFrame(
+      title: 'Leave without creating?',
+      body: 'Save it as a draft to finish later',
+      children: [
+        const SizedBox(height: TikumSpace.lg),
+        Row(
+          children: [
+            Expanded(
+              child: TikumButton(
+                label: 'Discard',
+                variant: TikumButtonVariant.secondaryDestructive,
+                onPressed: () => choose(_LeaveChoice.delete),
               ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TikumButton(
+                label: 'Save as draft',
+                onPressed: () => choose(_LeaveChoice.save),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: TikumSpace.sm),
+        Center(
+          child: TikumTextButton(
+            label: 'Keep editing',
+            onPressed: () => choose(_LeaveChoice.keep),
           ),
         ),
-      ),
+      ],
     );
   }
 }

@@ -224,8 +224,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     button: 'google',
   );
 
-  // ------------------------------------------------------------ build
-
   @override
   Widget build(BuildContext context) {
     return PopScope(

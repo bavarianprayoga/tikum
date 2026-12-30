@@ -11,6 +11,7 @@ import '../../core/motion.dart';
 import '../../core/page_transitions.dart' show fadeInHomeOnce;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/widgets/bars.dart' show TikumBarButton;
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/display_widgets.dart';
 import '../../core/widgets/feedback.dart';
@@ -178,16 +179,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _createProfile() async {
     final name = _name.text.trim();
     final username = _username.text.trim().replaceFirst('@', '').toLowerCase();
-    final nameError = name.isEmpty
-        ? nameRequiredMessage
-        : name.length > 50
-        ? nameTooLongMessage
-        : null;
-    final usernameError = username.isEmpty
-        ? usernameRequiredMessage
-        : !isValidUsername(username)
-        ? invalidUsernameMessage
-        : null;
+    final nameError = nameErrorFor(name);
+    final usernameError = usernameErrorFor(username);
     if (nameError != null || usernameError != null) {
       setState(() {
         _nameError = nameError;
@@ -208,7 +201,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         _saving = false;
         _usernameNote = null;
         final suggestion = e.suggestion;
-        if (e.code == 'USERNAME_TAKEN' || e.message == usernameTakenError) {
+        if (e.code == 'USERNAME_TAKEN') {
           if (suggestion == null) {
             _usernameError = usernameTakenMessage;
           } else {
@@ -325,8 +318,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (mounted) _goTo(_Step.display);
   }
 
-  // ------------------------------------------------------------ build
-
   @override
   Widget build(BuildContext context) {
     final previous = _previous;
@@ -385,22 +376,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       left: 4,
                       top: 0,
                       bottom: 0,
-                      child: Semantics(
-                        button: true,
+                      child: TikumBarButton(
                         label: 'Back',
                         onTap: _saving ? null : () => _goTo(previous),
-                        excludeSemantics: true,
-                        child: InkWell(
-                          onTap: _saving ? null : () => _goTo(previous),
-                          customBorder: const CircleBorder(),
-                          child: const SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: Center(
-                              child: TikumIcon(TikumIcons.chevronLeft),
-                            ),
-                          ),
-                        ),
+                        child: const TikumIcon(TikumIcons.chevronLeft),
                       ),
                     ),
                   if (onSkip != null)

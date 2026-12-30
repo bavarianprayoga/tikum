@@ -61,7 +61,7 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     with UndoToasts {
-  late int _tab = widget.initialTab.clamp(0, _tabs.length - 1).toInt();
+  late int _tab = widget.initialTab.clamp(0, _tabs.length - 1);
 
   /// Ids that were unread when they were first shown (dots stay on).
   final Set<String> _seenUnread = {};

@@ -45,22 +45,12 @@ class Friendship {
   final SessionSummary? nextSession;
 
   bool get isAccepted => status == 'accepted';
-  bool get isPending => status == 'pending';
 
   /// "Futsal 5v5 · Sun 16 Nov".
   String? get nextSessionLabel {
     final s = nextSession;
     return s == null ? null : nextSessionLabelOf(s);
   }
-
-  Json toJson() => {
-    'id': id,
-    'status': status,
-    'direction': direction,
-    'user': user.toJson(),
-    'created_at': timeToJson(createdAt),
-    'next_session': nextSession?.toJson(),
-  };
 }
 
 /// "Futsal 5v5 · Sun 16 Nov".

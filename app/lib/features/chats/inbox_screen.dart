@@ -192,8 +192,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     ];
   }
 
-  // ------------------------------------------------------------ rows
-
   Widget _row(ChatRoom c, String meId) => Builder(
     key: ValueKey('row-${c.id}'),
     builder: (row) => _chatRow(
@@ -392,13 +390,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     ];
   }
 
-  /// One side of the switch: the Messages list or [friendsListChildren].
-  Widget _side(List<Widget> children) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: children,
-  );
-
   @override
   Widget build(BuildContext context) {
     final chats = ref.watch(chatsProvider);
@@ -502,8 +493,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
           ),
           TikumTabSwitcher(
             tab: segment,
-            child: _side(
-              onMessages
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: onMessages
                   ? [
                       const SizedBox(height: TikumSpace.sm),
                       ..._messages(chats, requests, meId, reveal),

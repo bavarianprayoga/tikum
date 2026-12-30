@@ -13,7 +13,6 @@ import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/core/widgets/labels.dart';
 import 'package:tikum/main.dart';
 
-/// Checks for the HIGH findings of the 2026-12-01 Flutter review.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -135,7 +134,7 @@ void main() {
       ),
     );
     // Label, then the hint while it is empty: "Email, you@example.com,
-    // edit box" (before the fix it was only the hint).
+    // edit box".
     expect(
       tester.getSemantics(find.byType(EditableText)),
       isSemantics(label: 'Email\nyou@example.com', isTextField: true),
@@ -166,7 +165,6 @@ void main() {
     expect(seen, closeTo(10 * 1.5 * 1.15, 0.001));
   });
 
-  // Audit B8: a saved profile photo showed as initials everywhere.
   testWidgets('the avatar shows the photo, or the initials without one', (
     tester,
   ) async {

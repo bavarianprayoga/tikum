@@ -435,9 +435,6 @@ class TikumChangeFlash extends StatefulWidget {
   final Object? value;
   final Widget Function(BuildContext context, bool flashing) builder;
 
-  /// The tint: the accent.
-  static Color tintOf(BuildContext context) => context.colors.accent;
-
   @override
   State<TikumChangeFlash> createState() => _TikumChangeFlashState();
 }
@@ -808,7 +805,6 @@ class TikumAnimatedColumn extends StatefulWidget {
     super.key,
     required this.children,
     this.removeHold = Duration.zero,
-    this.crossAxisAlignment = CrossAxisAlignment.stretch,
     this.filter,
   });
 
@@ -822,8 +818,6 @@ class TikumAnimatedColumn extends StatefulWidget {
 
   /// How long a removed child stays fully visible before it folds.
   final Duration removeHold;
-
-  final CrossAxisAlignment crossAxisAlignment;
 
   @override
   State<TikumAnimatedColumn> createState() => _TikumAnimatedColumnState();
@@ -1032,7 +1026,7 @@ class _TikumAnimatedColumnState extends State<TikumAnimatedColumn>
       onLayout: _afterLayout,
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: widget.crossAxisAlignment,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final s in _slots)
             _Slot(

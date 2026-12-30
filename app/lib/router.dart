@@ -143,7 +143,6 @@ GoRouter createRouter({
               GoRoute(
                 path: '/create',
                 redirect: (context, state) => '/create/new',
-                builder: (context, state) => const CreateSessionScreen(),
               ),
             ],
           ),
@@ -266,7 +265,6 @@ GoRouter createRouter({
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
       ),
-      // Milestone 5: profiles, friends and settings (outside the shell).
       GoRoute(
         path: '/profile/edit',
         builder: (context, state) => const EditProfileScreen(),
@@ -329,7 +327,6 @@ GoRouter createRouter({
         path: '/settings/blocked',
         builder: (context, state) => const BlockedUsersScreen(),
       ),
-      // Not in Figma: built from the existing system.
       GoRoute(
         path: '/settings/help',
         builder: (context, state) => const HelpScreen(),
@@ -376,7 +373,7 @@ GoRouter createRouter({
             LocationDetailsScreen(initial: state.extra! as PickedLocation),
       ),
       ...hostRoutes,
-      // Chat screens (milestone 4), outside the shell like session details.
+      // Chat screens, outside the shell like session details.
       GoRoute(
         path: '/chat/:id',
         builder: (context, state) => ChatScreen(
@@ -601,23 +598,17 @@ class _FadeThroughBranchesState extends State<_FadeThroughBranches> {
     if (_reduced) _leaving.clear();
     final fadeIn = TikumMotion.of(context, TikumMotion.long);
     final fadeOut = TikumMotion.of(context, TikumMotion.tabFadeOut);
-    final scale = TikumMotion.of(context, TikumMotion.long);
 
     return Stack(
       fit: StackFit.expand,
       children: [
         for (var i = 0; i < widget.children.length; i++)
-          _branch(i, fadeIn: fadeIn, fadeOut: fadeOut, scale: scale),
+          _branch(i, fadeIn: fadeIn, fadeOut: fadeOut),
       ],
     );
   }
 
-  Widget _branch(
-    int i, {
-    required Duration fadeIn,
-    required Duration fadeOut,
-    required Duration scale,
-  }) {
+  Widget _branch(int i, {required Duration fadeIn, required Duration fadeOut}) {
     final active = i == widget.currentIndex;
     return IgnorePointer(
       key: ValueKey('shell-branch-$i'),
@@ -634,7 +625,7 @@ class _FadeThroughBranchesState extends State<_FadeThroughBranches> {
             onEnd: () => _fadeEnded(i),
             child: AnimatedScale(
               scale: active ? 1 : 0.98,
-              duration: scale,
+              duration: fadeIn,
               curve: TikumMotion.enter,
               child: ExcludeFocus(
                 excluding: !active,

@@ -23,6 +23,7 @@ import '../../core/widgets/menu.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/ticket.dart';
 import '../chats/chat_navigation.dart';
+import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
 import '../users/user_widgets.dart' show TappableRow, openUserProfile;
 import 'host_session_view.dart';
@@ -199,33 +200,6 @@ String _participantsCaption(Session s) {
   if (others <= 0) return names.join(' and ');
   return '${names.join(', ')} and ${others == 1 ? '1 other' : '$others others'}';
 }
-
-final List<Color> _avatarPalette = [
-  for (final slug in const [
-    'sports',
-    'games',
-    'automotive',
-    'food_drinks',
-    'entertainment',
-    'creative_learning',
-    'others',
-  ])
-    TikumColors.category(slug),
-  TikumColors.violet,
-];
-
-Color _avatarColor(String userId) {
-  var hash = 0;
-  for (final unit in userId.codeUnits) {
-    hash = (hash * 31 + unit) & 0x7fffffff;
-  }
-  return _avatarPalette[hash % _avatarPalette.length];
-}
-
-// ---------------------------------------------------------------- actions
-
-void _toast(BuildContext context, String message) =>
-    showTikumToast(context, message);
 
 /// Waits until the session has the state from after an action. The action's
 /// answer brings it; the session loads again only when the API refused, or
@@ -425,7 +399,7 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
   final opened = await cal.Add2Calendar.addEvent2Cal(event)
       .catchError((Object _) => false);
   if (!opened && context.mounted) {
-    _toast(context, "Couldn't open the calendar");
+    showTikumToast(context, "Couldn't open the calendar");
   }
 }
 
@@ -434,10 +408,8 @@ Future<void> _addToCalendar(BuildContext context, Session s) async {
 Future<void> _copyInvite(BuildContext context, Session s) async {
   await Clipboard.setData(ClipboardData(text: inviteLink(s)));
   if (await systemConfirmsCopy()) return;
-  if (context.mounted) _toast(context, 'Link copied');
+  if (context.mounted) showTikumToast(context, 'Link copied');
 }
-
-// ---------------------------------------------------------------- body
 
 class _SessionDetailBody extends ConsumerWidget {
   const _SessionDetailBody({required this.session, this.heroTag});
@@ -521,7 +493,6 @@ class _SessionDetailBody extends ConsumerWidget {
   /// Opens the full list: anyone who can see the session sees who joined
   /// (participation.md § GET /sessions/{id}/participants).
   Widget _participants(BuildContext context, Session s, String? meId) {
-    final selfColor = TikumColors.category('creative_learning');
     final preview = s.participantsPreview;
     final extra = s.joinedCount - preview.length;
     return Semantics(
@@ -545,7 +516,7 @@ class _SessionDetailBody extends ConsumerWidget {
                       for (final p in preview)
                         (
                           p.initials,
-                          p.id == meId ? selfColor : _avatarColor(p.id),
+                          p.id == meId ? selfAvatarColor : avatarColorFor(p.id),
                           p.photoUrl,
                         ),
                     ],
@@ -567,8 +538,6 @@ class _SessionDetailBody extends ConsumerWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------- notices
 
 /// The notice above the ticket. It stays in the tree, so a new notice grows in
 /// (medium, enter) while it fades in (150 ms), one that goes folds away while
@@ -611,8 +580,6 @@ class _NoticeSlot extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- action bar
-
 /// The bottom bar. An action keeps its button busy until its answer
 /// arrives, then the bar for the new state crossfades in. Join and
 /// Accept & join show their check instead, and then the same bar morphs into
@@ -648,7 +615,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
       to == _Part.member && (from == _Part.canJoin || from == _Part.invited);
 
   /// Runs [action], waits for the new state, then toasts [message] (or the
-  /// API error). [haptic]: a light tap once the user has joined. [hold]: the bar
+  /// API error). [joins]: a light tap once the user has joined, and the bar
   /// keeps the tapped state and shows the primary button's check for
   /// [TikumMotion.doneHold] before it moves on.
   Future<void> _act(
@@ -657,26 +624,25 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
     String message, {
     String? actionLabel,
     VoidCallback? onAction,
-    bool haptic = false,
-    bool hold = false,
+    bool joins = false,
   }) => runOnce(() async {
     final s = widget.session;
     setState(() {
       _busy = (part: _partOf(s), primary: primary);
-      if (hold) _held = s;
+      if (joins) _held = s;
     });
     try {
       final result = await action();
       await _settled(ref, s.id);
       if (!mounted) return;
-      if (haptic && result.isJoined) TikumHaptics.success();
+      if (joins && result.isJoined) TikumHaptics.success();
       showTikumToast(
         context,
         message,
         actionLabel: actionLabel,
         onAction: onAction,
       );
-      if (hold) {
+      if (joins) {
         setState(() {
           _busy = null;
           _done = true;
@@ -712,8 +678,7 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
       true,
       () => actions.join(s.id),
       s.isRequestPrivacy ? 'Request sent' : 'You joined ${s.name}',
-      haptic: true,
-      hold: true,
+      joins: true,
     );
   }
 
@@ -722,20 +687,17 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
   }
 
   void _accept(SessionActions actions, Session s) {
-    final invitation = s.myInvitation;
-    if (invitation == null) return;
+    final invitation = s.myInvitation!;
     _act(
       true,
       () => actions.respondToInvitation(invitation.id, 'accepted', s.id),
       'You joined ${s.name}',
-      haptic: true,
-      hold: true,
+      joins: true,
     );
   }
 
   void _decline(SessionActions actions, Session s) {
-    final invitation = s.myInvitation;
-    if (invitation == null) return;
+    final invitation = s.myInvitation!;
     // The toast can outlive this page, so a refused Undo answers above it.
     final app = Navigator.of(context, rootNavigator: true).context;
     _act(
@@ -854,8 +816,6 @@ class _SessionActionBarState extends ConsumerState<_SessionActionBar> {
     }
   }
 }
-
-// ---------------------------------------------------------------- join
 
 /// Join confirmation popup (app-structure.md § Session page, Join): only the
 /// question, since the page behind it shows the details, before

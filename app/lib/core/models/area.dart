@@ -78,8 +78,6 @@ class District {
   /// "Pondok Aren, South Tangerang".
   String get nameWithCity => '$name, $city';
 
-  Json toJson() => {'code': code, 'name': name, 'city_label': city};
-
   @override
   bool operator ==(Object other) => other is District && other.code == code;
 
