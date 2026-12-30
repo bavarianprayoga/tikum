@@ -155,38 +155,7 @@ jobs:
       - id: paths
         run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
       - if: steps.paths.outputs.api != 'false'
-        run: .github/docker-in-memory.sh
-      - if: steps.paths.outputs.api != 'false'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - if: steps.paths.outputs.api != 'false'
-        run: corepack enable pnpm
-      - if: steps.paths.outputs.api != 'false'
-        run: pnpm install --frozen-lockfile
-      # config.jsonc points auth.signing_keys_path at this file. With the path
-      # set, the CLI writes the key into it and needs the file to exist.
-      - if: steps.paths.outputs.api != 'false'
-        name: Generate a throwaway ES256 signing key
-        run: |
-          echo '[]' > supabase/signing_keys.json
-          pnpm exec supabase gen signing-key --algorithm ES256 --append
-      # Applies the migrations. Only Postgres, Auth, Storage and the API
-      # gateway (SUPABASE_URL, JWKS) are needed by the tests.
-      - if: steps.paths.outputs.api != 'false'
-        name: Start Supabase
-        run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-      - if: steps.paths.outputs.api != 'false'
-        name: Write api/.env from the local stack
-        run: |
-          eval "$(pnpm exec supabase status -o env)"
-          {
-            echo "DATABASE_URL=$DB_URL"
-            echo "SUPABASE_URL=$API_URL"
-            echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
-            echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
-            echo "FIREBASE_SERVICE_ACCOUNT=unused-in-ci"
-          } > api/.env
+        uses: ./.github/actions/local-supabase
       - if: steps.paths.outputs.api != 'false'
         name: Database types match the migrations
         run: |
@@ -195,7 +164,26 @@ jobs:
       - if: steps.paths.outputs.api != 'false'
         run: pnpm --filter api test:integration
       - if: steps.paths.outputs.api != 'false'
-        run: pnpm --filter api test:e2e
+        run: pnpm --filter api test:e2e --exclude 'test/rules/**'
+
+  # What has to hold for every route, table, job or sequence of steps
+  # (api/test/rules), beside `db` with a stack of its own, so CI takes no
+  # longer for it.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # As in `db`, which has the reasons.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: paths
+        run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        uses: ./.github/actions/local-supabase
+      - if: steps.paths.outputs.api != 'false'
+        run: pnpm --filter api test:e2e test/rules
 
   app-analyze:
     needs: changes
