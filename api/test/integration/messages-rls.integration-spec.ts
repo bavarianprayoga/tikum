@@ -331,3 +331,30 @@ describe('a suspended or deleted account on Realtime', () => {
       expect(await access(trx, raka, room)).toEqual(nothing);
     }));
 });
+
+// A token works until it expires, so what an account may no longer do has to
+// be in the policy (social.md § Reviewing reports).
+it('every policy looks at whether the account is suspended or deleted', async () => {
+  // With the functions a policy calls, and the ones those call.
+  const { rows } = await sql<{ policy: string; reads: string }>`
+    with recursive parts as (
+      select tablename || ': ' || policyname as policy,
+        concat(qual, with_check) as part
+      from pg_policies
+      union
+      select p.policy, f.prosrc from parts p
+      join pg_proc f on f.pronamespace = 'private'::regnamespace
+        and p.part like '%private.' || f.proname || '(%'
+    )
+    select policy, string_agg(part, ' ') as reads from parts group by policy
+  `.execute(db);
+  expect(rows).not.toEqual([]);
+  expect(
+    rows
+      .filter(
+        ({ reads }) =>
+          !reads.includes('suspended_until') || !reads.includes('deleted_at'),
+      )
+      .map(({ policy }) => policy),
+  ).toEqual([]);
+});
