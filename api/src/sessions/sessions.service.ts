@@ -27,12 +27,14 @@ import {
   type SessionSearch,
 } from './data/session-search.query.js';
 import {
+  ACCOUNT_DELETED,
   LocationRequired,
   NotHost,
   REMINDER_KINDS,
   REMOVED,
   Session,
   SessionNotFound,
+  type HostReason,
   type ReminderKind,
   type SessionPatch,
   type SessionUpdate,
@@ -160,7 +162,7 @@ export class SessionsService {
   }
 
   /** `POST /sessions/{id}/cancel`. */
-  cancel(userId: string, id: string, reason: string): Promise<SessionView> {
+  cancel(userId: string, id: string, reason: HostReason): Promise<SessionView> {
     return this.db.transaction().execute(async (trx) => {
       const session = await this.lockAsHost(trx, userId, id);
       await this.cancelLocked(trx, session, reason, new Date());
@@ -176,7 +178,7 @@ export class SessionsService {
   async cancelLocked(
     trx: Executor,
     session: Session,
-    reason: string,
+    reason: HostReason | typeof ACCOUNT_DELETED,
     now: Date,
   ): Promise<void> {
     session.cancel(reason, now);

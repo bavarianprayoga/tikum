@@ -17,7 +17,7 @@ import {
   origin,
   placeIdParamSchema,
 } from '../../reference/http/reference.schemas.js';
-import { RESERVED_CANCEL_REASONS } from '../domain/session.js';
+import { isHostReason } from '../domain/session.js';
 import { sessionSchema } from './session.presenter.js';
 
 // docs/backend/api/sessions.md. These schemas check the per-field formats
@@ -89,12 +89,9 @@ export const updateSessionSchema = z.strictObject({
 export const rescheduleSessionSchema = z.strictObject(sessionFields);
 
 export const cancelSessionSchema = z.strictObject({
-  reason: text(300).refine(
-    (reason) => !RESERVED_CANCEL_REASONS.includes(reason),
-    {
-      error: 'This reason is reserved, describe it in your own words',
-    },
-  ),
+  reason: text(300).refine(isHostReason, {
+    error: 'This reason is reserved, describe it in your own words',
+  }),
 });
 
 /** `GET /me/sessions` (me.md). */

@@ -171,11 +171,14 @@ export const ACCOUNT_DELETED = 'account_deleted';
 export const REMOVED = 'removed';
 
 /** The `cancel_reason` values a host can't write as their own. */
-export const RESERVED_CANCEL_REASONS = [
-  UNDER_MINIMUM,
-  ACCOUNT_DELETED,
-  REMOVED,
-];
+const RESERVED_CANCEL_REASONS = [UNDER_MINIMUM, ACCOUNT_DELETED, REMOVED];
+
+declare const inOwnWords: unique symbol;
+/** A `cancel_reason` that reads as the host's; only `isHostReason` tells. */
+export type HostReason = string & { readonly [inOwnWords]: true };
+
+export const isHostReason = (reason: string): reason is HostReason =>
+  !RESERVED_CANCEL_REASONS.includes(reason);
 
 /** `session-reminder` kinds (jobs.md § session-reminder). */
 export const REMINDER_KINDS = [
@@ -754,7 +757,10 @@ export class Session {
   }
 
   /** `POST /sessions/{id}/cancel` (UC-06 S-2). */
-  cancel(reason: string, now: Date): void {
+  cancel(
+    reason: HostReason | typeof ACCOUNT_DELETED | typeof REMOVED,
+    now: Date,
+  ): void {
     if (!this.isBeforeStart(now)) throw new SessionNotCancellable();
     this.state.status = 'cancelled';
     this.state.cancelReason = reason;
