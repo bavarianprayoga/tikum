@@ -243,7 +243,7 @@ describe('Jobs that run late, twice or out of order (e2e)', () => {
   });
 
   it('delivers a burst at once, not one job a poll', async () => {
-    const ids = Array.from({ length: 150 }, () => randomUUID());
+    const ids = Array.from({ length: 400 }, () => randomUUID());
     await db
       .transaction()
       .execute((trx) => app.get(JobScheduler).deliverNotifications(trx, ids));

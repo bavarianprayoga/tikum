@@ -154,8 +154,13 @@ const RACES: Record<string, string[]> = {
   ],
 };
 
-/** Holds a request's commit until `release`, and says which backend waits. */
+/**
+ * Holds a request until `release` and says which backend waits: right after
+ * its transaction began, so the other one overtakes it, or before the commit,
+ * so the other one meets its locks.
+ */
 interface Hold {
+  at: 'begin' | 'commit';
   reached: (pid: number) => void;
   released: Promise<void>;
 }
@@ -176,9 +181,19 @@ describe('Two requests at once (e2e)', () => {
       ...args: unknown[]
     ) {
       const hold = held.getStore();
-      if (!hold || args[0] !== 'commit') return query.apply(this, args);
-      hold.reached(this.processID);
-      return hold.released.then(() => query.apply(this, args));
+      if (!hold || args[0] !== hold.at) return query.apply(this, args);
+      const wait = () => {
+        hold.reached(this.processID);
+        return hold.released;
+      };
+      if (hold.at === 'commit')
+        return wait().then(() => query.apply(this, args));
+      return (query.apply(this, args) as Promise<unknown>).then(
+        async (began) => {
+          await wait();
+          return began;
+        },
+      );
     } as typeof pg.Client.prototype.query;
     const server = app.getHttpServer() as unknown as {
       emit: (event: string, ...args: unknown[]) => boolean;
@@ -246,13 +261,14 @@ describe('Two requests at once (e2e)', () => {
       .where('chat_room_id', '=', direct)
       .execute();
 
-  /** `first` stops before its commit until `second` waits for it or has its answer. */
-  async function race(first: string, second: string) {
+  /** `first` stops at `at` until `second` waits for it or has its answer. */
+  async function race(first: string, second: string, at: Hold['at']) {
     const w = await world(needsOf(first, second));
     const id = randomUUID();
     let release!: () => void;
     const reached = new Promise<number>((resolve) => {
       holds.set(id, {
+        at,
         reached: resolve,
         released: new Promise((done) => (release = done)),
       });
@@ -311,16 +327,21 @@ describe('Two requests at once (e2e)', () => {
     const work = async () => {
       for (let pair = pairs.shift(); pair; pair = pairs.shift()) {
         const [first, second] = pair;
-        const [raced, turns] = await Promise.all([
-          race(first, second),
+        // The deletion may overtake the guest's own join (me.md § DELETE /me,
+        // Concurrent requests to the user).
+        const known =
+          first === 'guest joins' && second === 'guest deletes the account';
+        const [turns, swapped] = await Promise.all([
           inTurn(first, second),
+          inTurn(first, second, true),
         ]);
-        const same = (a: unknown, b: unknown) =>
-          JSON.stringify(a) === JSON.stringify(b);
-        if (same(raced, turns)) continue;
-        const swapped = await inTurn(first, second, true);
-        if (!same(raced, swapped))
-          broken.push({ first, second, raced, turns, swapped });
+        // One at a time: each holds a connection of the pool.
+        const raced = [await race(first, second, 'commit')];
+        if (!known) raced.push(await race(first, second, 'begin'));
+        const orders = [turns, swapped].map((turn) => JSON.stringify(turn));
+        for (const outcome of raced)
+          if (!orders.includes(JSON.stringify(outcome)))
+            broken.push({ first, second, outcome, turns, swapped });
       }
     };
     await Promise.all(Array.from({ length: 4 }, work));
