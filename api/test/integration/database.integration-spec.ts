@@ -8,7 +8,8 @@ import { DatabaseModule } from '../../src/database/database.module.js';
 describe('DatabaseModule', () => {
   let moduleRef: TestingModule;
 
-  beforeAll(async () => {
+  // Its own pool for each test: one of them loses a connection.
+  beforeEach(async () => {
     moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
@@ -22,7 +23,7 @@ describe('DatabaseModule', () => {
     await moduleRef.init();
   });
 
-  afterAll(() => moduleRef.close());
+  afterEach(() => moduleRef.close());
 
   it('opens its minimum of 6 connections on init, and leaves them idle', () => {
     const pool = moduleRef.get(Pool);

@@ -23,13 +23,13 @@ import {
   upload,
 } from './harness.js';
 
-// Not a real Kemendagri code, so it can't collide with imported districts.
-// Placed at (0, 60), far from `PIN`, or a session another file publishes there
-// is recommended to this file's users.
+// Far from `PIN`, or a session another file publishes there is recommended to
+// this file's users. An imported district, since adding one here would change
+// the list reference.e2e-spec.ts reads twice.
 const DISTRICT = {
-  code: '99.99.01',
-  name: 'Kecamatan Uji',
-  city_label: 'Test City',
+  code: '36.03.07',
+  name: 'Kronjo',
+  city_label: 'Tangerang Regency',
 };
 describe('Account (e2e)', () => {
   /**
@@ -60,27 +60,8 @@ describe('Account (e2e)', () => {
   const uploadAvatar = (caller: TestUser) =>
     upload(caller, { purpose: 'avatar', content_type: 'image/png' });
 
-  beforeAll(async () => {
-    await startApp();
-    await db
-      .insertInto('districts')
-      .values({
-        ...DISTRICT,
-        city: 'Kota Uji',
-        city_type: 'kota',
-        center: sql<string>`extensions.st_point(60, 0, 4326)::extensions.geography`,
-      })
-      .onConflict((oc) => oc.doNothing())
-      .execute();
-  });
-
-  afterAll(async () => {
-    await db
-      .deleteFrom('districts')
-      .where('code', '=', DISTRICT.code)
-      .execute();
-    await stopApp();
-  });
+  beforeAll(() => startApp());
+  afterAll(stopApp);
 
   describe('authentication and profile guard', () => {
     it('answers 401 UNAUTHENTICATED without a token', () =>

@@ -21,6 +21,8 @@ const FAR = { lat: -6.595, lng: 106.816 };
 /** About 8 km and 12 km south of `FAR`. */
 const FAR_IN = { lat: -6.667, lng: 106.816 };
 const FAR_OUT = { lat: -6.703, lng: 106.816 };
+/** Bekasi, about 29 km from `PIN` and 43 km from `FAR`. Only the search tests use it. */
+const AWAY = { lat: -6.2383, lng: 106.9756 };
 const PIN_DISTRICT = '36.74.03';
 
 interface SessionBody {
@@ -457,7 +459,7 @@ describe('Discovery (e2e)', () => {
     let farArea: { name: string; district: string; district_code: string };
     // On `day` unless named otherwise, in start order.
     let early: SessionBody; // 00:00–01:00, free
-    let far: SessionBody; // 10:00–12:00 in Bogor, free
+    let far: SessionBody; // 10:00–12:00 in Bekasi, free
     let full: SessionBody; // 12:00–14:00, no free spot, free
     let evening: SessionBody; // 18:00–20:00, Rp 20 000 per person, Food & Drinks
     let night: SessionBody; // 22:00–01:00, Rp 100 000 split by 3–7
@@ -466,7 +468,7 @@ describe('Discovery (e2e)', () => {
     beforeAll(async () => {
       host = await onboarded();
       searcher = await onboarded();
-      farArea = await nearestArea(FAR);
+      farArea = await nearestArea(AWAY);
       const at = (date: string, time: string, hours: number, fields = {}) =>
         create(host, {
           name: `Session ${searchTag}`,
@@ -475,7 +477,7 @@ describe('Discovery (e2e)', () => {
           ...fields,
         });
       early = await at(day, '00:00', 1);
-      far = await at(day, '10:00', 2, { location: FAR });
+      far = await at(day, '10:00', 2, { location: AWAY });
       full = await at(day, '12:00', 2, {
         max_participants: 2,
         reserved_slots: 1,
@@ -591,7 +593,7 @@ describe('Discovery (e2e)', () => {
     });
 
     it('sorts by start_time, or by distance then start_time', async () => {
-      expect(await tagged({ date: day, sort: 'distance', ...FAR })).toEqual([
+      expect(await tagged({ date: day, sort: 'distance', ...AWAY })).toEqual([
         far.id,
         early.id,
         full.id,
@@ -602,7 +604,7 @@ describe('Discovery (e2e)', () => {
         q: searchTag,
         date: day,
         sort: 'start_time',
-        ...FAR,
+        ...AWAY,
       });
       expect(ids(items)[0]).toBe(early.id);
       expect(items[1]).toMatchObject({ id: far.id, distance_km: 0 });

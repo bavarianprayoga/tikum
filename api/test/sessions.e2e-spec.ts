@@ -344,8 +344,8 @@ describe('Sessions (e2e)', () => {
 
       it('answers a repeat 200 with the session and creates nothing else', async () => {
         const host = await onboarded();
-        // Lives at the pin with an interest no other test publishes in, so
-        // this session is the only one recommended to them.
+        // Lives at the pin with an interest that only one session of another
+        // test has, so this one is within their two recommendations a day.
         const neighbour = await onboarded();
         await db
           .updateTable('profiles')
@@ -354,10 +354,10 @@ describe('Sessions (e2e)', () => {
           .execute();
         await db
           .insertInto('user_interests')
-          .values({ user_id: neighbour.id, category_id: 3 })
+          .values({ user_id: neighbour.id, category_id: 7 })
           .execute();
 
-        const input = body({ category_id: 3 });
+        const input = body({ category_id: 7, custom_category: 'Kites' });
         const { id } = input;
         const { body: session } = await as(host)
           .post('/v1/sessions', input)
