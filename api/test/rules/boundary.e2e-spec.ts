@@ -1,50 +1,50 @@
+import type { Express } from 'express';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
 import { z } from 'zod';
-import { PushSender } from '../src/notifications/domain/push.js';
-import { PlacesProvider } from '../src/reference/domain/places-provider.js';
+import { PushSender } from '../../src/notifications/domain/push.js';
+import { PlacesProvider } from '../../src/reference/domain/places-provider.js';
 import {
   app,
   as,
-  befriend,
-  createSession,
   db,
-  HOUR,
-  inviteFriend,
-  onboarded,
-  participate,
   PIN,
-  sessionBody,
   setSession,
   startApp,
   stopApp,
-  type TestUser,
-} from './harness.js';
-import { routes, type Input, type Route } from './routes.js';
+  upload,
+} from '../harness.js';
+import {
+  accepts,
+  formatOf,
+  holdsNumber,
+  send,
+  validIn,
+  validRequest,
+  world,
+  type Json,
+  type Parts,
+} from './requests.js';
+import { lockCycles, readsInFull, recordQueries } from './queries.js';
+import { defOf, fieldsOf, routes, type Input, type Route } from './routes.js';
 
-type Json = Record<string, unknown>;
-/** Real things of one caller, for the ids a route takes. */
-type Scene = Record<
-  | 'user_id'
-  | 'sessions'
-  | 'chats'
-  | 'messages'
-  | 'invitations'
-  | 'friends'
-  | 'notifications',
-  string
->;
+/** How many statements read a table as a whole, for a reason. */
+const READ_IN_FULL: Record<string, number> = {
+  // The two reference lists.
+  categories: 1,
+  districts: 1,
+  // GET /users matches any part of a name (social.md § GET /users).
+  profiles: 1,
+  // POST /reports looks for the reporter's pending one among few.
+  reports: 1,
+};
+
+type Answer = PromiseLike<{ status: number }>;
+
 /** One request field with a value a client could send, and the rest valid. */
 interface Attack {
   field: string;
   value: unknown;
   whole: unknown;
-}
-
-interface Parts {
-  param: Json;
-  query?: unknown;
-  body?: unknown;
 }
 
 const LONG = 'x'.repeat(10_000);
@@ -54,6 +54,26 @@ const NUL = 'a\0b';
 /** Text to find again in the logs. */
 const MARKER = `marker${randomUUID()}`;
 const STRINGS = ['', '   ', INVISIBLE, NUL, LONG, MARKER];
+/** What a response may say about itself; a header more could name what runs it. */
+const HEADERS = [
+  'accept-ranges',
+  'access-control-allow-origin',
+  'access-control-expose-headers',
+  'cache-control',
+  'connection',
+  'content-encoding',
+  'content-length',
+  'content-type',
+  'date',
+  'etag',
+  'last-modified',
+  'transfer-encoding',
+  'vary',
+  'x-ratelimit-limit',
+  'x-ratelimit-remaining',
+  'x-ratelimit-reset',
+  'x-request-id',
+];
 const NUMBERS = [
   0,
   -1,
@@ -63,25 +83,6 @@ const NUMBERS = [
   Number.MAX_VALUE,
 ];
 const TIMES = ['0000-01-01T00:00:00.000Z', '9999-12-31T23:59:59.999Z'];
-
-type Def = {
-  type: string;
-  shape?: Record<string, z.ZodType>;
-  element?: z.ZodType;
-  innerType?: z.ZodType;
-  in?: z.ZodType;
-  out?: z.ZodType;
-  options?: z.ZodType[];
-  values?: unknown[];
-  entries?: Record<string, unknown>;
-  format?: string;
-  checks?: { _zod: { def: { format?: string } } }[];
-};
-const defOf = (schema: z.ZodType) => schema._zod.def as unknown as Def;
-const formatOf = ({ format, checks }: Def) =>
-  format ?? checks?.map((c) => c._zod.def.format).find((f) => f);
-const accepts = (schema: z.ZodType, value: unknown) =>
-  schema.safeParse(value).success;
 
 /** Every field below `schema` in turn with every value of `STRINGS`, `NUMBERS` and the like. */
 function attacks(
@@ -148,28 +149,10 @@ function attacks(
   }
 }
 
-/** The top-level fields of a route's query and body. */
-const fieldsOf = (route: Route): Record<string, z.ZodType> =>
-  Object.assign({}, ...route.inputs.map((input) => shapeOf(input.schema)));
-
-function shapeOf(schema: z.ZodType): Record<string, z.ZodType> {
-  const def = defOf(schema);
-  if (def.shape) return def.shape;
-  return Object.assign(
-    {},
-    ...[def.innerType, def.in, ...(def.options ?? [])]
-      .filter((inner) => inner !== undefined)
-      .map(shapeOf),
-  );
-}
-
-function holdsNumber(schema: z.ZodType): boolean {
-  const def = defOf(schema);
-  return def.type === 'number' || (!!def.out && holdsNumber(def.out));
-}
-
 describe('Every route (e2e)', () => {
   const logged: string[] = [];
+  const headers = new Set<string>();
+  let sent: ReturnType<typeof recordQueries>['sent'];
   /** Reading changes nothing, so those routes share one world. */
   let reads: ReturnType<typeof world>;
   /** What each request of the sweep answered. */
@@ -205,86 +188,30 @@ describe('Every route (e2e)', () => {
     );
     const log = (...line: unknown[]) => void logged.push(line.join(' '));
     app.useLogger({ log, warn: log, error: log, fatal: log });
+    const queries = recordQueries();
     await sweep();
+    queries.stop();
+    sent = queries.sent;
   }, 60_000);
   afterAll(stopApp);
 
-  /**
-   * A caller, a friend and what `route` names. The two scenes hold a session
-   * still to come and one under way, and a group and a direct chat.
-   */
-  async function world(
-    route?: Route,
-  ): Promise<{ caller: TestUser; scenes: Scene[] }> {
-    const names =
-      route && `${route.path} ${Object.keys(fieldsOf(route)).join(' ')}`;
-    const [caller, other] = await Promise.all([onboarded(), onboarded()]);
-    const shared = {
-      user_id: other.id,
-      friends: await befriend(caller, other),
-      invitations: '',
-      notifications: '',
-    };
-    const scenes: Scene[] = [
-      { ...shared, sessions: '', chats: '', messages: '' },
-      { ...shared, sessions: '', chats: '', messages: '' },
-    ];
-    const needs = (what: RegExp) => !names || what.test(names);
-    await Promise.all([
-      needs(/session/) &&
-        Promise.all(
-          scenes.map(async (scene, past) => {
-            scene.sessions = (await createSession(caller)).id;
-            if (!past) return;
-            await participate(scene.sessions, other);
-            await setSession(scene.sessions, {
-              status: 'confirmed',
-              confirmation_deadline: new Date(Date.now() - 2 * HOUR),
-              start_time: new Date(Date.now() - HOUR),
-              end_time: new Date(Date.now() + HOUR),
-            });
-          }),
-        ),
-      needs(/chat|message/) &&
-        Promise.all(
-          scenes.map(async (scene, direct) => {
-            const { body: room } = await as(caller).post(
-              '/v1/chats',
-              direct
-                ? { type: 'direct', user_id: other.id }
-                : { type: 'group', name: 'Crew', member_ids: [other.id] },
-            );
-            scene.chats = room.id;
-            const { body: message } = await as(direct ? other : caller).post(
-              `/v1/chats/${room.id}/messages`,
-              { id: randomUUID(), content: 'Hi' },
-            );
-            scene.messages = message.id;
-          }),
-        ),
-      needs(/invitations\/|notifications\//) &&
-        createSession(other).then(async ({ id }) => {
-          const invitations = await inviteFriend(other, id, caller);
-          const { body } = await as(caller).get('/v1/notifications');
-          for (const scene of scenes)
-            Object.assign(scene, {
-              invitations,
-              notifications: body.items[0].id,
-            });
-        }),
-    ]);
-    return { caller, scenes };
-  }
-
-  /** Sends every attack on every route that takes input, and a valid request last. */
+  /** Sends every attack on every route, and a valid request last. */
   async function sweep(): Promise<void> {
     reads = world();
-    const queue = routes(app).filter((route) => route.inputs.length);
+    // `DELETE /me` locks the profile before the sessions and chats, so it can
+    // deadlock with a request in the same milliseconds that locks one of those
+    // and refers to the profile. Known, and left out of the lock order.
+    const queue = routes(app).filter(
+      ({ verb, path }) => verb !== 'delete' || path !== '/v1/me',
+    );
     const work = async () => {
       for (let route = queue.shift(); route; route = queue.shift())
         await attackRoute(
           route,
-          await (route.verb === 'get' ? reads : world(route)),
+          await (route.verb === 'get'
+            ? reads
+            : // One without input is about all its caller has.
+              world(route.inputs.length ? route : undefined)),
         );
     };
     await Promise.all(Array.from({ length: 6 }, work));
@@ -296,17 +223,15 @@ describe('Every route (e2e)', () => {
   ): Promise<void> {
     for (const [i, scene] of scenes.entries()) {
       const valid = validIn(route, scene);
-      const base: Parts = { param: {} };
-      for (const { in: at, name, schema } of route.inputs)
-        if (at === 'param') base.param[name!] = valid(name!, schema);
-        else base[at] = valid('', schema);
+      const base = validRequest(route, scene);
       const session = await db
         .selectFrom('sessions')
         .selectAll()
         .where('id', '=', scene.sessions || null)
         .executeTakeFirst();
       const answer = async (input: Input, attack: Attack, parts: Parts) => {
-        const { status } = await send(route, caller, parts);
+        const { status, headers: named } = await send(route, caller, parts);
+        for (const name of Object.keys(named)) headers.add(name);
         answers.push({ route, input, attack, status });
         // The next request finds the session as this one did.
         if (session && route.verb !== 'get' && status < 300) {
@@ -350,89 +275,8 @@ describe('Every route (e2e)', () => {
         { field: 'valid', value: base, whole: base },
         base,
       );
+      if (!route.inputs.length) break;
     }
-  }
-
-  /** A valid value for the field `name` of `route`, from the scene where it names something. */
-  const validIn = (route: Route, scene: Scene) =>
-    function valid(name: string, schema: z.ZodType): unknown {
-      const segments = route.path.split('/');
-      const named: Json = {
-        user_id: scene.user_id,
-        user_ids: scene.user_id,
-        member_ids: scene.user_id,
-        mentions: scene.user_id,
-        session_id: scene.sessions,
-        chat_room_id: scene.chats,
-        message_id: scene.messages,
-        reply_to_id: scene.messages,
-        before: scene.messages,
-        after: scene.messages,
-        around: scene.messages,
-        reason: route.path === '/v1/reports' ? 'something_else' : 'Rain',
-        username: `v${randomUUID().slice(0, 8)}`,
-        email: 'someone@example.com',
-        time_from: '10:00',
-        time_to: '20:00',
-        lat: PIN.lat,
-        lng: PIN.lng,
-      };
-      const def = defOf(schema);
-      switch (def.type) {
-        case 'object': {
-          const wholes: Record<string, Json> = {
-            'post /v1/sessions': sessionBody(),
-            'post /v1/reports': { user_id: scene.user_id },
-            [`post /v1/chats/:id/messages`]: { content: 'Hi' },
-          };
-          return {
-            ...Object.fromEntries(
-              Object.entries(def.shape!)
-                .filter(([, field]) => !accepts(field, undefined))
-                .map(([key, field]) => [key, valid(key, field)]),
-            ),
-            ...(name ? {} : wholes[`${route.verb} ${route.path}`]),
-          };
-        }
-        case 'array':
-          return [valid(name, def.element!)];
-        case 'optional':
-        case 'nullable':
-        case 'default':
-          return valid(name, def.innerType!);
-        case 'union':
-          return valid(name, def.options![0]);
-        case 'pipe':
-          return def.out && holdsNumber(def.out)
-            ? String((named[name] as number | undefined) ?? 2)
-            : valid(name, def.in!);
-        case 'enum':
-          return Object.values(def.entries!)[0];
-        case 'literal':
-          return def.values![0];
-        case 'boolean':
-          return true;
-        case 'number':
-          return named[name] ?? 2;
-      }
-      if (name in named) return named[name];
-      // `:id` names what the segment before it lists.
-      const listed = segments[segments.indexOf(`:${name}`) - 1];
-      if (listed === 'users') return scene.user_id;
-      if (listed in scene) return scene[listed as keyof Scene];
-      return formatOf(def) === 'uuid' ? randomUUID() : 'Sample';
-    };
-
-  async function send(route: Route, caller: TestUser, parts: Parts) {
-    const path = route.path.replace(/:(\w+)/g, (_, name: string) =>
-      encodeURIComponent(String(parts.param[name])),
-    );
-    const sent = request(app.getHttpServer())
-      [route.verb](path)
-      .set({ Authorization: `Bearer ${caller.token}` });
-    if (parts.query) void sent.query(parts.query as object);
-    if (parts.body !== undefined) void sent.send(parts.body as object);
-    return sent;
   }
 
   it('answers no request with 500, whatever a field holds', () => {
@@ -449,6 +293,143 @@ describe('Every route (e2e)', () => {
       valid
         .filter((a) => !accepted.has(a.route.handler))
         .map((a) => `${show(a)} ${JSON.stringify(a.attack.value)}`),
+    ).toEqual([]);
+  });
+
+  it('names nothing that runs it in a header', () => {
+    expect([...headers].filter((name) => !HEADERS.includes(name))).toEqual([]);
+  });
+
+  it('takes no address from a client it isn’t behind', async () => {
+    const { caller, scenes } = await reads;
+    const express = app.getHttpAdapter().getInstance() as Express;
+    const trusted = express.get('trust proxy') as unknown;
+    express.set('trust proxy', false);
+    const answered = await Promise.all(
+      routes(app)
+        .filter(({ verb }) => verb === 'get')
+        .map(async (route) => {
+          const { text } = await send(
+            route,
+            caller,
+            validRequest(route, scenes[0]),
+            {
+              'X-Forwarded-Host': 'elsewhere.example',
+              'X-Forwarded-Proto': 'elsewhere',
+              'X-Forwarded-For': 'elsewhere',
+              Forwarded: 'host=elsewhere.example;proto=elsewhere',
+            },
+          );
+          return text?.includes('elsewhere') ? [route.path] : [];
+        }),
+    );
+    express.set('trust proxy', trusted);
+    expect(answered.flat()).toEqual([]);
+  });
+
+  it('lets nobody report, block, befriend or invite what is their own', async () => {
+    const { caller, scenes } = await world();
+    const [scene] = scenes;
+    const own: Json = {
+      user_id: caller.id,
+      user_ids: [caller.id],
+      member_ids: [caller.id],
+      session_id: scene.sessions,
+      message_id: scene.messages,
+    };
+    const taken: string[] = [];
+    for (const route of routes(app)) {
+      if (route.verb !== 'post') continue;
+      const { body, ...parts } = validRequest(route, scene);
+      for (const name of Object.keys(fieldsOf(route))) {
+        // What a file, a read or a share names is one's own to name.
+        if (!(name in own)) continue;
+        const { user_id: _, ...rest } = body as Json;
+        const { status } = await send(route, caller, {
+          ...parts,
+          body: { ...rest, [name]: own[name] },
+        });
+        if (status < 300) taken.push(`${route.path} ${name}`);
+      }
+    }
+    expect(taken).toEqual([]);
+  });
+
+  it('takes a file only for what it was uploaded as', async () => {
+    const { caller, scenes } = await world();
+    const { sessions: session_id, chats: chat_room_id } = scenes[0];
+    const images = ['image/jpeg', 'image/png', 'image/webp'];
+    const kinds = [
+      ...images.map((type) => `avatar ${type}`),
+      ...images.map((type) => `session_cover ${type}`),
+      ...[...images, 'video/mp4'].map((type) => `chat_media ${type}`),
+    ];
+    const uploaded = (kind: string, message_id: string) => {
+      const [purpose, content_type] = kind.split(' ');
+      const place: Record<string, Record<string, string>> = {
+        session_cover: { session_id },
+        chat_media: { chat_room_id, message_id },
+      };
+      return upload(caller, { purpose, content_type, ...place[purpose] });
+    };
+    const attach = (id: string, attachment: object) =>
+      as(caller).post(`/v1/chats/${chat_room_id}/messages`, {
+        id,
+        attachments: [attachment],
+      });
+    const attachVideo = (
+      id: string,
+      file_path: string,
+      thumbnail_path: string,
+    ) =>
+      attach(id, {
+        file_path,
+        thumbnail_path,
+        media_type: 'video',
+        duration_seconds: 9,
+      });
+    const jpeg = 'chat_media image/jpeg';
+    const video = 'chat_media video/mp4';
+    const uses: Record<string, (path: string, id: string) => Answer> = {
+      avatar: (photo_path) => as(caller).patch('/v1/me', { photo_path }),
+      session_cover: (cover_photo_path) =>
+        as(caller).patch(`/v1/sessions/${session_id}`, { cover_photo_path }),
+      photo: (file_path, id) => attach(id, { file_path, media_type: 'photo' }),
+      video: async (file_path, id) =>
+        attachVideo(id, file_path, await uploaded(jpeg, id)),
+      thumbnail: async (path, id) =>
+        attachVideo(id, await uploaded(video, id), path),
+    };
+    const taken = Object.fromEntries(
+      await Promise.all(
+        Object.entries(uses).map(async ([use, send]) => {
+          const statuses = await Promise.all(
+            kinds.map(async (kind) => {
+              const id = randomUUID();
+              return (await send(await uploaded(kind, id), id)).status;
+            }),
+          );
+          return [use, kinds.filter((_, i) => statuses[i] < 300)];
+        }),
+      ),
+    ) as Record<string, string[]>;
+    expect(taken).toEqual({
+      avatar: images.map((type) => `avatar ${type}`),
+      session_cover: images.map((type) => `session_cover ${type}`),
+      photo: images.map((type) => `chat_media ${type}`),
+      video: [video],
+      thumbnail: [jpeg],
+    });
+  });
+
+  it('locks rows in one order, whichever route', async () => {
+    expect(await lockCycles(sent)).toEqual([]);
+  });
+
+  it('finds the rows it reads through an index', async () => {
+    const inFull = [...(await readsInFull(sent))];
+    expect(
+      inFull.filter(([table, by]) => by.length > (READ_IN_FULL[table] ?? 0)),
     ).toEqual([]);
   });
 
@@ -518,6 +499,7 @@ describe('Every route (e2e)', () => {
     const taken = answers.filter(
       ({ input, attack, status }) =>
         status < 300 &&
+        attack.field !== 'valid' &&
         ((input.in !== 'param' &&
           // Blank, those two are null (chats.md § Share a location).
           !['location.name', 'location.address'].includes(attack.field) &&

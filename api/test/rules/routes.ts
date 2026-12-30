@@ -21,6 +21,39 @@ export interface Route {
   inputs: Input[];
 }
 
+/** The parts of a zod schema's definition (`schema._zod.def`) that a check walks. */
+export type Def = {
+  type: string;
+  shape?: Record<string, z.ZodType>;
+  element?: z.ZodType;
+  innerType?: z.ZodType;
+  in?: z.ZodType;
+  out?: z.ZodType;
+  options?: z.ZodType[];
+  values?: unknown[];
+  entries?: Record<string, unknown>;
+  format?: string;
+  checks?: {
+    _zod: { def: { check?: string; format?: string; maximum?: number } };
+  }[];
+};
+export const defOf = (schema: z.ZodType) => schema._zod.def as unknown as Def;
+
+/** The top-level fields of a route's query and body. */
+export const fieldsOf = (route: Route): Record<string, z.ZodType> =>
+  Object.assign({}, ...route.inputs.map((input) => shapeOf(input.schema)));
+
+function shapeOf(schema: z.ZodType): Record<string, z.ZodType> {
+  const def = defOf(schema);
+  if (def.shape) return def.shape;
+  return Object.assign(
+    {},
+    ...[def.innerType, def.in, ...(def.options ?? [])]
+      .filter((inner) => inner !== undefined)
+      .map(shapeOf),
+  );
+}
+
 // What Nest's decorators leave on a controller (ROUTE_ARGS_METADATA and
 // RouteParamtypes in @nestjs/common, not exported).
 const ARGUMENTS = '__routeArguments__';
