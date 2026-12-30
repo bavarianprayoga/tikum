@@ -168,6 +168,8 @@ export async function readsInFull(sent: Sent): Promise<Map<string, string[]>> {
   );
   const client = new pg.Client(process.env.DATABASE_URL);
   await client.connect();
+  // Also when a statement throws: open, it would keep its locks.
+  onTestFinished(() => client.end());
   await client.query('begin');
   const { rows: tables } = await client.query<{ name: string }>(
     `select relname as name from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`,
@@ -201,14 +203,14 @@ export async function readsInFull(sent: Sent): Promise<Map<string, string[]>> {
         /^(Seq|Index|Index Only|Bitmap Index) Scan$/.test(plan['Node Type']) &&
         !(cond && (led || index?.leads === null))
       ) {
-        const table = plan['Relation Name'] ?? index!.table;
-        if (tables.some(({ name }) => name === table))
+        // Neither: an index of another schema's table, such as Storage's.
+        const table = plan['Relation Name'] ?? index?.table;
+        if (table && tables.some(({ name }) => name === table))
           found.set(table, [...(found.get(table) ?? []), text]);
       }
       plan.Plans?.forEach(visit);
     };
     visit(rows[0]['QUERY PLAN'][0].Plan);
   }
-  await client.end();
   return found;
 }
