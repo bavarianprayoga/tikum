@@ -2,7 +2,6 @@ import { sql } from 'kysely';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { PgBoss } from 'pg-boss';
 import { supabaseKeySet } from '../../src/auth/auth.module.js';
 import { JWKS } from '../../src/auth/jwt-auth.guard.js';
 import type { AppConfigService } from '../../src/config/env.js';
@@ -12,7 +11,7 @@ import {
   db,
   onboarded,
   PIN,
-  startApp,
+  startAppWithoutWorkers,
   stopApp,
   SUPABASE_URL,
   type TestUser,
@@ -49,10 +48,6 @@ const FAILURES: Record<string, (init?: RequestInit) => Promise<Response>> = {
   ),
   'answers a page': answer(503, '<html><title>Error</title></html>'),
 };
-
-/** Its workers would run what the other files queue, and fail it. */
-const withoutWorkers = () =>
-  vi.spyOn(PgBoss.prototype, 'work').mockResolvedValue('');
 
 /** What Google answers when all is well. */
 function google(url: URL): Response {
@@ -98,8 +93,7 @@ describe('A service the API calls is down (e2e)', () => {
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
       timeout(ms / 100),
     );
-    withoutWorkers();
-    await startApp([
+    await startAppWithoutWorkers([
       JWKS as unknown as object,
       Object.assign((...args: Parameters<typeof keySet>) => keySet(...args), {
         reload: () => Promise.resolve(),
@@ -247,8 +241,7 @@ describe('The database hangs (e2e)', () => {
           : text;
       return query.call(this, short, ...rest);
     } as typeof pg.Client.prototype.query);
-    withoutWorkers();
-    await startApp();
+    await startAppWithoutWorkers();
     const { options } = app.get(pg.Pool);
     options.connectionTimeoutMillis! /= 20;
     app.useLogger(false);

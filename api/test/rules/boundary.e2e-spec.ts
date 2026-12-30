@@ -1,6 +1,5 @@
 import type { Express } from 'express';
 import { randomUUID } from 'node:crypto';
-import { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import { PushSender } from '../../src/notifications/domain/push.js';
 import { PlacesProvider } from '../../src/reference/domain/places-provider.js';
@@ -10,7 +9,7 @@ import {
   db,
   PIN,
   setSession,
-  startApp,
+  startAppWithoutWorkers,
   stopApp,
   upload,
 } from '../harness.js';
@@ -167,9 +166,7 @@ describe('Every route (e2e)', () => {
     `${route.verb} ${route.path} ${attack.field}=${JSON.stringify(attack.value)?.slice(0, 40)} → ${status}`;
 
   beforeAll(async () => {
-    // It would also run what the other files queue, and mix that in here.
-    vi.spyOn(PgBoss.prototype, 'work').mockResolvedValue('');
-    await startApp(
+    await startAppWithoutWorkers(
       [
         PlacesProvider,
         {

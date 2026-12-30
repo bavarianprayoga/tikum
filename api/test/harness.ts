@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { StorageClient } from '@supabase/storage-js';
 import { Kysely, sql, type Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { PgBoss } from 'pg-boss';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
@@ -46,6 +47,18 @@ export async function startApp(
   await app.init();
   db = app.get(Kysely);
   nearArea = await areaId('36.74.03.1004');
+}
+
+/**
+ * `startApp` without its workers: they run what the other files queue as well,
+ * so a file with an outage of its own would fail those jobs.
+ */
+export async function startAppWithoutWorkers(
+  ...fakes: Parameters<typeof startApp>
+): Promise<void> {
+  const work = vi.spyOn(PgBoss.prototype, 'work').mockResolvedValue('');
+  await startApp(...fakes);
+  work.mockRestore();
 }
 
 export const areaId = (code: string) =>
