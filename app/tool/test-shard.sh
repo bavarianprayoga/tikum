@@ -22,15 +22,24 @@ mkdir -p "$out"
 echo "export '../../test/flutter_test_config.dart';" >"$out/flutter_test_config.dart"
 
 # A font stays loaded, and changes the text sizes of every later test.
-needs_own_process() { grep -q FontLoader "$1"; }
+# loadAppFonts is in test/text_fits.dart.
+needs_own_process() { grep -qE 'FontLoader|loadAppFonts' "$1"; }
 
-# Largest file first, each to the emptiest group, so the groups end together.
-# A process of its own costs a file about as much as 1,000 more lines.
-find test -name '*_test.dart' | while read -r file; do
-  lines=$(wc -l <"$file")
-  if needs_own_process "$file"; then lines=$((lines + 1000)); fi
-  echo "$lines $file"
-done | sort -k1,1nr -k2 |
+# Slowest file first, each to the emptiest group, so the groups end together:
+# by the time it took on CI (tool/test-times), a new file by its lines. A process
+# of its own costs a file about 2 s more.
+find test -name '*_test.dart' | sort | while read -r file; do
+  if needs_own_process "$file"; then start=2000; else start=0; fi
+  echo "$start $(wc -l <"$file") $file"
+done | awk '
+  measured { time[$2] = $1; next }
+  { start[$3] = $1; lines[$3] = $2 }
+  $3 in time { times += time[$3]; timed += $2 }
+  END {
+    perLine = timed ? times / timed : 1
+    for (f in lines)
+      printf "%d %s\n", start[f] + (f in time ? time[f] : lines[f] * perLine), f
+  }' measured=1 tool/test-times measured=0 - | sort -k1,1nr -k2 |
   awk -v n=$((shards * cores)) '{
     g = 0
     for (i = 1; i < n; i++) if (size[i] < size[g]) g = i
@@ -58,4 +67,36 @@ $calls}
 END
 done
 
-flutter test --no-pub -j "$cores" "${@:3}" "$out" "${alone[@]}"
+report=$out/report.json
+rm -f "$report"
+status=0
+flutter test --no-pub -j "$cores" --file-reporter "json:$report" "${@:3}" \
+  "$out" "${alone[@]}" || status=$?
+# The rest is for CI: a run on a computer may leave files out with --name.
+[ -n "${CI:-}" ] || exit "$status"
+
+# How long each file took, for tool/update-test-times.sh.
+jq -nr '
+  reduce inputs as $e ({};
+    if $e.type == "suite" then .suite[$e.suite.id | tostring] = $e.suite.path
+    elif $e.type == "testStart" then .start[$e.test.id | tostring] = $e
+    elif $e.type == "testDone" and ($e.hidden or $e.skipped | not) then
+      .start[$e.testID | tostring] as $s
+      | (($s.test.name | capture("^(?<file>test/\\S+_test\\.dart) ").file)
+          // (.suite[$s.test.suiteID | tostring] | sub(".*/app/(?=test/)"; ""))) as $file
+      | .ms[$file] += $e.time - $s.time
+    else . end)
+  | .ms // {} | to_entries[] | "test-time \(.value) \(.key)"' "$report" >"$out/times"
+echo '::group::Time per file'
+cat "$out/times"
+echo '::endgroup::'
+
+# Every file dealt to this shard has run: a dropped one must not look green.
+awk -v n="$cores" -v s="$shards" -v shard="$shard" \
+  '$1 % s == shard { print $2 }' "$out/groups" | sort >"$out/dealt"
+missing=$(cut -d' ' -f3 "$out/times" | sort | comm -23 "$out/dealt" -)
+if [ -n "$missing" ]; then
+  echo "::error::No test ran in: ${missing//$'\n'/ }"
+  exit 1
+fi
+exit "$status"

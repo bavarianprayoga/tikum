@@ -1,13 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:tikum/core/providers.dart' show textScaleProvider;
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/bars.dart';
@@ -23,7 +17,7 @@ import 'package:tikum/core/widgets/rows.dart';
 import 'package:tikum/core/widgets/ticket.dart';
 import 'package:tikum/main.dart' show TikumTextScale;
 
-import 'test_app.dart';
+import 'text_fits.dart';
 
 // U1: Settings > Text size goes up to Extra large (1.3x), on top of the
 // phone's own font size (TikumTextScale multiplies them). These pump what
@@ -33,34 +27,10 @@ import 'test_app.dart';
 
 const _scales = [1.3, 2.0];
 
-/// The app's own fonts: the test font is much wider than they are.
-Future<void> _loadFonts() async {
-  const fonts = {
-    'Plus Jakarta Sans': 'PlusJakartaSans',
-    'Barlow Condensed': 'BarlowCondensed',
-    'Roboto Mono': 'RobotoMono',
-  };
-  final files = Directory('assets/fonts').listSync().whereType<File>();
-  for (final MapEntry(key: family, value: name) in fonts.entries) {
-    final loader = FontLoader(family);
-    for (final file in files.where((f) => f.path.contains('$name-'))) {
-      loader.addFont(file.readAsBytes().then((b) => b.buffer.asByteData()));
-    }
-    await loader.load();
-  }
-}
-
-/// A 360 x 780 px phone.
-void _smallPhone(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1080, 2340);
-  tester.view.devicePixelRatio = 3;
-  addTearDown(tester.view.reset);
-}
-
 /// Pumps [home] on a small phone with Settings > Text size at [scale], the
 /// way the app applies it ([TikumTextScale], dialogs included).
 Future<void> _pumpScaled(WidgetTester tester, double scale, Widget home) async {
-  _smallPhone(tester);
+  smallPhone(tester);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [textScaleProvider.overrideWithValue(scale)],
@@ -86,15 +56,6 @@ Widget _page(List<Widget> children) => Scaffold(
   ),
 );
 
-/// Texts laid out shorter than their lines need: cut off at the bottom.
-List<String> _cutOff(WidgetTester tester) => [
-  for (final p in tester.allRenderObjects.whereType<RenderParagraph>())
-    if (p.hasSize &&
-        p.size.width > 0 &&
-        p.getMinIntrinsicHeight(p.size.width) > p.size.height + 0.5)
-      p.text.toPlainText(),
-];
-
 /// Texts under [within] that lost words to an ellipsis or a cut line.
 List<String> _shortened(WidgetTester tester, Finder within) => [
   for (final p in tester.renderObjectList<RenderParagraph>(
@@ -111,13 +72,6 @@ List<String> _brokenWords(WidgetTester tester, Finder within) => [
     if (p.getMinIntrinsicWidth(double.infinity) > p.size.width + 0.5)
       p.text.toPlainText(),
 ];
-
-/// Nothing overflowed (a RenderFlex overflow is reported as an exception)
-/// and no text is cut off.
-void _expectFits(WidgetTester tester) {
-  expect(tester.takeException(), isNull);
-  expect(_cutOff(tester), isEmpty);
-}
 
 /// The action bars the app shows, with their real labels.
 final _actionBars = <String, TikumActionBar>{
@@ -309,7 +263,7 @@ List<Widget> _chips() => [
 ];
 
 void main() {
-  setUpAll(_loadFonts);
+  setUpAll(loadAppFonts);
 
   for (final scale in _scales) {
     group('text ${scale}x, 360 px wide', () {
@@ -320,14 +274,14 @@ void main() {
             scale,
             Scaffold(body: const SizedBox.expand(), bottomNavigationBar: bar),
           );
-          _expectFits(tester);
+          expectFits(tester);
           expect(_shortened(tester, find.byType(TikumActionBar)), isEmpty);
         });
       }
 
       testWidgets('ticket cards fit', (tester) async {
         await _pumpScaled(tester, scale, _page(_tickets()));
-        _expectFits(tester);
+        expectFits(tester);
         // Prices shrink to fit rather than lose digits.
         expect(
           _shortened(tester, find.byType(Scaffold)),
@@ -337,7 +291,7 @@ void main() {
 
       testWidgets('session cards fit', (tester) async {
         await _pumpScaled(tester, scale, _page(_sessionCards()));
-        _expectFits(tester);
+        expectFits(tester);
         expect(
           _shortened(tester, find.byType(Scaffold)),
           isNot(anyOf(contains('Rp50k–100k'), contains('Rp25k'))),
@@ -346,12 +300,12 @@ void main() {
 
       testWidgets('profile stat row fits', (tester) async {
         await _pumpScaled(tester, scale, _page([_statRow()]));
-        _expectFits(tester);
+        expectFits(tester);
       });
 
       testWidgets('chips, tags, badges and reactions fit', (tester) async {
         await _pumpScaled(tester, scale, _page(_chips()));
-        _expectFits(tester);
+        expectFits(tester);
         expect(_shortened(tester, find.byType(Scaffold)), isEmpty);
       });
 
@@ -369,7 +323,7 @@ void main() {
             ),
           ),
         );
-        _expectFits(tester);
+        expectFits(tester);
         for (final label in ['Home', 'Discover', 'Create', 'Social']) {
           final text = tester.renderObject<RenderParagraph>(find.text(label));
           expect(
@@ -420,7 +374,7 @@ void main() {
             ),
           ),
         );
-        _expectFits(tester);
+        expectFits(tester);
         expect(
           tester.getSize(find.byType(TikumPageHeader)).height,
           greaterThanOrEqualTo(TikumPageHeader.height),
@@ -457,7 +411,7 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-        _expectFits(tester);
+        expectFits(tester);
         expect(_shortened(tester, find.byType(TikumDialog)), isEmpty);
         Navigator.of(tester.element(find.byType(TikumDialog))).pop();
         await tester.pumpAndSettle();
@@ -474,7 +428,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        _expectFits(tester);
+        expectFits(tester);
         expect(_shortened(tester, find.byType(TikumDialog)), isEmpty);
       });
     });
@@ -514,7 +468,7 @@ void main() {
         ),
       ]),
     );
-    _expectFits(tester);
+    expectFits(tester);
     final field = tester.renderObject<RenderBox>(find.byType(EditableText));
     expect(
       field.size.height,
@@ -553,7 +507,7 @@ void main() {
         ),
       ]),
     );
-    _expectFits(tester);
+    expectFits(tester);
     for (final part in [
       find.byType(TikumButton),
       find.byType(TikumSegmentedControl),
@@ -566,62 +520,5 @@ void main() {
         b.size!.height.round(),
     };
     expect(heights, hasLength(1), reason: 'Decline is as tall as Accept');
-  });
-
-  // The whole app, text set the way a user sets it: Settings > Text size >
-  // Extra large, on a phone at its default font size (1.3x) or at about
-  // 1.5x (2x).
-  group('screens at the largest text, 360 px wide', () {
-    const routes = [
-      '/home',
-      '/discover',
-      '/discover/category/sports',
-      '/inbox',
-      '/sessions',
-      '/notifications',
-      '/profile',
-      '/user/u-raka',
-      '/friends',
-      '/settings',
-      '/session/s19',
-      '/session/s4-full',
-      '/session/s15-requested',
-      '/session/s21',
-      '/chat/c-sunmori',
-      '/chat/c-sunmori/search',
-    ];
-    for (final phone in [1.0, 2.0 / 1.3]) {
-      final scale = (1.3 * phone).toStringAsFixed(1);
-      for (final route in routes) {
-        testWidgets('$route at ${scale}x', (tester) async {
-          SharedPreferencesAsyncPlatform.instance =
-              InMemorySharedPreferencesAsync.empty();
-          final prefs = (await tester.runAsync(() async {
-            final p = await devicePrefs();
-            await p.setString('text_size', 'extra_large');
-            return p;
-          }))!;
-          await pumpTikumApp(tester, prefs: prefs);
-          _smallPhone(tester);
-          tester.platformDispatcher.textScaleFactorTestValue = phone;
-          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-          await tester.pumpAndSettle();
-          GoRouter.of(tester.element(find.byType(Scaffold).first)).push(route);
-          await tester.pumpAndSettle();
-          _expectFits(tester);
-          // Further down the page too: not a carousel, which can be below it.
-          final list = find.byWidgetPredicate(
-            (w) =>
-                w is Scrollable &&
-                axisDirectionToAxis(w.axisDirection) == Axis.vertical,
-          );
-          if (list.evaluate().isNotEmpty) {
-            await tester.drag(list.last, const Offset(0, -600));
-            await tester.pumpAndSettle();
-            _expectFits(tester);
-          }
-        });
-      }
-    }
   });
 }
