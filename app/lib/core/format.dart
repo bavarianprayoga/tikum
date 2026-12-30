@@ -73,10 +73,9 @@ String _two(int v) => v.toString().padLeft(2, '0');
 // ---------------------------------------------------------------- money
 
 /// 50000 -> "Rp50k", 62500 -> "Rp62.5k", 71429 -> "Rp71.5k",
-/// 1250000 -> "Rp1.3jt", 0 -> "Rp0", 500 -> "Rp500". Thousands and millions
-/// keep one decimal, rounded up to the next 100 or 100,000, so a share never
-/// shows less than it is; notifications write amounts the same way
-/// (notifications.md § Content templates).
+/// 1250000 -> "Rp1.25jt", 0 -> "Rp0", 500 -> "Rp500". Thousands keep one
+/// decimal and millions two, rounded up, so a share never shows less than it
+/// is.
 String formatRupiahShort(int amount) => 'Rp${_shortNumber(amount)}';
 
 String _shortNumber(int amount) {
@@ -84,13 +83,11 @@ String _shortNumber(int amount) {
   final a = amount.abs();
   if (a < 1000) return '$sign$a';
   final hundreds = (a + 99) ~/ 100;
-  if (hundreds < 10000) return '$sign${_tenths(hundreds)}k';
-  return '$sign${_tenths((a + 99999) ~/ 100000)}jt';
+  // A double prints no trailing zeros but ".0": 62.5, 50.0, 1.25.
+  String short(double v) => '$v'.replaceFirst(RegExp(r'\.0$'), '');
+  if (hundreds < 10000) return '$sign${short(hundreds / 10)}k';
+  return '$sign${short((a + 9999) ~/ 10000 / 100)}jt';
 }
-
-/// 625 -> "62.5", 500 -> "50".
-String _tenths(int tenths) =>
-    tenths % 10 == 0 ? '${tenths ~/ 10}' : '${tenths ~/ 10}.${tenths % 10}';
 
 /// `⌈fee / divisor⌉`, as the API rounds shares (objects.md § Session).
 int _share(int fee, int divisor) =>
@@ -111,31 +108,29 @@ int _share(int fee, int divisor) =>
 }
 
 /// "Rp50k–100k", or "Rp50k" when both ends are the same.
-String _rangeShort((int, int) range) {
+String feeRangeShort((int, int) range) {
   final (low, high) = range;
   if (low == high) return formatRupiahShort(low);
   return '${formatRupiahShort(low)}–${_shortNumber(high)}';
 }
 
-/// What [min] to [max] people each pay of a split [total], written as
-/// [feeLine] does: "Rp50k–100k / person".
+/// What [min] to [max] people each pay of a split [total]:
+/// "Rp50k–100k / person".
 String splitLine(int total, {required int min, required int max}) =>
-    '${_rangeShort((_share(total, max), _share(total, min)))} / person';
+    '${feeRangeShort((_share(total, max), _share(total, min)))} / person';
 
-/// Fee without the "/ person" tail: "Free", "Rp40k", "Rp50k–100k".
+/// The fee in a list: "Free", "Rp40k", "Rp50k–100k". The session page
+/// ([feeSummaryAmount]) adds "/ person".
 String feeShort(Session s) {
   switch (s.feeType) {
     case 'free':
       return 'Free';
     case 'split_total':
-      return _rangeShort(splitRange(s));
+      return feeRangeShort(splitRange(s));
     default:
       return formatRupiahShort(s.feeAmount);
   }
 }
-
-/// "Free", "Rp40k / person", "Rp50k–100k / person".
-String feeLine(Session s) => s.isFree ? 'Free' : '${feeShort(s)} / person';
 
 /// What each person pays now for a split-total fee: `fee_per_person.current`
 /// from the API, or with [joinedCount] (e.g. after one leaves)
@@ -203,15 +198,7 @@ String shortDateLabel(DateTime time) {
   return '${j.day} ${_months[j.month - 1]}';
 }
 
-/// Ticket stub: "Sat 15 Nov · 19:00".
-String ticketWhenLabel(DateTime time) =>
-    '${dayLabel(time)} · ${timeLabel(time)}';
-
-/// Card stub: "15 Nov, 16:00".
-String cardWhenLabel(DateTime time) =>
-    '${shortDateLabel(time)}, ${timeLabel(time)}';
-
-/// "Sat 15 Nov, 18:00" (deadlines, "Was Thu 20 Nov, 20:00").
+/// "Sat 15 Nov, 18:00": every date with a time.
 String dayTimeLabel(DateTime time) => '${dayLabel(time)}, ${timeLabel(time)}';
 
 /// "19:00–21:00".
@@ -232,7 +219,8 @@ String sessionRangeLabel(Session s) => dateRangeLabel(s.startTime, s.endTime);
 String deadlineLine(Session s) =>
     'Deadline: ${dayTimeLabel(s.confirmationDeadline)}';
 
-/// DateHeader title: "Today", "Tomorrow", "Yesterday", else "Sun 16 Nov".
+/// A day header, in the Sessions tab and in a chat: "Today", "Tomorrow",
+/// "Yesterday", else "Sun 16 Nov".
 String relativeDayTitle(DateTime time, {DateTime? now}) {
   switch (daysFromToday(time, now: now)) {
     case 0:
@@ -255,19 +243,6 @@ String? relativeDaySubtitle(DateTime time, {DateTime? now}) {
 
 /// Query value for `date`: "2025-11-15".
 String dateParam(DateTime time) => jakartaIso(time).substring(0, 10);
-
-/// "Good morning, Alvin" (05:00–10:59), "Good afternoon, Alvin"
-/// (11:00–17:59), "Good evening, Alvin" (otherwise), from [tikumNow].
-/// Afternoon starts at 11:00, when Indonesian moves from "pagi" to "siang".
-String greeting(String name, {DateTime? now}) {
-  final hour = toJakarta(now ?? tikumNow()).hour;
-  final part = (hour >= 5 && hour < 11)
-      ? 'morning'
-      : (hour >= 11 && hour < 18)
-      ? 'afternoon'
-      : 'evening';
-  return 'Good $part, $name';
-}
 
 // ---------------------------------------------------------------- other
 
@@ -362,11 +337,11 @@ String? changedNote(Iterable<String> fields) {
 
 // ---------------------------------------------------------------- chat
 
-/// Inbox / request time: "now", "5m", "1h", "1d" (whole units, rounded
-/// down), then "8 Nov" from a week ago (and for times after now).
-String chatAgoLabel(DateTime time, {DateTime? now}) {
+/// How long ago something in a list happened: "now", "5m", "1h", "1d"
+/// (whole units, rounded down), then "8 Nov" from a week ago. Times after
+/// now show "now".
+String agoLabel(DateTime time, {DateTime? now}) {
   final diff = (now ?? tikumNow()).difference(time);
-  if (diff.isNegative) return shortDateLabel(time);
   if (diff.inMinutes < 1) return 'now';
   if (diff.inHours < 1) return '${diff.inMinutes}m';
   if (diff.inDays < 1) return '${diff.inHours}h';
@@ -374,68 +349,24 @@ String chatAgoLabel(DateTime time, {DateTime? now}) {
   return shortDateLabel(time);
 }
 
-/// ChatDay label: "Today", "Yesterday", else "Wed 19 Nov".
-String chatDayLabel(DateTime time, {DateTime? now}) {
-  switch (daysFromToday(time, now: now)) {
-    case 0:
-      return 'Today';
-    case -1:
-      return 'Yesterday';
-    default:
-      return dayLabel(time);
-  }
-}
-
 /// Both times fall on the same Asia/Jakarta day (ChatDay grouping).
 bool isSameJakartaDay(DateTime a, DateTime b) => jakartaDay(a) == jakartaDay(b);
 
-/// Media viewer subtitle: "Today, 14:02", "Yesterday, 20:14",
-/// "Wed 19 Nov, 19:10".
-String chatMediaTimeLabel(DateTime time, {DateTime? now}) =>
-    '${chatDayLabel(time, now: now)}, ${timeLabel(time)}';
-
 /// A direct chat's header status from `other_last_seen_at` (me.md § Last
-/// seen): "online" under 2 minutes ago (or after now), "last seen today at
-/// 08:15", "last seen yesterday at 21:03", "last seen 9 Dec", "last seen 9
-/// Dec 2024" in another year. Null when [at] is null (hidden or unknown).
+/// seen): "online" under 2 minutes ago (or after now), else "last seen Fri
+/// 14 Nov, 08:15". Null when [at] is null (hidden or unknown).
 String? lastSeenLabel(DateTime? at, {DateTime? now}) {
   if (at == null) return null;
-  final current = now ?? tikumNow();
-  if (current.difference(at) < const Duration(minutes: 2)) return 'online';
-  switch (daysFromToday(at, now: current)) {
-    case 0:
-      return 'last seen today at ${timeLabel(at)}';
-    case -1:
-      return 'last seen yesterday at ${timeLabel(at)}';
-  }
-  final sameYear = toJakarta(at).year == toJakarta(current).year;
-  return sameYear
-      ? 'last seen ${shortDateLabel(at)}'
-      : 'last seen ${shortDateLabel(at)} ${toJakarta(at).year}';
+  final ago = (now ?? tikumNow()).difference(at);
+  return ago < const Duration(minutes: 2)
+      ? 'online'
+      : 'last seen ${dayTimeLabel(at)}';
 }
 
 /// Video length: 12 -> "0:12", 75 -> "1:15".
 String durationLabel(int seconds) {
   final s = seconds < 0 ? 0 : seconds;
   return '${s ~/ 60}:${_two(s % 60)}';
-}
-
-/// Notification time: "now", "12m ago", "5h ago", "1d ago", "1w ago"
-/// (whole units, rounded down); times after now show "now".
-String notificationAgoLabel(DateTime time, {DateTime? now}) {
-  final diff = (now ?? tikumNow()).difference(time);
-  if (diff.inMinutes < 1) return 'now';
-  if (diff.inHours < 1) return '${diff.inMinutes}m ago';
-  if (diff.inDays < 1) return '${diff.inHours}h ago';
-  if (diff.inDays < 7) return '${diff.inDays}d ago';
-  return '${diff.inDays ~/ 7}w ago';
-}
-
-/// Sent friend request time: "Sent just now", "Sent 12m ago",
-/// "Sent 2d ago", "Sent 3w ago" ([notificationAgoLabel] after "Sent").
-String sentAgoLabel(DateTime time, {DateTime? now}) {
-  final ago = notificationAgoLabel(time, now: now);
-  return ago == 'now' ? 'Sent just now' : 'Sent $ago';
 }
 
 /// "1 mutual friend", "2 mutual friends", or null for none.

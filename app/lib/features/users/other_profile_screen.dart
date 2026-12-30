@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/models/models.dart' show Relationship, UserProfile;
-import '../../core/pending.dart';
+import '../../core/models/models.dart' show UserProfile;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
@@ -23,10 +22,10 @@ import 'profile_screen.dart';
 import 'report_sheet.dart';
 import 'user_widgets.dart';
 
-/// Another person's profile ('/user/:id', Figma 2c): stats, friend button
-/// (Friends / Add friend / Requested / Accept), Message, interests, the
-/// sessions they host next, and a ⋯ menu with Share profile, Report and
-/// Block. My own id shows [ProfileScreen].
+/// Another person's profile ('/user/:id', Figma 2c): stats that open the
+/// lists behind them, Message, the [FriendButton], interests, the sessions
+/// they host next, and a ⋯ menu with Share profile, Report and Block. My own
+/// id shows [ProfileScreen].
 class OtherProfileScreen extends ConsumerStatefulWidget {
   const OtherProfileScreen({super.key, required this.userId, this.from});
 
@@ -89,11 +88,8 @@ class _OtherProfileScreenState extends ConsumerState<OtherProfileScreen> {
       icon: TikumIcons.flag,
       label: 'Report ${p.firstName}',
       alert: true,
-      value: () => showReportSheet(
-        context,
-        ref,
-        target: ReportTarget.user(userId: p.id, name: p.firstName),
-      ),
+      value: () =>
+          showReportSheet(context, ref, target: ReportTarget.user(p.user)),
     ),
     if (!p.isBlocked)
       TikumMenuItem(
@@ -191,14 +187,6 @@ class _ProfileBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = profile;
-    final name = p.firstName;
-
-    // A count opens its sessions, a 0 too (the page shows an empty state);
-    // not for someone I blocked (their lists read empty).
-    VoidCallback? openSessions(String tab) => p.isBlocked
-        ? null
-        : () => context.push('/user/${p.id}/sessions?tab=$tab');
-
     return SingleChildScrollView(
       padding: TikumInsets.page,
       child: Column(
@@ -221,7 +209,7 @@ class _ProfileBody extends StatelessWidget {
               ),
               const SizedBox(height: TikumSpace.xs),
               Text(
-                p.handleLine,
+                '@${p.user.username}',
                 textAlign: TextAlign.center,
                 style: TikumText.body14.copyWith(
                   color: context.colors.inkMuted,
@@ -242,7 +230,8 @@ class _ProfileBody extends StatelessWidget {
                   value: p.attendance.label,
                   label: 'attended',
                   card: true,
-                  onTap: openSessions('attended'),
+                  onTap: () =>
+                      context.push('/user/${p.id}/sessions?tab=attended'),
                 ),
               ),
               Expanded(
@@ -250,7 +239,8 @@ class _ProfileBody extends StatelessWidget {
                   value: '${p.hostedCount}',
                   label: 'hosted',
                   card: true,
-                  onTap: openSessions('hosted'),
+                  onTap: () =>
+                      context.push('/user/${p.id}/sessions?tab=hosted'),
                 ),
               ),
               Expanded(
@@ -258,16 +248,7 @@ class _ProfileBody extends StatelessWidget {
                   value: '${p.friendsCount}',
                   label: p.friendsCount == 1 ? 'friend' : 'friends',
                   card: true,
-                  // My own block hides the list too; no lock for that.
-                  locked: !p.canSeeFriends && !p.isBlocked,
-                  onTap: p.canSeeFriends
-                      ? () => context.push('/user/${p.id}/friends')
-                      : p.isBlocked
-                      ? null
-                      : () => showTikumToast(
-                          context,
-                          "$name's friends list is private",
-                        ),
+                  onTap: () => context.push('/user/${p.id}/friends'),
                 ),
               ),
             ],
@@ -300,7 +281,7 @@ class _ProfileBody extends StatelessWidget {
 }
 
 /// "Friends with Dimas, Tika and 3 others" with their avatars, like a
-/// "Followed by" line. Opens the friends list when I may see it.
+/// "Followed by" line.
 class _MutualFriends extends StatelessWidget {
   const _MutualFriends(this.profile);
 
@@ -313,69 +294,59 @@ class _MutualFriends extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = profile;
     final friends = p.mutualFriends;
-    final line = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExcludeSemantics(
-            child: SizedBox(
-              width: _ringed + (friends.length - 1) * _step,
-              height: _ringed,
-              child: Stack(
-                children: [
-                  for (var i = 0; i < friends.length; i++)
-                    Positioned(
-                      left: i * _step,
-                      top: 0,
-                      child: Container(
-                        width: _ringed,
-                        height: _ringed,
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          color: context.colors.canvas,
-                          shape: BoxShape.circle,
-                        ),
-                        child: TikumAvatar(
-                          friends[i].initials,
-                          size: 28,
-                          color: avatarColorFor(friends[i].id),
-                          photoUrl: friends[i].photoUrl,
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: SizedBox(
+                width: _ringed + (friends.length - 1) * _step,
+                height: _ringed,
+                child: Stack(
+                  children: [
+                    for (var i = 0; i < friends.length; i++)
+                      Positioned(
+                        left: i * _step,
+                        top: 0,
+                        child: Container(
+                          width: _ringed,
+                          height: _ringed,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: context.colors.canvas,
+                            shape: BoxShape.circle,
+                          ),
+                          child: TikumAvatar(
+                            friends[i].initials,
+                            size: 28,
+                            color: avatarColorFor(friends[i].id),
+                            photoUrl: friends[i].photoUrl,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              p.mutualFriendsLine!,
-              style: TikumText.body13.copyWith(color: context.colors.inkMuted),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                p.mutualFriendsLine!,
+                style: TikumText.body13.copyWith(
+                  color: context.colors.inkMuted,
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-    if (!p.canSeeFriends) return Center(child: line);
-    return Center(
-      child: Semantics(
-        button: true,
-        child: TappableRow(
-          onTap: () => context.push('/user/${p.id}/friends'),
-          child: line,
+          ],
         ),
       ),
     );
   }
 }
 
-/// Message and the friendship action. The latter changes the moment
-/// it is tapped; a refusal changes it back and says why (a toast). Neither
-/// moves: Message stays on the left, and Add friend morphs into Requested in
-/// place on the right. Only a friend button that asks for a tap (Add friend,
-/// Accept) is filled, so an answer changes just the button tapped.
+/// Message on the left and the friend button on the right. Neither moves.
 class _ProfileActions extends ConsumerWidget {
   const _ProfileActions({required this.profile});
 
@@ -384,62 +355,6 @@ class _ProfileActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = profile;
-    final user = p.user;
-    final id = p.friendship?.id;
-    final removed = ref.watch(removedProvider).contains(id);
-    final held = ref.watch(pendingRelationshipsProvider)[user.id];
-    // Not disabled, so the button doesn't dim while a change is sent.
-    VoidCallback idle(VoidCallback action) => held == null ? action : () {};
-
-    // Every answer is this one button, so it morphs in place.
-    final button = switch (removed
-        ? Relationship.none
-        : held ?? user.relationship) {
-      Relationship.blocked => TikumButton(
-        label: 'Unblock',
-        variant: TikumButtonVariant.secondary,
-        size: TikumButtonSize.medium,
-        onPressed: idle(
-          () => changeRelationship(
-            context,
-            ref,
-            user,
-            Relationship.none,
-            (social) => social.unblock(user.id),
-            message: '${user.firstName} unblocked',
-          ),
-        ),
-      ),
-      Relationship.friends => TikumButton(
-        label: 'Friends',
-        icon: TikumIcons.check,
-        variant: TikumButtonVariant.secondary,
-        size: TikumButtonSize.medium,
-        onPressed: idle(() => unfriend(context, ref, user, id!)),
-      ),
-      Relationship.requestSent => TikumButton(
-        label: 'Requested',
-        icon: TikumIcons.clock,
-        variant: TikumButtonVariant.secondary,
-        size: TikumButtonSize.medium,
-        onPressed: idle(() => cancelFriendRequest(context, ref, user, id!)),
-      ),
-      Relationship.requestReceived => TikumButton(
-        label: 'Accept',
-        size: TikumButtonSize.medium,
-        onPressed: idle(() => acceptFriendRequest(context, ref, user, id!)),
-      ),
-      Relationship.none => TikumButton(
-        label: 'Add friend',
-        icon: TikumIcons.userPlus,
-        size: TikumButtonSize.medium,
-        // Off while a decline waits for Undo. Not dimmed for the moment an
-        // ended friendship takes to go.
-        onPressed: removed
-            ? (user.relationship == Relationship.requestReceived ? null : () {})
-            : idle(() => sendFriendRequest(context, ref, user)),
-      ),
-    };
     return Row(
       spacing: TikumSpace.md,
       children: [
@@ -453,7 +368,7 @@ class _ProfileActions extends ConsumerWidget {
                 : () => openDirectChat(context, ref, p.id),
           ),
         ),
-        Expanded(child: button),
+        Expanded(child: FriendButton(p.user, friendshipId: p.friendship?.id)),
       ],
     );
   }

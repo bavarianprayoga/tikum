@@ -79,10 +79,13 @@ void main() {
       find.descendant(of: stub, matching: find.text('Badminton Doubles')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: stub, matching: find.text('8 of 10 going')),
-      findsOneWidget,
-    );
+    // The date block has the day, so the line has only the time.
+    for (final text in ['15', 'Nov', '19:00 · GOR Bintaro', '8 of 10 going']) {
+      expect(
+        find.descendant(of: stub, matching: find.text(text)),
+        findsOneWidget,
+      );
+    }
     expect(
       find.descendant(of: stub, matching: find.byType(TikumPerforation)),
       findsOneWidget,

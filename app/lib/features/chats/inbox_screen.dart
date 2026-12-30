@@ -2,8 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart';
-import '../../core/models/models.dart' show ChatRoom, ProfileSummary;
+import '../../core/models/models.dart' show ChatRoom;
 import '../../core/motion.dart';
 import '../../core/pending.dart';
 import '../../core/providers.dart';
@@ -21,9 +20,9 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/undo_toasts.dart';
-import '../participants/participant_avatars.dart';
 import '../users/friends_screen.dart';
 import 'chat_navigation.dart' show retryFailed;
+import 'chat_row.dart';
 
 /// The Social tab's side: 0 Messages, 1 Friends. A provider, not widget
 /// state, so other screens can open the tab on Friends.
@@ -208,45 +207,26 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     String meId, {
     VoidCallback? onTap,
     VoidCallback? onLongPress,
-  }) {
-    final session = c.isArchived && c.isSession ? c.session : null;
-    return chatRoomRow(
-      context,
-      c,
-      meId,
-      key: ValueKey('chat-${c.id}'),
-      title: session == null
-          ? c.title
-          : '${c.title} · ${shortDateLabel(session.startTime)}',
-      time: c.isArchived || c.lastMessageAt == null
-          ? ''
-          : chatAgoLabel(c.lastMessageAt!),
-      preview: session == null ? c.preview : c.archivedNote,
-      unreadCount: session == null ? c.unreadCount : 0,
-      pinned: c.isPinned,
-      onTap: onTap,
-      onLongPress: onLongPress,
-    );
-  }
+  }) => chatRow(
+    context,
+    c,
+    meId,
+    key: ValueKey('chat-${c.id}'),
+    onTap: onTap,
+    onLongPress: onLongPress,
+  );
 
-  /// "Message requests · From Andre and Nadia" row that opens
-  /// '/message-requests'. Shown only while requests are waiting.
+  /// "Message requests" row with how many are waiting; it opens
+  /// '/message-requests'. Shown only while there are any.
   Widget _requestsRow(List<ChatRoom> requests) {
-    final names = [
-      for (final c in requests.take(2)) c.requester?.firstName ?? c.title,
-    ];
-    final more = requests.length - names.length;
-    final senders = more > 0
-        ? '${names.join(', ')} and $more more'
-        : names.join(' and ');
     final colors = context.colors;
     void open() => context.push('/message-requests');
 
     return Semantics(
       button: true,
       label: requests.length == 1
-          ? '1 message request from $senders'
-          : '${requests.length} message requests from $senders',
+          ? '1 message request'
+          : '${requests.length} message requests',
       onTap: open,
       excludeSemantics: true,
       child: Material(
@@ -273,23 +253,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
                   child: const TikumIcon(TikumIcons.mail, size: 20),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: TikumSpace.xs,
-                    children: [
-                      const Text('Message requests', style: TikumText.title16),
-                      Text(
-                        'From $senders',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body14.copyWith(
-                          color: colors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
+                const Expanded(
+                  child: Text('Message requests', style: TikumText.title16),
                 ),
                 const SizedBox(width: 8),
                 TikumBadge(requests.length),
@@ -553,61 +518,3 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
 
 /// A choice in a held Messages row's menu.
 enum _RowAction { pin, unpin, archive, unarchive }
-
-/// [c] as a row of the Inbox or of Forward to: a session chat with its date,
-/// a group with two members' colours, or a direct chat with the person's
-/// avatar.
-Widget chatRoomRow(
-  BuildContext context,
-  ChatRoom c,
-  String meId, {
-  required Key key,
-  String? title,
-  String time = '',
-  String? preview,
-  int unreadCount = 0,
-  bool pinned = false,
-  bool? checked,
-  VoidCallback? onTap,
-  VoidCallback? onLongPress,
-}) {
-  final session = c.isSession ? c.session : null;
-  final date = session == null
-      ? null
-      : shortDateLabel(session.startTime).split(' ');
-  final direct = session == null && !c.isGroup;
-  final other = direct ? c.otherUser : null;
-  final others = c.isGroup ? c.othersThan(meId) : const <ProfileSummary>[];
-  return TikumChatRow(
-    key: key,
-    type: session != null
-        ? TikumChatRowType.session
-        : c.isGroup
-        ? TikumChatRowType.group
-        : TikumChatRowType.dm,
-    title: title ?? c.title,
-    time: time,
-    preview: preview ?? c.preview,
-    unreadCount: unreadCount,
-    day: date?.first ?? '',
-    month: date?.last ?? '',
-    categoryColor: session == null
-        ? TikumColors.violet
-        : TikumColors.category(session.category.slug),
-    groupColors: c.isGroup
-        ? (
-            others.isEmpty ? TikumColors.violet : avatarColorFor(others[0].id),
-            others.length < 2
-                ? context.colors.inkSubtle
-                : avatarColorFor(others[1].id),
-          )
-        : null,
-    initials: direct ? other?.initials ?? initialsOf(c.title) : '',
-    avatarColor: other == null ? null : avatarColorFor(other.id),
-    photoUrl: other?.photoUrl,
-    pinned: pinned,
-    checked: checked,
-    onTap: onTap,
-    onLongPress: onLongPress,
-  );
-}

@@ -10,7 +10,6 @@ import 'package:tikum/core/models/json.dart' show asItems;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
-import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/chat_tools_screens.dart';
@@ -240,7 +239,7 @@ void main() {
     });
   }
 
-  testWidgets('the archived notice scrolls in landscape with large text', (
+  testWidgets('the archived bar fits in landscape with large text', (
     tester,
   ) async {
     addTearDown(tester.view.reset);
@@ -262,7 +261,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle(); // an overflow fails the test
-    expect(find.byType(TikumNotice), findsOneWidget);
+    expect(find.text('Chat archived. Tap to view session.'), findsOneWidget);
     expect(tester.getRect(find.byType(TikumComposer)).bottom, 427);
   });
 }

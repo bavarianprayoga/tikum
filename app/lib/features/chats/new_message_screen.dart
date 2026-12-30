@@ -149,7 +149,7 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
                   avatarColor: avatarColorFor(f.id),
                   photoUrl: f.user.photoUrl,
                   name: f.user.name,
-                  subtitle: f.nextSessionLabel,
+                  subtitle: '@${f.user.username}',
                 ),
               ),
             ),
@@ -311,7 +311,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
                     avatarColor: avatarColorFor(f.id),
                     photoUrl: f.user.photoUrl,
                     name: f.user.name,
-                    subtitle: f.nextSessionLabel,
+                    subtitle: '@${f.user.username}',
                     trailing: TikumCheckCircle(
                       checked: _selected.contains(f.id),
                     ),

@@ -12,7 +12,6 @@ import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/profile_widgets.dart';
-import 'package:tikum/core/widgets/rows.dart' show TikumStat;
 import 'package:tikum/features/notifications/notifications_screen.dart';
 import 'package:tikum/features/sessions/session_detail_screen.dart';
 import 'package:tikum/features/users/friends_screen.dart';
@@ -22,7 +21,6 @@ import 'package:tikum/features/users/push_settings_screen.dart';
 import 'package:tikum/features/users/settings_screen.dart';
 import 'package:tikum/features/users/user_friends_screen.dart';
 import 'package:tikum/features/users/user_sessions_screen.dart';
-import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/main.dart' show TikumTextScale;
 
 /// Fixtures are read synchronously from disk (flutter test runs in the
@@ -213,11 +211,11 @@ void main() {
       await tester.tap(find.text('friends'));
       await tester.pumpAndSettle();
       expect(find.byType(UserFriendsScreen), findsOneWidget);
-      expect(find.text("Raka's friends"), findsOneWidget);
+      expect(find.text('Friends'), findsOneWidget);
+      expect(find.text('Raka Pratama'), findsOneWidget);
       final names = ['Alvin Wijaya', 'Dimas', 'Tika', 'Andre Putra', 'Lina'];
       final tops = [for (final n in names) tester.getTopLeft(find.text(n)).dy];
       expect(tops, [...tops]..sort());
-      expect(find.text('You'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'and');
       await tester.pumpAndSettle();
@@ -239,7 +237,8 @@ void main() {
     await tester.tap(find.text('hosted'));
     await tester.pumpAndSettle();
     expect(find.byType(UserSessionsScreen), findsOneWidget);
-    expect(find.text("Yoga's sessions"), findsOneWidget);
+    expect(find.text('Sessions'), findsOneWidget);
+    expect(find.text('Yoga'), findsOneWidget);
     // Newest first.
     expect(
       tester.getTopLeft(find.text('Morning Cycling')).dy,
@@ -249,7 +248,8 @@ void main() {
     await tester.tap(find.text('20 attended'));
     await tester.pumpAndSettle();
     expect(find.text('Morning Cycling'), findsNothing);
-    expect(find.text("Yoga hasn't attended any sessions yet"), findsOneWidget);
+    // Not "hasn't attended any": the list can hide sessions the count has.
+    expect(find.text('No sessions to show'), findsOneWidget);
   });
 
   testWidgets('my attended count opens my sessions on the Attended tab', (
@@ -259,45 +259,35 @@ void main() {
 
     await tester.tap(find.text('attended'));
     await tester.pumpAndSettle();
-    expect(find.text('Your sessions'), findsOneWidget);
+    expect(find.text('Alvin Wijaya'), findsOneWidget);
     expect(find.text('24 attended'), findsOneWidget);
     expect(find.text('Morning Cycling'), findsOneWidget);
   });
 
-  testWidgets(
-    "Dita's hidden friends list says so on tap, and 0 hosted still opens",
-    (tester) async {
-      await _pump(tester, '/user/u-dita');
-
-      // A lock and no chevron: the tap explains, it opens nothing.
-      final stat = find.ancestor(
-        of: find.text('friend'),
-        matching: find.byType(TikumStat),
-      );
-      final icons = tester.widgetList<TikumIcon>(
-        find.descendant(of: stat, matching: find.byType(TikumIcon)),
-      );
-      expect(icons.map((i) => i.icon), [TikumIcons.lock]);
-
-      await tester.tap(find.text('friend'));
-      await tester.pumpAndSettle();
-      expect(find.text("Dita's friends list is private"), findsOneWidget);
-      expect(find.byType(UserFriendsScreen), findsNothing);
+  // Dita's friends list is private, and I blocked Dian: no count is a dead
+  // end or needs a sign of its own.
+  for (final (name, id, friends, message) in [
+    ('Dita', 'u-dita', '1 friend', 'This friends list is private'),
+    ('Dian', 'u-dian', '0 friends', 'No friends to show'),
+  ]) {
+    testWidgets("every count on $name's profile opens its list", (
+      tester,
+    ) async {
+      await _pump(tester, '/user/$id');
 
       await tester.tap(find.text('hosted'));
       await tester.pumpAndSettle();
       expect(find.byType(UserSessionsScreen), findsOneWidget);
-      expect(find.text("Dita hasn't hosted any sessions yet"), findsOneWidget);
-    },
-  );
+      expect(find.text('No sessions to show'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
 
-  testWidgets('no stat of someone I blocked takes a tap', (tester) async {
-    await _pump(tester, '/user/u-dian');
-
-    final stats = tester.widgetList<TikumStat>(find.byType(TikumStat));
-    expect(stats, hasLength(3));
-    expect(stats.every((s) => s.onTap == null && !s.locked), isTrue);
-  });
+      await tester.tap(find.bySemanticsLabel(friends));
+      await tester.pumpAndSettle();
+      expect(find.byType(UserFriendsScreen), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
+    });
+  }
 
   testWidgets('Who can see my friends saves Only me', (tester) async {
     await _pump(tester, '/settings');
@@ -390,7 +380,7 @@ void main() {
     await tester.tap(find.text('Report Raka'));
     await tester.pumpAndSettle();
 
-    expect(find.text("Raka won't know it was you"), findsOneWidget);
+    expect(find.text("They won't know it was you"), findsOneWidget);
     expect(_button(tester, 'Send report').onPressed, isNull);
 
     await tester.tap(find.text("Didn't show up or cancelled last minute"));

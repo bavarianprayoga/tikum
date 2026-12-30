@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/models/models.dart' show ProfileSummary;
 import '../../core/motion.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -14,7 +15,7 @@ const String reportSentMessage =
     "Report sent. We'll review it within 24 hours.";
 
 /// What is reported: a session (9l), a chat message (12h) or a person, from
-/// their profile or as a session's host (9g).
+/// their profile, a chat or a session they host (9g).
 enum ReportKind { session, message, user }
 
 /// What a block does, as the block dialogs and Report's "Also block" say it
@@ -27,63 +28,56 @@ const String blockEffectMessage =
 const String blockDialogMessage =
     '$blockEffectMessage You can unblock them in Settings.';
 
-/// "Block Bima?" over a chat that stays open. Without a [userId] (a deleted
-/// account) Block only closes the dialog.
-void confirmBlock(
-  BuildContext context,
-  WidgetRef ref,
-  String? userId,
-  String name,
-) {
+/// "Block Bima?" over a chat that stays open.
+void confirmBlock(BuildContext context, WidgetRef ref, ProfileSummary person) {
   showTikumDialog<void>(
     context,
     builder: (dialogContext) => TikumDialog(
-      title: 'Block $name?',
+      title: 'Block ${person.firstName}?',
       body: blockDialogMessage,
       confirmLabel: 'Block',
       onConfirm: () async {
         Navigator.of(dialogContext).pop();
-        if (userId == null) return;
         try {
-          await ref.read(socialActionsProvider).block(userId);
+          await ref.read(socialActionsProvider).block(person.id);
         } on TikumApiException catch (e) {
           if (context.mounted) showTikumToast(context, e.message);
           return;
         }
-        if (context.mounted) showTikumToast(context, '$name blocked');
+        if (context.mounted) {
+          showTikumToast(context, '${person.firstName} blocked');
+        }
       },
     ),
   );
 }
 
-/// The thing a report is about. [id] is the user id, the session id or the
-/// message id; [name] is the first name of the person behind it (host,
-/// sender, profile), used in the sheet texts.
+/// The thing a report is about. [id] is the session id, the message id or
+/// the user id.
 class ReportTarget {
-  const ReportTarget.session({required String sessionId, required this.name})
+  const ReportTarget.session({required String sessionId})
     : kind = ReportKind.session,
       id = sessionId,
-      senderId = null;
+      person = null;
 
   const ReportTarget.message({
     required String messageId,
-    required String this.senderId,
-    required this.name,
+    required ProfileSummary sender,
   }) : kind = ReportKind.message,
-       id = messageId;
+       id = messageId,
+       person = sender;
 
-  const ReportTarget.user({required String userId, required this.name})
+  ReportTarget.user(ProfileSummary user)
     : kind = ReportKind.user,
-      id = userId,
-      senderId = null;
+      id = user.id,
+      person = user;
 
   final ReportKind kind;
   final String id;
-  final String name;
 
-  /// A message's sender, blocked by "Also block": POST /reports takes
-  /// `block_user` on user reports only (social.md).
-  final String? senderId;
+  /// The reported person or the message's sender, whom "Also block" blocks;
+  /// null for a session.
+  final ProfileSummary? person;
 }
 
 /// A reason's label and the `reason` code POST /reports takes for it
@@ -180,31 +174,20 @@ class _ReportSheetState extends State<ReportSheet> {
   ReportTarget get _t => widget.target;
 
   String get _title => switch (_t.kind) {
-    ReportKind.session => 'Report this session',
+    ReportKind.session => 'Report session',
     ReportKind.message => 'Report message',
-    _ => 'Report ${_t.name}',
-  };
-
-  String get _subtitle => switch (_t.kind) {
-    ReportKind.session => "The host won't know it was you",
-    _ => "${_t.name} won't know it was you",
+    ReportKind.user => 'Report ${_t.person!.firstName}',
   };
 
   List<_Reason> get _reasons => switch (_t.kind) {
     ReportKind.session => _sessionReasons,
     ReportKind.message => _messageReasons,
-    _ => _personReasons,
-  };
-
-  String get _detailsHint => switch (_t.kind) {
-    ReportKind.message => "What's wrong with this message?",
-    ReportKind.session => "What's wrong with this session?",
-    _ => 'What happened?',
+    ReportKind.user => _personReasons,
   };
 
   String get _toggleLabel => _t.kind == ReportKind.session
       ? 'Hide this session'
-      : 'Also block ${_t.name}';
+      : 'Also block ${_t.person!.firstName}';
 
   String get _toggleDescription => _t.kind == ReportKind.session
       ? "You won't see it in Home or Discover again"
@@ -227,7 +210,7 @@ class _ReportSheetState extends State<ReportSheet> {
         sessionId: isSession ? _t.id : null,
         userId: _t.kind == ReportKind.user ? _t.id : null,
         alsoBlock: !isSession && _toggle,
-        blockUserId: _t.senderId,
+        blockUserId: _t.person?.id,
         hideSession: isSession && _toggle,
       );
       if (!mounted) return;
@@ -282,7 +265,7 @@ class _ReportSheetState extends State<ReportSheet> {
                         children: [
                           Text(_title, style: TikumText.title18Bold),
                           Text(
-                            _subtitle,
+                            "They won't know it was you",
                             style: TikumText.body13.copyWith(
                               color: context.colors.inkMuted,
                             ),
@@ -302,17 +285,19 @@ class _ReportSheetState extends State<ReportSheet> {
                       ),
                       TikumTextField(
                         label: 'Details (optional)',
-                        hint: _detailsHint,
+                        hint: 'What happened?',
                         controller: _details,
                         multiline: true,
                         maxLength: 500,
                       ),
-                      TikumToggleRow(
-                        label: _toggleLabel,
-                        description: _toggleDescription,
-                        value: _toggle,
-                        onChanged: (v) => setState(() => _toggle = v),
-                      ),
+                      // Someone I blocked already can't be blocked again.
+                      if (!(_t.person?.isBlocked ?? false))
+                        TikumToggleRow(
+                          label: _toggleLabel,
+                          description: _toggleDescription,
+                          value: _toggle,
+                          onChanged: (v) => setState(() => _toggle = v),
+                        ),
                     ],
                   ),
                 ),

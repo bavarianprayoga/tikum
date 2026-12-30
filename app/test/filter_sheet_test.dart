@@ -5,7 +5,8 @@ import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
-import 'package:tikum/core/widgets/inputs.dart' show TikumTextField;
+import 'package:tikum/core/widgets/inputs.dart'
+    show TikumTextField, TikumToggle;
 import 'package:tikum/core/widgets/rows.dart' show TikumDistanceSlider;
 import 'package:tikum/features/discover/filter_sheet.dart';
 
@@ -32,6 +33,18 @@ class _RecordingTransport implements ApiTransport {
 }
 
 void main() {
+  test('feeLabel for every fee filter the sheet can set', () {
+    for (final (min, max, label) in const [
+      (null, null, null),
+      (null, 0, 'Free'),
+      (200000, null, 'Rp200k+'),
+      (25000, 100000, 'Rp25k–100k'),
+      (50000, 50000, 'Rp50k'),
+    ]) {
+      expect(feeLabel(SessionQuery(feeMin: min, feeMax: max)), label);
+    }
+  });
+
   // app-structure.md § Discover: the apply button reads "Show sessions",
   // without a count, which would need a request on every filter change.
   testWidgets('the filter sheet shows no count and searches nothing', (
@@ -51,19 +64,14 @@ void main() {
         ],
         child: MaterialApp(
           theme: tikumTheme(),
-          home: const Scaffold(
-            body: FilterSheet(initial: SessionQuery(), showCategory: true),
-          ),
+          home: const Scaffold(body: FilterSheet(initial: SessionQuery())),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('More filters'));
-    await tester.tap(find.text('More filters'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Spots available'));
-    await tester.tap(find.text('Spots available'));
+    await tester.ensureVisible(find.byType(TikumToggle));
+    await tester.tap(find.byType(TikumToggle));
     await tester.pumpAndSettle();
 
     expect(find.text('Show sessions'), findsOneWidget);
@@ -129,8 +137,6 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('More filters'));
-    await tester.pumpAndSettle();
 
     Future<void> setEnd(String hour) async {
       final end = find.widgetWithText(TikumTextField, 'End');
@@ -142,9 +148,8 @@ void main() {
 
     await setEnd('17');
     expect(find.text(endBeforeStartMessage), findsOneWidget);
-    // Folded away, the message shows again when the sheet refuses.
-    await tester.ensureVisible(find.text('More filters'));
-    await tester.tap(find.text('More filters'));
+    // Scrolled away, the message shows again when the sheet refuses.
+    await tester.ensureVisible(find.byType(TikumToggle));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show sessions'));
     await tester.pumpAndSettle();
@@ -160,14 +165,11 @@ void main() {
     // The only end can be opened again, and the other one set.
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('More filters'));
-    await tester.pumpAndSettle();
     final clear = find.bySemanticsLabel('Clear start');
     await tester.ensureVisible(clear);
     await tester.tap(clear);
     await tester.pumpAndSettle();
     await setEnd('20');
-    expect(find.text('Until 20:00'), findsOneWidget);
     await tester.tap(find.text('Show sessions'));
     await tester.pumpAndSettle();
     expect((applied?.timeFrom, applied?.timeTo), (null, '20:00'));

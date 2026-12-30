@@ -54,9 +54,11 @@ class _RefusedBlock implements ApiTransport {
   }
 }
 
-/// Opens Raka's profile and the report sheet, with requests recorded.
+/// Opens a profile (Raka's) and the report sheet, with requests recorded.
 Future<_RecordingTransport> _openReport(
   WidgetTester tester, {
+  String userId = 'u-raka',
+  String name = 'Raka',
   TikumApiException? refuseReports,
 }) async {
   tester.view.physicalSize = const Size(1236, 2751);
@@ -80,11 +82,11 @@ Future<_RecordingTransport> _openReport(
     ),
   );
   await tester.pumpAndSettle();
-  GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/user/u-raka');
+  GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/user/$userId');
   await tester.pumpAndSettle();
   await tester.tap(find.bySemanticsLabel('More options'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Report Raka'));
+  await tester.tap(find.text('Report $name'));
   await tester.pumpAndSettle();
   return transport;
 }
@@ -123,6 +125,14 @@ void main() {
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     expect(find.byType(ReportSheet), findsNothing);
+  });
+
+  testWidgets("reporting someone I blocked doesn't offer to block them", (
+    tester,
+  ) async {
+    await _openReport(tester, userId: 'u-dian', name: 'dian_88');
+    expect(find.text('Report dian_88'), findsOneWidget);
+    expect(find.textContaining('Also block'), findsNothing);
   });
 
   // social.md § POST /reports: each label has its own code, which the

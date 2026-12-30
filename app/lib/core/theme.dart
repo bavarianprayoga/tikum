@@ -68,6 +68,14 @@ abstract final class TikumInsets {
       max(inset + TikumSpace.lg, TikumSpace.xl);
 }
 
+/// Around a toast, 16 above the bottom of the page or the tab bar.
+const tikumToastMargin = EdgeInsets.fromLTRB(
+  TikumSpace.xl,
+  0,
+  TikumSpace.xl,
+  TikumSpace.lg,
+);
+
 /// The colours that change between dark and light mode: the neutrals and
 /// the accent. Read them with [TikumPaletteOf.colors] (`context.colors.ink`).
 @immutable
@@ -575,6 +583,7 @@ ThemeData tikumTheme([
           : SystemUiOverlayStyle.dark,
     ),
     dividerTheme: DividerThemeData(color: palette.border),
+    snackBarTheme: const SnackBarThemeData(insetPadding: tikumToastMargin),
     extensions: [palette],
   );
 }

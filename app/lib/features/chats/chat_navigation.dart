@@ -26,9 +26,8 @@ Future<void> _push(BuildContext context, String chatId) {
   return WidgetsBinding.instance.endOfFrame;
 }
 
-/// Opens the chat of [shown], the session on screen ("Chat", "Open chat"),
-/// from its `chat_room_id`, which is set only for
-/// the host and joined participants. Without one it asks the API, in case I
+/// Opens the chat of [shown], the session on screen ("Chat"), from its
+/// `chat_room_id`, which is set only for the host and joined participants. Without one it asks the API, in case I
 /// joined since. A second tap while it loads is ignored, so the chat opens
 /// once.
 Future<void> openSessionChat(

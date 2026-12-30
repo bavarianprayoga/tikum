@@ -275,7 +275,7 @@ void main() {
     expect(asJsonList(page['items']), hasLength(3));
   });
 
-  testWidgets("a group member's avatar offers their profile", (tester) async {
+  testWidgets("a group member's avatar opens their profile", (tester) async {
     await _pumpChat(tester, 'c-sunmori');
 
     // Names sit inside the run's first bubble, in the sender's colour.
@@ -286,11 +286,6 @@ void main() {
     expect(named.every((b) => b.first && b.showAvatar), isTrue);
 
     await tester.tap(find.bySemanticsLabel("Bima's profile").last);
-    await tester.pumpAndSettle();
-    expect(find.text('View profile'), findsOneWidget);
-    expect(find.text('Send message'), findsOneWidget);
-
-    await tester.tap(find.text('View profile'));
     await tester.pumpAndSettle();
     expect(find.text('User page u-bima'), findsOneWidget);
   });
@@ -374,6 +369,27 @@ void main() {
       tester.getTopLeft(onPage(find.text('Sent'))).dy,
       greaterThan(notYet),
     );
+  });
+
+  testWidgets('Message info leaves out a list with no one in it', (
+    tester,
+  ) async {
+    await _pumpChat(tester, 'c-sunmori');
+    await tester.enterText(find.byType(TextField), 'Who drives?');
+    await tester.pump();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is TikumIcon && w.icon == TikumIcons.send,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Who drives?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Message info'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not read yet'), findsOneWidget);
+    expect(find.text('Read by'), findsNothing);
   });
 
   test('a group message is read once every other member has read it', () async {

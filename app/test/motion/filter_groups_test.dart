@@ -10,9 +10,7 @@ import '../test_app.dart';
 import 'package:tikum/features/discover/filter_sheet.dart';
 
 void main() {
-  testWidgets('full filters start folded and share the preset hours at 2x', (
-    tester,
-  ) async {
+  testWidgets('the full filters show their hours at 2x', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -28,9 +26,7 @@ void main() {
               size: Size(360, 800),
               textScaler: TextScaler.linear(2),
             ),
-            child: Scaffold(
-              body: FilterSheet(initial: SessionQuery(), showCategory: true),
-            ),
+            child: Scaffold(body: FilterSheet(initial: SessionQuery())),
           ),
         ),
       ),
@@ -44,7 +40,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(find.text('Afternoon').hitTestable(), findsNothing);
     await tap('Tomorrow');
     expect(
       tester
@@ -52,10 +47,8 @@ void main() {
           .selected,
       isTrue,
     );
-    await tap('More filters');
-    await tap('Afternoon');
-    expect(find.text('Between 11:00 and 19:00'), findsOneWidget);
-    expect(find.textContaining('Afternoon \u00b7 Any area'), findsOneWidget);
+    await tap('Afternoon, 11:00–19:00');
+    expect(find.text('Start'), findsNothing);
     await tap('Custom');
     expect(find.text('Start'), findsOneWidget);
     expect(find.text('End'), findsOneWidget);

@@ -86,7 +86,7 @@ class _ViewerFadeState extends State<_ViewerFade> {
 }
 
 /// Full-screen photo / video of a message (Figma 12s other's, 12t own):
-/// black background, media header with download and more, the image fit
+/// black background, media header with share and more, the image fit
 /// to the screen with pinch zoom or the video player, and the caption at
 /// the bottom. Albums swipe between their items. Pulled up or down, the
 /// photo follows the finger and the black fades; let go far enough, the
@@ -257,30 +257,23 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
     }
   }
 
-  /// The rows of the header's ⋯ menu.
+  /// The rows of the header's ⋯ menu, on someone else's message.
   List<TikumMenuAction> _options(ChatMessage message) => [
-    TikumMenuItem(
-      icon: TikumIcons.download,
-      label: 'Save or share',
-      value: () => _save(message),
-    ),
     // A photo or video is an attachment of a text message, so this reports
     // that message, as Report message does in the chat.
-    if (!message.isMine)
-      TikumMenuItem(
-        icon: TikumIcons.flag,
-        label: 'Report',
-        alert: true,
-        value: () => showReportSheet(
-          context,
-          ref,
-          target: ReportTarget.message(
-            messageId: message.id,
-            senderId: message.sender.id,
-            name: message.sender.firstName,
-          ),
+    TikumMenuItem(
+      icon: TikumIcons.flag,
+      label: 'Report',
+      alert: true,
+      value: () => showReportSheet(
+        context,
+        ref,
+        target: ReportTarget.message(
+          messageId: message.id,
+          sender: message.sender,
         ),
       ),
+    ),
   ];
 
   @override
@@ -403,10 +396,9 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
                 title: message == null
                     ? ''
                     : (message.isMine ? 'You' : message.sender.name),
-                subtitle: message == null
-                    ? null
-                    : chatMediaTimeLabel(message.sentAt),
-                onDownload: message == null ? null : () => _save(message),
+                subtitle: message == null ? null : dayTimeLabel(message.sentAt),
+                onShare: message == null ? null : () => _save(message),
+                showMore: message != null && !message.isMine,
                 onMore: message == null ? null : () => _options(message),
               ),
             ),

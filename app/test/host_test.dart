@@ -452,8 +452,7 @@ void main() {
         expect(find.text('MOVED'), findsOneWidget);
 
         await _pumpChat(tester, backend);
-        expect(find.text('Moved to a new session'), findsOneWidget);
-        expect(find.text('View new session'), findsOneWidget);
+        expect(find.text('You moved this to a new session'), findsOneWidget);
 
         await _pump(
           tester,

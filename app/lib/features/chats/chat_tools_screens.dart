@@ -248,9 +248,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
   Widget _result(ChatMessage m) {
     final colors = context.colors;
     final who = m.isMine ? 'You' : m.sender.firstName;
-    final when = daysFromToday(m.sentAt) == 0
-        ? timeLabel(m.sentAt)
-        : shortDateLabel(m.sentAt);
+    final when = agoLabel(m.sentAt);
     void open() => context.pop(m.id);
     return Semantics(
       button: true,

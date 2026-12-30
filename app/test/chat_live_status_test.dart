@@ -16,6 +16,7 @@ import 'package:tikum/core/format.dart' show lastSeenLabel;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/theme.dart';
 import 'package:tikum/core/widgets/chat_widgets.dart';
+import 'package:tikum/core/widgets/feedback.dart' show TikumDialog;
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/features/chats/chat_screen.dart';
 import 'package:tikum/features/chats/media_viewer_screen.dart';
@@ -240,22 +241,20 @@ final _sendButton = find.byWidgetPredicate(
 
 void main() {
   group('typing, shown', () {
-    testWidgets("a direct chat shows the other member's typing… for 5 s", (
-      tester,
-    ) async {
+    testWidgets('someone typing shows for 5 s', (tester) async {
       final live = _FakeChatLive();
       await _pumpChat(tester, 'c-dm-tika', live: live);
       expect(live.meId, 'u-alvin');
 
       live.onTyping!('u-tika', true);
       await tester.pump();
-      expect(find.text('typing…'), findsOneWidget);
+      expect(find.text('Tika is typing…'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 4));
-      expect(find.text('typing…'), findsOneWidget);
+      expect(find.text('Tika is typing…'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(find.text('typing…'), findsNothing);
+      expect(find.text('Tika is typing…'), findsNothing);
     });
 
     testWidgets('typing: false removes it at once', (tester) async {
@@ -264,10 +263,10 @@ void main() {
 
       live.onTyping!('u-tika', true);
       await tester.pump();
-      expect(find.text('typing…'), findsOneWidget);
+      expect(find.text('Tika is typing…'), findsOneWidget);
       live.onTyping!('u-tika', false);
       await tester.pumpAndSettle();
-      expect(find.text('typing…'), findsNothing);
+      expect(find.text('Tika is typing…'), findsNothing);
     });
 
     testWidgets('my own id and a non-member are ignored', (tester) async {
@@ -277,10 +276,10 @@ void main() {
       live.onTyping!('u-alvin', true);
       live.onTyping!('u-bima', true);
       await tester.pumpAndSettle();
-      expect(find.text('typing…'), findsNothing);
+      expect(find.textContaining('typing…'), findsNothing);
     });
 
-    testWidgets('a session chat names who types: one, two, three', (
+    testWidgets('of several people typing, the first member is named', (
       tester,
     ) async {
       final live = _FakeChatLive();
@@ -295,11 +294,8 @@ void main() {
       // Names follow the member list: Raka joined before Bima.
       live.onTyping!('u-raka', true);
       await tester.pumpAndSettle();
-      expect(find.text('Raka and Bima are typing…'), findsOneWidget);
-
-      live.onTyping!('u-lina', true);
-      await tester.pumpAndSettle();
-      expect(find.text('3 people are typing…'), findsOneWidget);
+      expect(find.text('Raka is typing…'), findsOneWidget);
+      expect(find.text('Bima is typing…'), findsNothing);
     });
   });
 
@@ -411,29 +407,17 @@ void main() {
     test('under 2 minutes, or after now, is online', () {
       expect(label('2025-11-14T19:28:30+07:00'), 'online');
       expect(label('2025-11-14T19:31:00+07:00'), 'online');
-      expect(label('2025-11-14T19:28:00+07:00'), 'last seen today at 19:28');
     });
 
-    test('today and yesterday (Jakarta days)', () {
-      expect(label('2025-11-14T08:15:00+07:00'), 'last seen today at 08:15');
-      expect(
-        label('2025-11-13T21:03:00+07:00'),
-        'last seen yesterday at 21:03',
-      );
+    test('before that, the date and time in Jakarta', () {
+      expect(label('2025-11-14T19:28:00+07:00'), 'last seen Fri 14 Nov, 19:28');
       // 23:30 UTC on the 12th is 06:30 on the 13th in Jakarta.
-      expect(label('2025-11-12T23:30:00Z'), 'last seen yesterday at 06:30');
-    });
-
-    test('older: the date, with the year when it differs', () {
-      expect(label('2025-03-09T10:00:00+07:00'), 'last seen 9 Mar');
-      expect(label('2024-12-09T10:00:00+07:00'), 'last seen 9 Dec 2024');
+      expect(label('2025-11-12T23:30:00Z'), 'last seen Thu 13 Nov, 06:30');
     });
   });
 
   group('last seen in the header', () {
-    testWidgets('online, last seen today, or the room subtitle', (
-      tester,
-    ) async {
+    testWidgets('online, last seen, or the username', (tester) async {
       final backend = fileBackedBackend();
       final transport = _Transport(backend)
         ..overrideLastSeen = true
@@ -448,12 +432,12 @@ void main() {
       transport.lastSeen = '2025-11-14T08:15:00+07:00';
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
-      expect(find.text('last seen today at 08:15'), findsOneWidget);
+      expect(find.text('last seen Fri 14 Nov, 08:15'), findsOneWidget);
 
       transport.lastSeen = null;
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
-      expect(find.text('Friend'), findsOneWidget);
+      expect(find.text('@raka'), findsOneWidget);
     });
 
     testWidgets('the minute refresh refetches the room, not the messages', (
@@ -491,7 +475,7 @@ void main() {
       );
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
-      expect(find.text('last seen today at 08:15'), findsOneWidget);
+      expect(find.text('last seen Fri 14 Nov, 08:15'), findsOneWidget);
 
       // Raka reads the chat: the room reloads with Raka online.
       await tester.pump(const Duration(seconds: 30));
@@ -534,7 +518,7 @@ void main() {
       late.complete();
       await tester.pumpAndSettle();
       expect(find.text('online'), findsNothing);
-      expect(find.text('Friend'), findsOneWidget);
+      expect(find.text('@raka'), findsOneWidget);
     });
 
     testWidgets('no refresh in the background, again once back', (
@@ -764,9 +748,8 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
     });
 
-    testWidgets('a send refused with MESSAGE_NOT_ALLOWED offers Unblock', (
-      tester,
-    ) async {
+    testWidgets('a send refused with MESSAGE_NOT_ALLOWED says so and brings '
+        'the Unblock bar', (tester) async {
       final api = fileBackedApi();
       await _pumpChat(tester, 'c-dm-tika', api: api);
       // Blocked on another device: this one doesn't know yet.
@@ -777,9 +760,12 @@ void main() {
       await tester.tap(_sendButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Unblock Tika to send a message?'), findsOneWidget);
-      expect(find.text("You can't message this person"), findsNothing);
+      expect(find.text("You can't message this person"), findsOneWidget);
+      expect(find.byType(TikumDialog), findsNothing);
 
+      // The toast stays clear of the bar.
+      await tester.tap(find.text('You blocked Tika. Tap to unblock.'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Unblock'));
       await tester.pumpAndSettle();
       expect(find.text('Tika unblocked'), findsOneWidget);
@@ -987,51 +973,6 @@ void main() {
       // Active and archived.
       expect(transport.count(lists), 2);
     });
-  });
-
-  testWidgets('a queued refusal cannot cover a different route with Unblock', (
-    tester,
-  ) async {
-    final api = fileBackedApi();
-    await _pumpChat(tester, 'c-dm-tika', api: api);
-    await api.post('/blocks', body: {'user_id': 'u-tika'});
-    final context = tester.element(find.byType(ChatScreen));
-    final container = ProviderScope.containerOf(context);
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: Text('Other screen')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    container.read(chatOutboxProvider('c-dm-tika').notifier).send('Hello');
-    await tester.pumpAndSettle();
-
-    expect(
-      container.read(chatOutboxProvider('c-dm-tika')).single.errorCode,
-      'MESSAGE_NOT_ALLOWED',
-    );
-    expect(find.text('Other screen'), findsOneWidget);
-    expect(find.text('Unblock Tika to send a message?'), findsNothing);
-  });
-
-  testWidgets('two refused messages open one Unblock prompt', (tester) async {
-    final api = fileBackedApi();
-    await _pumpChat(tester, 'c-dm-tika', api: api);
-    await api.post('/blocks', body: {'user_id': 'u-tika'});
-
-    // Both queued before the first is refused.
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(ChatScreen)),
-    );
-    container.read(chatOutboxProvider('c-dm-tika').notifier)
-      ..send('Hello')
-      ..send('Are you there?');
-    await tester.pumpAndSettle();
-    final refused = container
-        .read(chatOutboxProvider('c-dm-tika'))
-        .where((o) => o.errorCode == 'MESSAGE_NOT_ALLOWED');
-    expect(refused, hasLength(2));
-    expect(find.text('Unblock Tika to send a message?'), findsOneWidget);
   });
 
   group('settings', () {

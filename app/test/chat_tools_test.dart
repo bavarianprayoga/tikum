@@ -577,19 +577,16 @@ void main() {
       expect(_activeTitles(tester), contains('Sunmori Crew'));
     });
 
-    testWidgets('an archived session chat has no options', (tester) async {
+    testWidgets('an archived session chat is a row like any other, without '
+        'options', (tester) async {
       await _pump(tester, '/inbox');
-      final archived = tester
-          .widgetList<TikumChatRow>(find.byType(TikumChatRow))
-          .where(
-            (r) => const {
-              'Moved to a new session',
-              'Session cancelled',
-              'Chat archived',
-            }.contains(r.preview),
-          );
-      expect(archived, isNotEmpty);
-      expect(archived.every((r) => r.onLongPress == null), isTrue);
+      final row = tester.widget<TikumChatRow>(
+        find.byKey(const ValueKey('chat-c-s9')),
+      );
+      expect(row.title, 'Padel for Beginners');
+      expect(row.time, '1d');
+      expect(row.preview, 'Lina moved this to a new session');
+      expect(row.onLongPress, isNull);
     });
 
     testWidgets('a chat I archived can still be written in', (tester) async {
@@ -751,14 +748,14 @@ void main() {
         'location': {'lat': -6.2, 'lng': 106.8, 'name': 'GOR Bintaro'},
         'sent_at': '2025-11-14T10:00:00+07:00',
       });
-      expect(preview.text, '📍 GOR Bintaro');
+      expect(preview.text(mine: false), '📍 GOR Bintaro');
       final quote = MessageQuote.fromJson({
         'id': 'm',
         'sender': sender,
         'content': null,
         'location': {'lat': -6.2, 'lng': 106.8},
       });
-      expect(quote.text, 'Location');
+      expect(quote.text, '📍 Location');
       final captioned = MessageQuote.fromJson({
         'id': 'm',
         'sender': sender,

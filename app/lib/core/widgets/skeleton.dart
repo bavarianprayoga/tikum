@@ -367,7 +367,7 @@ class TikumStubSkeleton extends StatelessWidget {
 
 /// Which page [BrowseLoading] stands in for.
 enum BrowseLoadingLayout {
-  /// Home: Your tickets, Browse by category and two carousels.
+  /// Home: Your tickets, Browse categories and two carousels.
   home,
 
   /// The results of a category or a search: the count, then session cards.
@@ -666,10 +666,10 @@ class _PersonSkeleton extends StatelessWidget {
 
 /// An avatar and two lines on a card.
 class _CardRow extends StatelessWidget {
-  const _CardRow({required this.second, this.spacing = TikumSpace.xs});
+  const _CardRow({this.second});
 
-  final TextStyle second;
-  final double spacing;
+  /// The line under the name, if the row has one.
+  final TextStyle? second;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -679,8 +679,11 @@ class _CardRow extends StatelessWidget {
       Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: spacing,
-        children: [const _Line(TikumText.title16, 132), _Line(second, 176)],
+        spacing: TikumSpace.xs,
+        children: [
+          const _Line(TikumText.title16, 132),
+          if (second case final second?) _Line(second, 176),
+        ],
       ),
     ],
   );
@@ -711,7 +714,7 @@ class _RequestSkeleton extends StatelessWidget {
           child: Column(
             spacing: TikumSpace.sm,
             children: [
-              _CardRow(second: TikumText.body13, spacing: 0),
+              _CardRow(),
               TikumSkeletonBox(height: 41, radius: 14, onCard: true),
             ],
           ),
@@ -813,7 +816,7 @@ class TikumProfileSkeleton extends StatelessWidget {
             ),
             Padding(
               padding: TikumInsets.sectionHeader,
-              child: _Line(TikumText.title18, 96, onCard: false),
+              child: _Line(TikumText.title16Bold, 96, onCard: false),
             ),
             TikumRowSkeleton(),
           ],

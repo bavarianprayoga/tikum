@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart' show mutualFriendsLabel;
 import '../../core/models/models.dart' show UserListEntry;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -17,9 +16,9 @@ import '../participants/participant_avatars.dart';
 import 'user_widgets.dart';
 
 /// Someone's friends ('/user/:id/friends'), opened from the friends count
-/// on their profile when their `friends_visibility` lets me
-/// ([UserProfile.canSeeFriends]): GET /users/{id}/friends, me first, then
-/// my friends, then the others, each by name. A row opens that profile.
+/// on their profile: GET /users/{id}/friends, me first, then my friends,
+/// then the others, each by name, or that the list is private when their
+/// `friends_visibility` shuts me out. A row opens that profile.
 class UserFriendsScreen extends ConsumerStatefulWidget {
   const UserFriendsScreen({super.key, required this.userId});
 
@@ -35,16 +34,9 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(userProfileProvider(widget.userId)).value;
-    final name = profile?.firstName;
-    final count = profile?.friendsCount;
     final friends = ref.watch(userFriendsProvider(widget.userId));
     return Scaffold(
-      appBar: TikumPageHeader(
-        title: name == null ? 'Friends' : "$name's friends",
-        subtitle: count == null
-            ? null
-            : '$count ${count == 1 ? 'friend' : 'friends'}',
-      ),
+      appBar: TikumPageHeader(title: 'Friends', subtitle: profile?.name),
       // Pull to refresh (architecture.md § Data freshness).
       body: TikumPullToRefresh(
         hasContent: friends.hasValue && !_isPrivate(friends),
@@ -54,7 +46,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
           padding: TikumInsets.page,
           children: [
             TikumSearchField(
-              hint: name == null ? 'Search friends' : "Search $name's friends",
+              hint: 'Search by name or username',
               onChanged: (q) => setState(() => _query = q),
             ),
             const SizedBox(height: TikumSpace.sm),
@@ -112,7 +104,6 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
         ),
       ];
     }
-    final meId = ref.watch(meProvider).value?.id;
     final chevron = context.colors.inkSubtle;
     return [
       for (final f in shown)
@@ -130,7 +121,7 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
             photoUrl: f.user.photoUrl,
             avatarHero: avatarHeroTag(widget.userId, f.id),
             name: f.user.name,
-            subtitle: _subtitle(f, meId),
+            subtitle: f.subtitle,
             trailing: TikumIcon(
               TikumIcons.chevronRight,
               size: 18,
@@ -139,14 +130,5 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
           ),
         ),
     ];
-  }
-
-  /// "You", "@raka · your friend", "@dita.w · 2 mutual friends" or "@dita.w".
-  String _subtitle(UserListEntry f, String? meId) {
-    final handle = '@${f.user.username}';
-    if (f.id == meId) return 'You';
-    if (f.isFriend) return '$handle · your friend';
-    final mutual = mutualFriendsLabel(f.mutualFriendsCount);
-    return mutual == null ? handle : '$handle · $mutual';
   }
 }

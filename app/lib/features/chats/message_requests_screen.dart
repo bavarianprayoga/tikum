@@ -66,19 +66,13 @@ class MessageRequestsScreen extends ConsumerWidget {
                 key: ValueKey('request-${c.id}'),
                 padding: const EdgeInsets.only(bottom: TikumSpace.sm),
                 child: TikumRequestCard(
-                  name: c.requester?.name ?? c.title,
-                  initials: c.requester?.initials ?? initialsOf(c.title),
-                  avatarColor: avatarColorFor(c.requester?.id ?? c.id),
-                  photoUrl: c.requester?.photoUrl,
-                  attendedText: '',
-                  time: chatAgoLabel(c.lastMessageAt ?? c.createdAt),
+                  name: c.otherUser!.name,
+                  initials: c.otherUser!.initials,
+                  avatarColor: avatarColorFor(c.otherUser!.id),
+                  photoUrl: c.otherUser!.photoUrl,
+                  time: agoLabel(c.lastMessageAt ?? c.createdAt),
                   message: c.preview,
-                  onBlock: () => confirmBlock(
-                    context,
-                    ref,
-                    c.otherUser?.id,
-                    c.requester?.firstName ?? c.title,
-                  ),
+                  onBlock: () => confirmBlock(context, ref, c.otherUser!),
                   onDelete: () => _delete(context, ref, c),
                   onAccept: () => _accept(context, ref, c),
                 ),
@@ -102,7 +96,7 @@ class MessageRequestsScreen extends ConsumerWidget {
 
     final children = <Widget>[
       Text(
-        "People won't know you've read their message until you reply",
+        "They won't know you've read it until you accept",
         style: TikumText.body13.copyWith(color: context.colors.inkMuted),
       ),
       const SizedBox(height: TikumSpace.lg),

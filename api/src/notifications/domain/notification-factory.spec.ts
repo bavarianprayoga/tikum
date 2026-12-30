@@ -49,6 +49,6 @@ describe('NotificationFactory', () => {
         session: SESSION,
         actorId: null,
       }),
-    ).toBe('Starts Mon 16 Nov at 00:30.');
+    ).toBe('Starts Mon 16 Nov, 00:30.');
   });
 });

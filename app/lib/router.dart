@@ -6,7 +6,6 @@ import 'package:tikum/features/sessions/host_routes.dart';
 
 import 'core/auth/auth_redirect.dart';
 import 'core/auth/auth_state.dart';
-import 'core/format.dart' show greeting;
 import 'core/models/models.dart';
 import 'core/motion.dart';
 import 'core/page_transitions.dart';
@@ -495,7 +494,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
     final theme = Theme.of(context);
 
     final String title = switch (index) {
-      0 => me == null ? 'Home' : greeting(me.firstName),
+      0 => 'Home',
       1 => slug == null ? 'Discover' : _categoryName(slug),
       2 => 'Create',
       3 => 'Social',

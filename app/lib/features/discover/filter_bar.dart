@@ -8,10 +8,11 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/menu.dart';
 import 'filter_sheet.dart';
 
-/// The category page's filter row (app-structure.md § Discover). The first
-/// chip opens the whole Filter sheet and counts the filters that are on.
-/// Every other chip edits only its own filter, and Open spots turns on and
-/// off with a tap. [onChanged] gets the edited query.
+/// The filter chips of a category or a search (app-structure.md § Discover),
+/// each with its current value or "Any …". The first chip opens the whole
+/// Filter sheet and counts the filters that are on. Every other chip edits
+/// only its own filter, and Open spots turns on and off with a tap.
+/// [onChanged] gets the edited query.
 class FilterBar extends ConsumerWidget {
   const FilterBar({super.key, required this.query, required this.onChanged});
 
@@ -23,21 +24,6 @@ class FilterBar extends ConsumerWidget {
 
   bool get _hasTime => query.timeFrom != null || query.timeTo != null;
   bool get _hasFee => query.feeMin != null || query.feeMax != null;
-
-  /// A distance other than the default [defaultDistanceKm].
-  bool get _hasDistance =>
-      query.maxDistanceKm != null && query.maxDistanceKm != defaultDistanceKm;
-
-  /// The filters that narrow the list: a time range counts once, and the
-  /// distance only when it isn't the default.
-  int get _count => [
-    query.date != null,
-    _hasTime,
-    _hasDistance,
-    query.districtCode != null,
-    _hasFee,
-    query.hasSlots,
-  ].where((on) => on).length;
 
   Future<void> _apply(BuildContext context, Future<SessionQuery?> edit) async {
     final next = await edit;
@@ -120,9 +106,9 @@ class FilterBar extends ConsumerWidget {
     final selected = !_hasTime ? 0 : (preset == null ? custom : preset + 1);
     final picked = await _choose(context, 'Time', selected, [
       (0, 'Any time'),
-      for (final (i, (name, from, to)) in timeGroups.indexed)
-        (i + 1, to == null ? '$name, from $from' : '$name, $from\u2013$to'),
-      (custom, _hasTime && preset == null ? _timeRange() : 'Custom range'),
+      for (final (i, group) in timeGroups.indexed)
+        (i + 1, timeGroupLabel(group)),
+      (custom, 'Custom'),
     ]);
     if (picked == null || !context.mounted) return null;
     if (picked == 0) return query.copyWith(timeFrom: null, timeTo: null);
@@ -135,7 +121,7 @@ class FilterBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = _count;
+    final count = filterCount(query);
     final km = query.maxDistanceKm?.round();
     final area = districtNameIn(
       ref.watch(districtsProvider).value,
@@ -184,7 +170,7 @@ class FilterBar extends ConsumerWidget {
           menu(
             'Distance',
             km == null ? 'Any distance' : 'Within $km km',
-            _hasDistance,
+            km != null,
             (_) => showFilterSheet(
               context,
               initial: query,
@@ -193,13 +179,13 @@ class FilterBar extends ConsumerWidget {
           ),
           menu(
             'Area',
-            area ?? 'Area',
+            area ?? 'Any area',
             query.districtCode != null,
             (_) => pickArea(context, ref, query),
           ),
           menu(
             'Fee',
-            feeLabel(query) ?? 'Fee',
+            feeLabel(query) ?? 'Any fee',
             _hasFee,
             (_) => showFilterSheet(
               context,

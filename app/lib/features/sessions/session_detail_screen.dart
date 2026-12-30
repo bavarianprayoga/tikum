@@ -371,7 +371,7 @@ List<TikumMenuAction> _optionItems(
       value: () => showReportSheet(
         context,
         ref,
-        target: ReportTarget.session(sessionId: s.id, name: s.host.firstName),
+        target: ReportTarget.session(sessionId: s.id),
       ),
     ),
 ];
@@ -451,10 +451,7 @@ class _SessionDetailBody extends ConsumerWidget {
               onPressed: () => showReportSheet(
                 context,
                 ref,
-                target: ReportTarget.user(
-                  userId: s.host.id,
-                  name: s.host.firstName,
-                ),
+                target: ReportTarget.user(s.host),
               ),
             ),
           ),
@@ -467,7 +464,7 @@ class _SessionDetailBody extends ConsumerWidget {
     return TikumSessionTicket(
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
-      whenLabel: ticketWhenLabel(s.startTime),
+      whenLabel: dayTimeLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
       tags: _tags(s),

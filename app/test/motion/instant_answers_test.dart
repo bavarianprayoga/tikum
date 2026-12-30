@@ -188,7 +188,6 @@ void main() {
         body: TikumRequestCard(
           name: 'Joko',
           initials: 'JO',
-          attendedText: 'Attended 8 of 8',
           time: '2m',
           message: 'Are you joining padel on Sunday?',
           onDelete: () => deleted++,

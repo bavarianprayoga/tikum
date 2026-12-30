@@ -87,6 +87,10 @@ class ProfileSummary {
   /// I blocked them.
   bool get isBlocked => relationship == Relationship.blocked;
 
+  /// "@bima". Null for a deleted account, whose username is made from its id
+  /// (me.md § DELETE /me).
+  String? get handle => username.startsWith('deleted-') ? null : '@$username';
+
   /// "Raka Pratama" -> "Raka".
   String get firstName => firstNameOf(name);
 

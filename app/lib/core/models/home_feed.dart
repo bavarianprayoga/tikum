@@ -1,9 +1,8 @@
-import 'area.dart' show District;
 import 'json.dart';
 import 'session.dart';
 
-/// One horizontal list on Home: `{key, items}` from GET /home. Titles and
-/// subtitles are app copy keyed by [key] (sessions.md § GET /home).
+/// One section of Home: `{key, items}` from GET /home. Titles are app copy
+/// keyed by [key] (sessions.md § GET /home).
 class HomeSection {
   const HomeSection({required this.key, required this.sessions});
 
@@ -16,47 +15,31 @@ class HomeSection {
   final String key;
   final List<Session> sessions;
 
-  /// "Recommended for you", "Popular near you", "Friends' sessions",
+  /// "Recommended for you", "Popular sessions", "Friends' sessions",
   /// "From hosts of sessions you've joined".
   String get title => switch (key) {
     'recommended' => 'Recommended for you',
-    'popular_nearby' => 'Popular near you',
+    'popular_nearby' => 'Popular sessions',
     'friends' => "Friends' sessions",
     'hosts_joined' => "From hosts of sessions you've joined",
     _ => 'Sessions',
   };
-
-  /// For `popular_nearby` measured from the caller's home district
-  /// ([HomeFeed.nearDistrict]): "Sessions near Pondok Aren". Null otherwise.
-  String? subtitle(District? near) => key == 'popular_nearby' && near != null
-      ? 'Sessions near ${near.name}'
-      : null;
 }
 
 /// GET /home.
 class HomeFeed {
-  const HomeFeed({
-    this.happeningNow,
-    this.nearDistrict,
-    this.sections = const [],
-  });
+  const HomeFeed({this.happeningNow, this.sections = const []});
 
   factory HomeFeed.fromJson(Json json) => HomeFeed(
     happeningNow: json['happening_now'] == null
         ? null
         : Session.fromJson(asJson(json['happening_now'])),
-    nearDistrict: json['near_district'] == null
-        ? null
-        : District.fromJson(asJson(json['near_district'])),
     sections: asJsonList(json['sections']).map(HomeSection.fromJson).toList(),
   );
 
   /// One of my sessions that is ongoing now, if any.
   final Session? happeningNow;
 
-  /// The home district the distances start from; null when they start from
-  /// the device, or from nowhere.
-  final District? nearDistrict;
   final List<HomeSection> sections;
 
   HomeSection? section(String key) {

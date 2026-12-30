@@ -6,7 +6,7 @@
  * the button.
  */
 
-import { JAKARTA_DATE, JAKARTA_TIME } from './common/time.js';
+import { jakartaDateTime } from './common/time.js';
 
 /** The app's Android package (app/android/app/build.gradle.kts). */
 const ANDROID_PACKAGE = 'com.tikum.tikum';
@@ -33,7 +33,7 @@ export interface InvitePreview {
 
 /** "Sat 12 Dec, 12:00 · hachi grill" in Asia/Jakarta. */
 export function inviteDetail(start: Date, place: string): string {
-  return `${JAKARTA_DATE.format(start)}, ${JAKARTA_TIME.format(start)} · ${place}`;
+  return `${jakartaDateTime(start)} · ${place}`;
 }
 
 const ESCAPES: Record<string, string> = {

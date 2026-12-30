@@ -11,7 +11,7 @@ import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/skeleton.dart';
 import 'chat_navigation.dart' show retryFailed;
-import 'inbox_screen.dart' show chatRoomRow;
+import 'chat_row.dart';
 
 /// How many chats one message can be forwarded to (chats.md § Forwarding).
 const maxForwardChats = 5;
@@ -81,16 +81,6 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
     Navigator.of(context).pop(picked);
   }
 
-  /// [c] drawn like its Inbox row, without the time and the unread count.
-  Widget _row(ChatRoom c, String meId) => chatRoomRow(
-    context,
-    c,
-    meId,
-    key: ValueKey('forward-${c.id}'),
-    checked: _picked.contains(c.id),
-    onTap: () => _toggle(c),
-  );
-
   /// The picked chats' names and Send.
   Widget _bottomBar(List<ChatRoom> rooms) {
     final colors = context.colors;
@@ -146,7 +136,14 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
           for (final c in shown)
             Padding(
               padding: const EdgeInsets.only(bottom: TikumSpace.sm),
-              child: _row(c, meId),
+              child: chatRow(
+                context,
+                c,
+                meId,
+                key: ValueKey('forward-${c.id}'),
+                checked: _picked.contains(c.id),
+                onTap: () => _toggle(c),
+              ),
             ),
         ],
       );

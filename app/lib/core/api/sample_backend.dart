@@ -947,7 +947,7 @@ class SampleBackend {
           _sessionJson(row),
     ];
 
-    // Titles and subtitles are app copy (HomeSection.title).
+    // Titles are app copy (HomeSection.title).
     return {
       'happening_now': happening == null ? null : _sessionJson(happening),
       'near_district': switch (_districtByCode(_me['home_district_code'])) {
@@ -1752,6 +1752,7 @@ class SampleBackend {
     _validateForPublish(row);
 
     old['status'] = 'rescheduled';
+    _chats.addEndedLine(old, 'rescheduled');
     final pending = [
       for (final inv in _invitations)
         if (inv['session_id'] == id && inv['status'] == 'pending')
@@ -1786,6 +1787,7 @@ class SampleBackend {
     }
     row['status'] = 'cancelled';
     row['cancel_reason'] = reason;
+    _chats.addEndedLine(row, 'cancelled');
     _expirePendingInvitations(id);
     return _sessionJson(row);
   }

@@ -42,7 +42,8 @@ import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/rows.dart' show TikumUserRow;
 import '../participants/participant_avatars.dart';
 import '../users/report_sheet.dart';
-import '../users/user_widgets.dart' show avatarHeroTag, openUserProfile;
+import '../users/user_widgets.dart'
+    show avatarHeroTag, openUserProfile, runWithToast;
 import 'chat_navigation.dart';
 import 'forward_screen.dart';
 import 'share_location_screen.dart';
@@ -372,10 +373,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  /// The Unblock prompt after a refused send is open: further refusals
-  /// don't open another.
-  bool _unblockOffered = false;
-
   final FocusNode _focus = FocusNode();
 
   /// My message the composer edits ("Edit"), in a field of its own: the
@@ -630,22 +627,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _typingIds.value = {..._typing.keys};
   }
 
-  /// The header line while others type: "typing…" in a direct chat, else
-  /// "Bima is typing…", "Bima and Tika are typing…", "3 people are
-  /// typing…" (names in member order). Null while nobody types.
+  /// The header line while others type: "Bima is typing…", the first of
+  /// them in member order. Null while nobody types.
   String? _typingLabel(ChatRoom room) {
-    if (_typing.isEmpty) return null;
-    if (room.isDirect) return 'typing…';
-    final names = [
-      for (final m in room.memberRows)
-        if (_typing.containsKey(m.user.id)) m.user.firstName,
-    ];
-    return switch (names) {
-      [] => null,
-      [final one] => '$one is typing…',
-      [final a, final b] => '$a and $b are typing…',
-      _ => '${names.length} people are typing…',
-    };
+    for (final m in room.memberRows) {
+      if (_typing.containsKey(m.user.id)) {
+        return '${m.user.firstName} is typing…';
+      }
+    }
+    return null;
   }
 
   /// The keyboard's height at the last metrics change.
@@ -960,12 +950,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     } on TikumApiException catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      if (_offerUnblock(e.code)) return;
-      showTikumToast(context, switch (e.code) {
-        'EDIT_WINDOW_CLOSED' => 'You can only edit a message for 15 minutes',
-        'NOT_FOUND' => "You can't edit this message anymore",
-        _ => e.message,
-      });
+      _showRefusal(e);
       return;
     }
     if (!mounted) return;
@@ -1103,7 +1088,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 _personRow(
                   p,
                   meId,
-                  subtitle: '@${p.username}',
+                  subtitle: p.handle,
                   onTap: () => _pickMention(p),
                 ),
             ],
@@ -1298,7 +1283,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             shownBy: [chatMessagesProvider(chatId)],
           );
     } on TikumApiException catch (e) {
-      if (mounted && !_offerUnblock(e.code)) showTikumToast(context, e.message);
+      if (mounted) _showRefusal(e);
     }
   }
 
@@ -1540,43 +1525,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
-  /// A person in the chat: in a direct chat, their profile; in a group or
-  /// session chat, a sheet to see their profile or message them.
-  void _openPerson(ChatRoom room, ProfileSummary p) {
-    if (room.isDirect) {
-      context.push('/user/${p.id}');
-      return;
-    }
-    showTikumSheet<void>(
-      context,
-      builder: (sheetContext) {
-        void close() => Navigator.of(sheetContext).pop();
-        return TikumSheet(
-          title: p.name,
-          subtitle: '@${p.username}',
-          children: [
-            TikumSheetActionRow(
-              icon: TikumIcons.user,
-              label: 'View profile',
-              onTap: () {
-                close();
-                context.push('/user/${p.id}');
-              },
-            ),
-            TikumSheetActionRow(
-              icon: TikumIcons.chat,
-              label: 'Send message',
-              onTap: () {
-                close();
-                openDirectChat(context, ref, p.id);
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   /// A row for [p] in a sheet: avatar, name ("You"), [subtitle], and
   /// [trailing]; tappable with [onTap].
   Widget _personRow(
@@ -1628,7 +1576,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               _personRow(
                 p,
                 meId,
-                subtitle: '@${p.username}',
+                subtitle: p.handle,
                 onTap: p.id == meId
                     ? null
                     : () {
@@ -1901,8 +1849,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ref,
                 target: ReportTarget.message(
                   messageId: current.id,
-                  senderId: current.sender.id,
-                  name: current.sender.firstName,
+                  sender: current.sender,
                 ),
               ),
             ),
@@ -1985,11 +1932,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     showTikumToast(context, 'Forwarded to ${sent.length} chats');
   }
 
-  /// The toast for a refused pin or unpin.
-  String _pinError(TikumApiException e) => e.code == 'NOT_HOST'
-      ? 'Only the host can pin messages in a session chat'
-      : e.message;
-
   /// "Pin": asks first when another message is pinned, since a room has
   /// one (chats.md § Pinned message).
   Future<void> _pin(ChatMessage m) async {
@@ -2010,9 +1952,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     try {
       await _actions.pin(widget.chatId, m.id);
     } on TikumApiException catch (e) {
-      if (mounted && !_offerUnblock(e.code)) {
-        showTikumToast(context, _pinError(e));
-      }
+      if (mounted) _showRefusal(e);
       return;
     }
     if (mounted) showTikumToast(context, 'Message pinned');
@@ -2023,7 +1963,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     try {
       await _actions.unpin(widget.chatId);
     } on TikumApiException catch (e) {
-      if (mounted) showTikumToast(context, _pinError(e));
+      if (mounted) showTikumToast(context, e.message);
       return;
     }
     if (mounted) showTikumToast(context, 'Message unpinned');
@@ -2179,16 +2119,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted && _muted == mute) setState(() => _muted = null);
   }
 
-  /// "Unblock Bima?", or with [toSend] "Unblock Bima to send a message?"
-  /// after the API refused a send or a reaction. Unblocking brings the
-  /// composer back (the chat reloads); a message that wasn't
-  /// sent stays, ready for Send again.
-  Future<void> _confirmUnblock(ProfileSummary other, {bool toSend = false}) {
-    final name = other.firstName;
-    return showTikumDialog<void>(
+  /// "Leave Sunmori Crew?", then back to where the chat was opened.
+  Future<void> _confirmLeave(ChatRoom room) async {
+    final leave = await showTikumDialog<bool>(
       context,
       builder: (dialogContext) => TikumDialog(
-        title: toSend ? 'Unblock $name to send a message?' : 'Unblock $name?',
+        title: 'Leave ${room.title}?',
+        body: "You won't see its messages anymore",
+        cancelLabel: 'Stay',
+        confirmLabel: 'Leave',
+        onConfirm: () => Navigator.of(dialogContext).pop(true),
+      ),
+    );
+    if (leave != true || !mounted) return;
+    final left = await runWithToast(
+      context,
+      () => _actions.leaveGroup(room.id),
+      key: ('leave', room.id),
+    );
+    if (!left || !mounted) return;
+    unawaited(
+      toastAfterLeaving(Navigator.of(context), 'You left ${room.title}'),
+    );
+    // Opened from a notification, the chat has no page behind it.
+    context.canPop() ? context.pop() : context.go('/inbox');
+  }
+
+  /// "Unblock Bima?". Unblocking brings the composer back (the chat
+  /// reloads); a message that wasn't sent stays, ready for Send again.
+  void _confirmUnblock(ProfileSummary other) {
+    final name = other.firstName;
+    showTikumDialog<void>(
+      context,
+      builder: (dialogContext) => TikumDialog(
+        title: 'Unblock $name?',
         confirmLabel: 'Unblock',
         confirmVariant: TikumButtonVariant.primary,
         onConfirm: () async {
@@ -2205,27 +2169,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  /// A direct chat answered `403 MESSAGE_NOT_ALLOWED`: I blocked the other
-  /// person, maybe on another device (chats.md § Blocks). Offers Unblock
-  /// in place of the error and reloads the chat, so the blocked bar
-  /// replaces the composer. False for any other error and in group and
-  /// session chats, which show the error as before.
-  bool _offerUnblock(String? code) {
-    if (code != 'MESSAGE_NOT_ALLOWED') return false;
-    final room = ref.read(chatProvider(widget.chatId)).value;
-    final other = room != null && room.isDirect ? room.otherUser : null;
-    if (other == null) return false;
-    // One prompt, however many queued messages were refused.
-    if (_unblockOffered) return true;
-    ref.invalidate(chatProvider(widget.chatId));
-    // A queued send can fail after the user has left this conversation.
-    if (ModalRoute.isCurrentOf(context) == false) return true;
-    _unblockOffered = true;
-    _confirmUnblock(
-      other,
-      toSend: true,
-    ).whenComplete(() => _unblockOffered = false);
-    return true;
+  /// Says why the API refused an edit, a reaction or a pin. After
+  /// `403 MESSAGE_NOT_ALLOWED` I blocked the other person, maybe on another
+  /// device (chats.md § Blocks): the chat reloads, as the outbox does for a
+  /// send, and the blocked bar takes the composer's place.
+  void _showRefusal(TikumApiException e) {
+    if (e.code == 'MESSAGE_NOT_ALLOWED') {
+      ref.invalidate(chatProvider(widget.chatId));
+    }
+    showTikumToast(context, e.message);
   }
 
   /// Search in the chat; a picked result scrolls here and pulses.
@@ -2280,23 +2232,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         label: _isMuted(room) ? 'Unmute chat' : 'Mute chat',
         value: () => _toggleMute(room),
       ),
+      if (room.isGroup)
+        TikumMenuItem(
+          icon: TikumIcons.logout,
+          label: 'Leave group',
+          alert: true,
+          value: () => _confirmLeave(room),
+        ),
       if (other != null) ...[
         TikumMenuItem(
           icon: TikumIcons.flag,
           label: 'Report $name',
           alert: true,
-          value: () => showReportSheet(
-            context,
-            ref,
-            target: ReportTarget.user(userId: other.id, name: name),
+          value: () =>
+              showReportSheet(context, ref, target: ReportTarget.user(other)),
+        ),
+        // Once blocked, the bar in the composer's place unblocks.
+        if (!other.isBlocked)
+          TikumMenuItem(
+            icon: TikumIcons.ban,
+            label: 'Block $name',
+            alert: true,
+            value: () => confirmBlock(context, ref, other),
           ),
-        ),
-        TikumMenuItem(
-          icon: TikumIcons.ban,
-          label: 'Block $name',
-          alert: true,
-          value: () => confirmBlock(context, ref, other.id, name),
-        ),
       ],
     ];
   }
@@ -2357,26 +2315,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       color: other == null ? null : avatarColorFor(other.id),
       photoUrl: other?.photoUrl,
       heroTag: other == null ? null : avatarHeroTag('chat', other.id),
-    );
-  }
-
-  Widget? _archivedNotice(ChatRoom room) {
-    if (!room.isArchived) return null;
-    // The room's SessionSummary doesn't name the new session: only a moved
-    // session's chat asks GET /sessions/{id} for it.
-    final to = room.session?.status == 'rescheduled'
-        ? ref.watch(sessionProvider(room.sessionId!)).value?.rescheduledTo
-        : null;
-    return Padding(
-      padding: TikumInsets.horizontal.copyWith(top: TikumSpace.sm),
-      child: TikumNotice(
-        tone: TikumTone.neutral,
-        icon: TikumIcons.archive,
-        title: 'This chat is archived',
-        body: room.archivedNote,
-        linkLabel: to == null ? null : 'View new session',
-        onLink: to == null ? null : () => context.push('/session/${to.id}'),
-      ),
     );
   }
 
@@ -2491,7 +2429,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (m.isSystem) {
       return _row(
         m.id,
-        TikumSystemMessage(m.text, key: _isNew(m.id) ? null : ValueKey(m.id)),
+        TikumSystemMessage(
+          m.systemLine(meId),
+          key: _isNew(m.id) ? null : ValueKey(m.id),
+        ),
         TikumEntrance.other,
       );
     }
@@ -2567,7 +2508,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onReactionsTap: !live || counts.isEmpty
           ? null
           : () => _openReactions(room, m, meId),
-      onAvatarTap: !live || m.isMine ? null : () => _openPerson(room, m.sender),
+      onAvatarTap: !live || m.isMine
+          ? null
+          : () => context.push('/user/${m.sender.id}'),
       avatarLabel: "${m.sender.firstName}'s profile",
       highlighted: live && m.id == _highlighted,
       lift: lift,
@@ -2763,11 +2706,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (messages.isEmpty && outgoing.isEmpty) {
       return const SingleChildScrollView(
         reverse: true,
-        child: TikumEmptyState(
-          icon: TikumIcons.chat,
-          title: 'No messages yet',
-          body: 'Say hi to start the chat',
-        ),
+        child: TikumEmptyState(icon: TikumIcons.chat, title: 'No messages yet'),
       );
     }
     // Newest first, each day's label after its first message: the list is
@@ -2793,7 +2732,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final id = _idOf(item)!;
       final newDay = i == 0 || !isSameJakartaDay(items[i - 1].$1, at);
       final unread = id == _unreadId;
-      final day = chatDayLabel(at);
+      final day = relativeDayTitle(at);
       _dayOf[id] = day;
       rows.add(
         _Placed(
@@ -2996,9 +2935,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ref.listen(chatOutboxProvider(widget.chatId), (before, after) {
       for (final o in after) {
         final error = o.error;
-        if (error != null &&
-            !(before?.contains(o) ?? false) &&
-            !_offerUnblock(o.errorCode)) {
+        if (error != null && !(before?.contains(o) ?? false)) {
           showTikumToast(context, error);
         }
       }
@@ -3036,13 +2973,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
     }
 
-    final notice = room == null ? null : _archivedNotice(room);
     final other = room != null && room.isDirect ? room.otherUser : null;
     // The other person of a direct chat, when I blocked them: the composer
     // gives way to the Unblock bar (chats.md § Blocks).
     final blocked = other?.isBlocked ?? false;
     // Typing replaces the status only, leaving session time visible. Last
-    // seen shows only when the other person shares it.
+    // seen shows only when the API sends it (not for a message request).
     final lastSeen = room != null && room.isDirect
         ? lastSeenLabel(ref.watch(chatLastSeenProvider(widget.chatId)))
         : null;
@@ -3055,11 +2991,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       valueListenable: _typingIds,
       builder: (context, _, _) {
         final typing = room == null ? null : _typingLabel(room);
-        final subtitle = typing ?? lastSeen ?? room?.subtitle ?? '';
+        final subtitle = typing ?? lastSeen ?? room?.subtitle;
         return TikumChatHeader(
           title: room?.title ?? '',
           sessionWhen: session == null ? null : dayTimeLabel(session.startTime),
-          subtitle: subtitle.isEmpty ? null : subtitle,
+          subtitle: subtitle,
           subtitleActive: typing != null || lastSeen == 'online',
           avatar: room == null ? null : _avatar(room, meId),
           onMore: room == null ? null : () => _options(room, meId),
@@ -3073,10 +3009,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       },
     );
 
-    final top = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [_pinnedBar(_short ? null : room), ?notice],
-    );
     final list = TikumChatWallpaper(
       child: LayoutBuilder(
         builder: (context, space) => Stack(
@@ -3105,12 +3037,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // An upload's progress rebuilds the composer only.
     final composer = other != null && blocked
         ? (bool _) => TikumComposer(
-            readOnly: true,
-            readOnlyLabel: 'You blocked ${other.firstName}. Tap to unblock.',
-            onReadOnlyTap: () => _confirmUnblock(other),
+            readOnly: (
+              icon: TikumIcons.ban,
+              label: 'You blocked ${other.firstName}. Tap to unblock.',
+              onTap: () => _confirmUnblock(other),
+            ),
           )
         : room == null
         ? null
+        : room.isArchived
+        ? (bool _) => TikumComposer(
+            readOnly: (
+              icon: TikumIcons.archive,
+              label: 'Chat archived. Tap to view session.',
+              onTap: () => context.push('/session/${room.sessionId}'),
+            ),
+          )
         : (bool compact) => Consumer(
             builder: (context, ref, _) {
               final upload = ref.watch(chatUploadProvider(widget.chatId));
@@ -3126,7 +3068,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 onCancelEdit: _cancelEdit,
                 editCanBeEmpty:
                     (editing?.hasMedia ?? false) || editing?.location != null,
-                readOnly: room.isArchived,
                 onSend: _draft.preparing || _saving ? null : _send,
                 onAttach: _draft.preparing || editing != null
                     ? null
@@ -3159,7 +3100,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? _mentionList(meId)
         : null;
 
-    final screen = Scaffold(
+    final theme = Theme.of(context);
+    final page = Scaffold(
       appBar: _short
           ? null
           : PreferredSize(
@@ -3172,13 +3114,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         right: false,
         bottom: false,
         child: _ChatLayout(
-          top: top,
+          top: _pinnedBar(_short ? null : room),
           list: list,
           mentions: mentions,
           composer: composer,
           quoting: _short && (replyTo != null || editing != null),
         ),
       ),
+    );
+    // Toasts leave the message field, or the bar in its place, free. Not with
+    // little height left, where they would run off the top.
+    final screen = Theme(
+      data: theme.copyWith(
+        snackBarTheme: SnackBarThemeData(
+          insetPadding: _short
+              ? tikumToastMargin
+              : tikumToastMargin.copyWith(
+                  bottom: _ChatLayout.fieldHeight(context) + TikumSpace.xl,
+                ),
+        ),
+      ),
+      child: page,
     );
     return PopScope(
       canPop: editing == null || _saving,
@@ -3218,6 +3174,10 @@ class _ChatLayout extends StatelessWidget {
   static const _message = 40.0, _box = 52.0, _line = 21.0;
   static const _bar = 60.0, _compactBar = 36.0;
 
+  /// The message box with one line of text.
+  static double fieldHeight(BuildContext context) =>
+      _box + MediaQuery.textScalerOf(context).scale(_line);
+
   /// [child] at its own height, or scrolling in [max].
   static Widget _upTo(double max, Widget child, {bool fromEnd = false}) =>
       ConstrainedBox(
@@ -3233,7 +3193,7 @@ class _ChatLayout extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, page) {
       final height = page.maxHeight;
-      final field = _box + MediaQuery.textScalerOf(context).scale(_line);
+      final field = fieldHeight(context);
       final compact =
           quoting &&
           mentions == null &&

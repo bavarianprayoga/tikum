@@ -11,6 +11,7 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
+import '../../core/widgets/labels.dart';
 import '../../core/widgets/profile_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import 'user_widgets.dart';
@@ -69,7 +70,6 @@ class _ProfileBody extends ConsumerWidget {
       padding: TikumInsets.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: TikumSpace.xl,
         children: [
           TikumProfilePass(
             initials: me.initials,
@@ -105,28 +105,24 @@ class _ProfileBody extends ConsumerWidget {
           if (me.interests.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: TikumSpace.sm,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text('Interests', style: TikumText.title18),
-                ),
+                const TikumSectionTitle('Interests'),
                 interestChips(me.interests),
               ],
             ),
           if (hosting.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: TikumSpace.sm,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text('Hosting soon', style: TikumText.title18),
-                ),
-                for (final s in hosting) HostedSessionRow(session: s),
+                const TikumSectionTitle('Hosting soon'),
+                for (final (i, s) in hosting.indexed) ...[
+                  if (i > 0) const SizedBox(height: TikumSpace.sm),
+                  HostedSessionRow(session: s),
+                ],
               ],
             ),
-          if (kDebugMode)
+          if (kDebugMode) ...[
+            const SizedBox(height: TikumSpace.xl),
             Wrap(
               spacing: 12,
               runSpacing: TikumSpace.sm,
@@ -148,6 +144,7 @@ class _ProfileBody extends ConsumerWidget {
                 ),
               ],
             ),
+          ],
         ],
       ),
     );

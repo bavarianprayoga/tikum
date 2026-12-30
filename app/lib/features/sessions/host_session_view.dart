@@ -238,7 +238,7 @@ class _HostSessionViewState extends ConsumerState<HostSessionView> {
       heroTag: widget.heroTag,
       categoryName: s.categoryLabel,
       categoryColor: TikumColors.category(s.category.slug),
-      whenLabel: ticketWhenLabel(s.startTime),
+      whenLabel: dayTimeLabel(s.startTime),
       title: s.name,
       imagePath: s.coverImage,
       tags: [('HOST', TikumTagStyle.strong), ?sessionStatusTag(s)],

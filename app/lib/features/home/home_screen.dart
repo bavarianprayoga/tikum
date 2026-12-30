@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart';
 import '../../core/models/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -18,15 +17,14 @@ import '../../core/widgets/image.dart';
 import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/ticket.dart';
-import '../chats/chat_navigation.dart';
 import '../discover/browse_session_card.dart';
 import '../sessions/my_sessions_screen.dart';
 
 const _radius14 = BorderRadius.all(Radius.circular(14));
 
-/// 4a Home (interests set) / 4b Home (no interests: banner + popular near you).
-/// Your tickets and the category stubs lead, so Home has something to show
-/// before the user has friends or joined sessions.
+/// 4a Home: the same sections in the same order for everyone (app-structure.md
+/// § Home). A section without sessions is hidden, but my tickets, my interests
+/// and my friends show a [_SetupCard] until I have some (4b).
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -79,6 +77,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ref.refresh(categoriesProvider.future),
   ]);
 
+  /// The section [key] of [feed], or nothing while it has no sessions.
+  Iterable<Widget> _section(HomeFeed feed, String key) => [
+    if (feed.section(key) case final section? when section.sessions.isNotEmpty)
+      _HomeSectionView(section),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final feed = ref.watch(homeFeedProvider);
@@ -106,34 +110,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _reveal.shown();
         final hasInterests =
             me?.hasInterests ?? (data.section('recommended') != null);
-        // Popular near you goes last, under the sections about the user's
-        // interests and people.
-        final sections = [
-          for (final s in data.sections)
-            if (s.key != 'popular_nearby') s,
-          ?data.section('popular_nearby'),
-        ];
+        // The session on now leads, also one that began before midnight,
+        // which the upcoming ones leave out. The device copy can hold one
+        // that has ended since.
+        final now = (data.happeningNow?.isOngoing ?? false)
+            ? data.happeningNow
+            : null;
         final children = <Widget>[
-          if (data.happeningNow case final now?) _HappeningNow(now),
-          if (tickets != null)
+          if (now != null || tickets != null)
             _YourTickets(
               [
-                for (final s in tickets)
-                  if (s.id != data.happeningNow?.id) s,
+                ?now,
+                for (final s in tickets ?? const <Session>[])
+                  if (s.id != now?.id) s,
               ].take(2).toList(),
             ),
           if (categories != null && categories.isNotEmpty)
             _CategoryStubs(categories),
-          if (!hasInterests)
-            const Padding(
-              padding: EdgeInsets.only(top: TikumSpace.xl),
-              child: _InterestsBanner(),
+          if (hasInterests)
+            ..._section(data, 'recommended')
+          else
+            _SetupCard(
+              title: 'Recommended for you',
+              icon: TikumIcons.star,
+              text: 'Sessions that match your interests show up here',
+              button: 'Choose interests',
+              onPressed: () => context.push('/onboarding'),
             ),
-          for (final section in sections)
-            if (section.sessions.isNotEmpty)
-              _HomeSectionView(section, near: data.nearDistrict)
-            else if (section.key == 'friends' && me?.friendsCount == 0)
-              const _FindFriends(),
+          if (me?.friendsCount != 0)
+            ..._section(data, 'friends')
+          else
+            _SetupCard(
+              title: "Friends' sessions",
+              icon: TikumIcons.userPlus,
+              text: 'Sessions your friends join show up here',
+              button: 'Find friends',
+              onPressed: () => context.push('/friends/add'),
+            ),
+          ..._section(data, 'hosts_joined'),
+          ..._section(data, 'popular_nearby'),
         ];
         // Pull to refresh (architecture.md § Data freshness).
         return TikumPullToRefresh(
@@ -161,142 +176,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-class _HappeningNow extends ConsumerWidget {
-  const _HappeningNow(this.session);
-
-  final Session session;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = session;
-    final heroTag = sessionHeroTag('home-now', s.id);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const TikumSectionHeader('Happening now'),
-        TikumHeroTicket(
-          categoryName: s.categoryLabel,
-          categoryColor: TikumColors.category(s.category.slug),
-          whenLabel: 'Happening now, until ${timeLabel(s.endTime)}',
-          title: s.name,
-          imagePath: s.coverImage,
-          locationLine: sessionPlaceLabel(s),
-          distance: s.distanceKm == null ? null : distanceLabel(s.distanceKm!),
-          feeLabel: feeLine(s),
-          filled: s.takenCount,
-          max: s.maxParticipants,
-          hostLabel: hostedByLabel(s),
-          actionLabel: 'Open chat',
-          onAction: () => openSessionChat(context, ref, s),
-          heroTag: heroTag,
-          onTap: () => openSession(context, s, heroTag: heroTag),
-        ),
-      ],
-    );
-  }
-}
-
-/// My next sessions as ticket rows, or a blank ticket before there are any.
+/// My next two sessions as ticket rows, or a card before there are any.
 class _YourTickets extends StatelessWidget {
   const _YourTickets(this.sessions);
 
   final List<Session> sessions;
 
+  static const _title = 'Your tickets';
+
   @override
   Widget build(BuildContext context) {
+    if (sessions.isEmpty) {
+      return _SetupCard(
+        title: _title,
+        icon: TikumIcons.ticket,
+        text: 'Sessions you join or host show up here',
+        button: 'Find sessions',
+        onPressed: () => context.go('/discover'),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const TikumSectionHeader('Your tickets'),
-        if (sessions.isEmpty)
-          const _BlankTicket()
-        else
-          TikumCardGrid(
-            minColumnWidth: TikumCardGrid.rowWidth,
-            fillRow: true,
-            children: [
-              for (final s in sessions)
-                SessionRow(
-                  s,
-                  standalone: true,
-                  heroTag: sessionHeroTag('home-tickets', s.id),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-/// A ticket row with nothing on it yet: a muted stub, the tear line and a way
-/// to Discover. Laid out like TikumSessionListRow.
-class _BlankTicket extends StatelessWidget {
-  const _BlankTicket();
-
-  static const double _stubWidth = 84;
-  static const double _perforation = 14;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Material(
-      color: colors.surface,
-      borderRadius: _radius14,
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              _stubWidth + _perforation + 4,
-              14,
-              12,
-              14,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('No tickets yet', style: TikumText.title16),
-                const SizedBox(height: 4),
-                Text(
-                  'Sessions you join or host show up here',
-                  style: TikumText.body12.copyWith(color: colors.inkMuted),
-                ),
-                const SizedBox(height: 10),
-                TikumButton(
-                  label: 'Find sessions',
-                  size: TikumButtonSize.small,
-                  expand: false,
-                  onPressed: () => context.go('/discover'),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: _stubWidth,
-            child: ColoredBox(
-              color: colors.surfaceMuted,
-              child: Center(
-                child: TikumIcon(
-                  TikumIcons.ticket,
-                  size: 28,
-                  color: colors.inkMuted,
-                ),
+        const TikumSectionHeader(_title),
+        TikumCardGrid(
+          minColumnWidth: TikumCardGrid.rowWidth,
+          fillRow: true,
+          children: [
+            for (final s in sessions)
+              SessionRow(
+                s,
+                standalone: true,
+                heroTag: sessionHeroTag('home-tickets', s.id),
               ),
-            ),
-          ),
-          const Positioned(
-            left: _stubWidth,
-            top: 0,
-            bottom: 0,
-            width: _perforation,
-            child: TikumPerforation(vertical: true),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -312,7 +227,7 @@ class _CategoryStubs extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const TikumSectionHeader('Browse by category'),
+        const TikumSectionHeader('Browse categories'),
         LayoutBuilder(
           builder: (context, constraints) {
             final width = TikumCarousel.stubWidth(constraints.maxWidth);
@@ -413,83 +328,75 @@ class _CategoryStub extends StatelessWidget {
   }
 }
 
-/// 4b Accent banner asking for interests.
-class _InterestsBanner extends StatelessWidget {
-  const _InterestsBanner();
+/// A section the user fills by doing something first: what it is for, and the
+/// button that does it.
+class _SetupCard extends StatelessWidget {
+  const _SetupCard({
+    required this.title,
+    required this.icon,
+    required this.text,
+    required this.button,
+    required this.onPressed,
+  });
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(TikumSpace.lg),
-      decoration: BoxDecoration(
-        color: context.colors.accent,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: TikumSpace.sm,
-        children: [
-          Text(
-            'Suggested sessions',
-            style: TikumText.body15SemiBold.copyWith(
-              color: context.colors.onAccent,
-            ),
-          ),
-          Text(
-            'Choose your interests to see suggestions here',
-            style: TikumText.body13.copyWith(color: context.colors.onAccent),
-          ),
-          TikumButton(
-            label: 'Choose interests',
-            size: TikumButtonSize.small,
-            expand: false,
-            onPressed: () => context.push('/onboarding'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// In place of an empty Friends' sessions while the user has no friends.
-class _FindFriends extends StatelessWidget {
-  const _FindFriends();
+  final String title;
+  final TikumIcons icon;
+  final String text;
+  final String button;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Beside it, large text would have room for a word a line.
+    final buttonBelow = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.2;
+    final what = Row(
+      spacing: 12,
+      children: [
+        TikumIcon(icon, size: 24, color: colors.inkMuted),
+        Expanded(
+          child: Text(
+            text,
+            style: TikumText.body13.copyWith(color: colors.inkMuted),
+          ),
+        ),
+      ],
+    );
+    final action = TikumButton(
+      label: button,
+      variant: TikumButtonVariant.secondary,
+      size: TikumButtonSize.small,
+      expand: false,
+      onPressed: onPressed,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const TikumSectionHeader("Friends' sessions"),
+        TikumSectionHeader(title),
         Material(
           color: colors.surface,
           borderRadius: _radius14,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-            child: Row(
-              spacing: 12,
-              children: [
-                TikumIcon(
-                  TikumIcons.userPlus,
-                  size: 24,
-                  color: colors.inkMuted,
-                ),
-                Expanded(
-                  child: Text(
-                    'Add friends to see the sessions they join',
-                    style: TikumText.body13.copyWith(color: colors.inkMuted),
+            child: buttonBelow
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 12,
+                    children: [
+                      what,
+                      Padding(
+                        padding: const EdgeInsets.only(left: 36),
+                        child: action,
+                      ),
+                    ],
+                  )
+                : Row(
+                    spacing: 12,
+                    children: [
+                      Expanded(child: what),
+                      action,
+                    ],
                   ),
-                ),
-                TikumButton(
-                  label: 'Find friends',
-                  variant: TikumButtonVariant.secondary,
-                  size: TikumButtonSize.small,
-                  expand: false,
-                  onPressed: () => context.push('/friends/add'),
-                ),
-              ],
-            ),
           ),
         ),
       ],
@@ -498,14 +405,11 @@ class _FindFriends extends StatelessWidget {
 }
 
 class _HomeSectionView extends StatelessWidget {
-  const _HomeSectionView(this.section, {this.near});
+  const _HomeSectionView(this.section);
 
   final HomeSection section;
 
-  /// [HomeFeed.nearDistrict], for "Sessions near …".
-  final District? near;
-
-  /// Popular near you is a list of ticket rows, the others carousels.
+  /// Popular sessions is a list of ticket rows, the others carousels.
   static const _rowsSection = 'popular_nearby';
   static const _maxRows = 5;
 
@@ -514,7 +418,7 @@ class _HomeSectionView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TikumSectionHeader(section.title, subtitle: section.subtitle(near)),
+        TikumSectionHeader(section.title),
         if (section.key == _rowsSection)
           TikumCardGrid(
             minColumnWidth: TikumCardGrid.rowWidth,

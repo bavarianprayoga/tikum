@@ -166,7 +166,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   };
 
   Widget _card(TikumNotification n) {
-    final time = notificationAgoLabel(n.sentAt);
+    final time = agoLabel(n.sentAt);
     final unread = _unread(n);
     final faded = !_isNew(n);
     final key = ValueKey('notification-${n.id}');

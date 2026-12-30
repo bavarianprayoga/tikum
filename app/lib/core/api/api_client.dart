@@ -33,7 +33,7 @@ abstract interface class AuthTokens {
 const Map<String, String> apiErrorCopy = {
   'VALIDATION_FAILED': 'Check what you entered and try again',
   'LOCATION_REQUIRED':
-      'Turn on location or set your home area to sort by distance',
+      'Turn on location or set your home area to filter by distance',
   'AREA_NOT_NEAR_PIN': "Pick an area near the session's location",
   'INVALID_FILE_PATH': "That file couldn't be used. Upload it again.",
   'UNAUTHENTICATED': 'Your login has expired. Log in again.',
@@ -66,6 +66,7 @@ const Map<String, String> apiErrorCopy = {
   'ATTENDANCE_WINDOW_CLOSED':
       'You can mark attendance from the start until 48 hours after the end',
   'CHAT_ARCHIVED': "This chat is archived, so you can't send messages",
+  'EDIT_WINDOW_CLOSED': 'You can only edit a message for 15 minutes',
   'ALREADY_FRIENDS': "You're already friends",
   'UPSTREAM_UNAVAILABLE':
       "A service we rely on isn't responding. Try again in a moment.",
