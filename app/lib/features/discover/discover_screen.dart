@@ -284,32 +284,32 @@ class SessionResults extends StatelessWidget {
       ),
       data: (data) {
         reveal.shown();
-        final children = <Widget>[
-          Text(
-            data.total == 1 ? '1 session' : '${data.total} sessions',
-            style: muted,
-          ),
-          if (data.sessions.isEmpty)
-            TikumEmptyState(
-              icon: TikumIcons.search,
-              illustration: TikumIllustration.search,
-              title: 'No sessions found',
-              body: 'Try another search or fewer filters',
-              action: TikumButton(
-                label: 'Browse categories',
-                variant: TikumButtonVariant.secondary,
-                size: TikumButtonSize.medium,
-                expand: false,
-                onPressed: onBrowseCategories,
-              ),
-            ),
-        ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: TikumSpace.sm,
           children: [
-            for (final (i, child) in children.indexed)
-              FirstLoadFadeIn.wrap(i, reveal: reveal, child: child),
+            FirstLoadFadeIn.wrap(
+              0,
+              reveal: reveal,
+              child: data.sessions.isEmpty
+                  ? TikumEmptyState(
+                      icon: TikumIcons.search,
+                      illustration: TikumIllustration.search,
+                      title: 'No sessions found',
+                      body: 'Try another search or fewer filters',
+                      action: TikumButton(
+                        label: 'Browse categories',
+                        variant: TikumButtonVariant.secondary,
+                        size: TikumButtonSize.medium,
+                        expand: false,
+                        onPressed: onBrowseCategories,
+                      ),
+                    )
+                  : Text(
+                      data.total == 1 ? '1 session' : '${data.total} sessions',
+                      style: muted,
+                    ),
+            ),
             if (data.sessions.isNotEmpty)
               TikumCardGrid(
                 children: [

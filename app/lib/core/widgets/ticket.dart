@@ -793,7 +793,8 @@ class TikumSessionCard extends StatelessWidget {
     required this.whenLabel,
     required this.title,
     required this.imagePath,
-    required this.locationLine,
+    required this.venue,
+    required this.area,
     this.distance,
     required this.feeLabel,
     required this.filled,
@@ -809,7 +810,8 @@ class TikumSessionCard extends StatelessWidget {
   final String whenLabel;
   final String title;
   final String imagePath;
-  final String locationLine;
+  final String venue;
+  final String area;
   final String? distance;
   final String feeLabel;
   final int filled;
@@ -867,11 +869,30 @@ class TikumSessionCard extends StatelessWidget {
                     _IconText(
                       heroTag: heroTag,
                       icon: TikumIcons.pin,
-                      text: locationLine,
+                      text: venue,
                       style: muted13,
                     ),
-                    if (distance case final km?)
-                      TikumMetaRow(TikumIcons.locate, Text(km, style: muted12)),
+                    // Under the venue's text. A long area is cut short, the
+                    // distance never.
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: TikumSpace.lg + TikumSpace.xs,
+                      ),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              area,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: muted12,
+                            ),
+                          ),
+                          if (distance case final km?)
+                            Text(', $km', style: muted12),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
                 _IconText(
@@ -1322,6 +1343,7 @@ class TikumSessionListRow extends StatelessWidget {
     this.untilLabel,
     required this.title,
     this.isHost = false,
+    this.isRequested = false,
     required this.locationLine,
     this.distance,
     this.category,
@@ -1341,6 +1363,9 @@ class TikumSessionListRow extends StatelessWidget {
   final String? untilLabel;
   final String title;
   final bool isHost;
+
+  /// My request to join still waits for the host's answer.
+  final bool isRequested;
   final String locationLine;
   final String? distance;
   final String? category;
@@ -1532,9 +1557,12 @@ class TikumSessionListRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isHost) ...[
+                if (isHost || isRequested) ...[
                   const SizedBox(width: 6),
-                  const TikumTag('HOST', style: TikumTagStyle.outline),
+                  TikumTag(
+                    isHost ? 'HOST' : 'REQUESTED',
+                    style: TikumTagStyle.outline,
+                  ),
                 ],
               ],
             ),

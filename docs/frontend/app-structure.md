@@ -39,7 +39,7 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions
 
 - A search field at the top.
 - Below it, the categories in one column, or more on a [wide screen](#wide-screens). A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's page.
-- A category and a search show the same page: the search field, the filter chips, the number of sessions and their cards. A category's field searches within that category. No filter is on until the user turns one on. Without results, "No sessions found" offers Browse categories on both.
+- A category and a search show the same page: the search field, the filter chips, the number of sessions and their cards. A category's field searches within that category. No filter is on until the user turns one on. Without results, "No sessions found" takes the place of the number and offers Browse categories, on both.
 
 | Filter | Rule |
 | --- | --- |
@@ -133,7 +133,7 @@ Data: [chats.md](../backend/api/chats.md).
 
 - One list in one column, grouped by date, earliest first: Today, then the upcoming dates. A session that started yesterday and still runs is under Today. Past dates are hidden when the app opens. Past in the top bar shows them above Today, with a divider line in between, and tapping it again hides them.
 - Only dates with sessions have a header. With no sessions today, there is no Today header and the list starts at the next upcoming date. With only past sessions, the tab shows "No upcoming sessions" until Past shows them.
-- A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), spots taken including reserved spots, and the fee. Rows show no distance.
+- A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), spots taken including reserved spots, and the fee. HOST beside the name marks the user's own sessions, REQUESTED those whose host hasn't answered their request yet, here and on Home. Rows show no distance.
 - A past session that didn't take place keeps its start time, and the row gives the reason: "Moved to a new session", "Cancelled · under minimum", "Cancelled · removed by Tikum".
 
 Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
@@ -288,13 +288,13 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 
 | Where | Location | Example |
 | --- | --- | --- |
-| Session card | Venue and kecamatan, then distance | Kedai Seduh Kemang, Mampang Prapatan<br>9.3 km |
+| Session card | Venue, then kecamatan and distance | Kedai Seduh Kemang<br>Mampang Prapatan, 9.3 km |
 | Sessions tab row, Hosting lists on profiles | Category · venue · kecamatan, one line | Sports · GOR Bintaro · Pondok Aren |
 | Session page | Venue, then kecamatan, city · distance | Seduh Lab<br>Kebayoran Lama, South Jakarta · 7.5 km |
 
 - A session card also shows the cover photo (or the category's default image), the status (start time, Ongoing or Ended), the fee (Free, the price per person, or the Split total range), the category, and the slots with reserved spots ("7/20 · 2 reserved", reserved holes grey in the slot meter).
 - An Others session shows its activity in place of the category ("Volunteering · Tebet Eco Park · Tebet"). It stays in Others for filters, the Others category page and its colour.
-- The card puts the distance on its own line, so a narrow card cuts off the area name, not the distance.
+- The card gives the kecamatan and the distance their own line, so a long venue name doesn't cut them off.
 - Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
 - Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).
 

@@ -149,6 +149,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.text('No sessions found'), findsOneWidget);
+    expect(find.text('0 sessions'), findsNothing);
 
     await tester.tap(find.text('Browse categories'));
     await tester.pumpAndSettle();

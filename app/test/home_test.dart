@@ -7,7 +7,8 @@ import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/models/models.dart' show Json, asJson, asJsonList;
 import 'package:tikum/core/providers.dart';
 import 'package:tikum/core/widgets/skeleton.dart' show BrowseLoading;
-import 'package:tikum/core/widgets/ticket.dart' show TikumSessionListRow;
+import 'package:tikum/core/widgets/ticket.dart'
+    show TikumSessionCard, TikumSessionListRow;
 import 'package:tikum/features/discover/browse_session_card.dart'
     show sessionHeroTag;
 
@@ -102,6 +103,66 @@ void main() {
     expect(tickets(tester), ['Board Game Night']);
     expect(find.text('Ongoing'), findsOneWidget);
     expect(find.text('Find sessions'), findsNothing);
+  });
+
+  // It looked like a session I'm in, so I could go without being accepted.
+  testWidgets('a request the host has not answered is marked', (tester) async {
+    await pumpEdited(tester, {
+      '/me/sessions': (page) => {
+        ...page,
+        'items': [
+          for (final s in asJsonList(page['items']))
+            if (s['name'] == 'Car Meetup')
+              {...s, 'is_host': false, 'my_participation_status': 'pending'}
+            else
+              s,
+        ],
+      },
+    });
+    expect(tickets(tester), ['Board Game Night', 'Car Meetup']);
+    expect(find.text('REQUESTED'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(TikumSessionListRow, 'Car Meetup'),
+        matching: find.text('REQUESTED'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  // On one line with the venue, a long venue name cut the area off.
+  testWidgets('a card names the area under the venue, with the distance', (
+    tester,
+  ) async {
+    await pumpEdited(tester, {
+      '/home': (home) => {
+        ...home,
+        'sections': [
+          for (final section in asJsonList(home['sections']))
+            {
+              ...section,
+              'items': [
+                for (final (i, s) in asJsonList(section['items']).indexed)
+                  {
+                    ...s,
+                    'place_name': 'Lapangan Basket Sektor 9 Bintaro Jaya',
+                    'area': {...asJson(s['area']), 'district': 'Pondok Aren'},
+                    'distance_km': i == 0 ? 3.2 : null,
+                  },
+              ],
+            },
+        ],
+      },
+    });
+    tester.view.physicalSize = const Size(1236, 6000);
+    await tester.pumpAndSettle();
+    final cards = find.byType(TikumSessionCard);
+    for (final (i, distance) in [findsOneWidget, findsNothing].indexed) {
+      Finder inCard(String text) =>
+          find.descendant(of: cards.at(i), matching: find.text(text));
+      expect(inCard('Pondok Aren'), findsOneWidget);
+      expect(inCard(', 3.2 km'), distance);
+    }
   });
 
   // The device copy can be from before it ended.

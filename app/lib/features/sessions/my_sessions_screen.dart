@@ -409,6 +409,7 @@ class SessionRow extends StatelessWidget {
       },
       title: s.name,
       isHost: s.isHost,
+      isRequested: s.isPending,
       category: standalone ? null : s.categoryLabel,
       locationLine: sessionPlaceLabel(s),
       distance: standalone && s.distanceKm != null
