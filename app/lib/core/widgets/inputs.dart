@@ -268,7 +268,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
 }
 
 /// Pill search bar, 42 px tall, or taller when large text needs it. Shows
-/// the clear icon while it has text; filter icon only when onFilterTap != null.
+/// the clear icon while it has text.
 class TikumSearchField extends StatefulWidget {
   const TikumSearchField({
     super.key,
@@ -276,8 +276,6 @@ class TikumSearchField extends StatefulWidget {
     this.controller,
     this.onChanged,
     this.onSubmitted,
-    this.onFilterTap,
-    this.filterCount = 0,
     this.autofocus = false,
     this.maxLength,
   });
@@ -286,10 +284,6 @@ class TikumSearchField extends StatefulWidget {
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final VoidCallback? onFilterTap;
-
-  /// The filters that are on, counted on the filter icon.
-  final int filterCount;
   final bool autofocus;
 
   /// Typing stops at this many characters (an API's limit on the query).
@@ -336,39 +330,22 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
     widget.onChanged?.call('');
   }
 
-  Widget _iconAction({
-    required TikumIcons icon,
-    required String label,
-    int count = 0,
-    required VoidCallback onTap,
-  }) {
+  Widget _clearButton() {
     return Semantics(
       button: true,
-      label: label,
-      value: count > 0 ? '$count on' : null,
+      label: 'Clear search',
       excludeSemantics: true,
-      onTap: onTap,
+      onTap: _clear,
       child: Material(
         type: MaterialType.transparency,
         child: InkResponse(
-          onTap: onTap,
+          onTap: _clear,
           radius: 20,
           // 28px wide and the bar's height; the touch target around it
           // widens the hit area. The ripple is a circle round the icon.
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Center(
-              child: count == 0
-                  ? TikumIcon(icon, size: 20)
-                  : Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        TikumIcon(icon, size: 20),
-                        // Inside the bar: 11 px of it are above the icon.
-                        Positioned(top: -9, left: 9, child: TikumBadge(count)),
-                      ],
-                    ),
-            ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Center(child: TikumIcon(TikumIcons.clear, size: 20)),
           ),
         ),
       ),
@@ -416,39 +393,19 @@ class _TikumSearchFieldState extends State<TikumSearchField> {
           ),
           // The clear icon melts in with the first letter and out again.
           TikumTouchTarget(
-            // To the left only beside the filter icon, so the two areas
-            // don't overlap.
-            reach: !hasText
-                ? EdgeInsets.zero
-                : widget.onFilterTap == null
+            reach: hasText
                 ? const EdgeInsets.only(left: 4, right: 10)
-                : const EdgeInsets.only(left: 11, right: 3),
+                : EdgeInsets.zero,
             child: TikumIconSwitcher(
               value: hasText,
               child: hasText
                   ? Padding(
                       padding: const EdgeInsets.only(left: 6),
-                      child: _iconAction(
-                        icon: TikumIcons.clear,
-                        label: 'Clear search',
-                        onTap: _clear,
-                      ),
+                      child: _clearButton(),
                     )
                   : const SizedBox.shrink(),
             ),
           ),
-          if (widget.onFilterTap != null) ...[
-            const SizedBox(width: 6),
-            TikumTouchTarget(
-              reach: const EdgeInsets.only(left: 3, right: 10),
-              child: _iconAction(
-                icon: TikumIcons.filter,
-                label: 'Filter',
-                count: widget.filterCount,
-                onTap: widget.onFilterTap!,
-              ),
-            ),
-          ],
         ],
       ),
     );

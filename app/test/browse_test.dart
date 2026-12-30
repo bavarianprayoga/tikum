@@ -1,9 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:tikum/core/api/sample_backend.dart';
 import 'package:tikum/core/api/tikum_api.dart' show ApiTransport;
 import 'package:tikum/core/auth/auth_state.dart';
-import 'package:tikum/core/providers.dart' show TikumApi;
+import 'package:tikum/core/providers.dart' show TikumApi, TikumApiException;
 import 'package:tikum/core/widgets/bars.dart';
 import 'package:tikum/core/widgets/buttons.dart';
 import 'package:tikum/core/widgets/inputs.dart';
@@ -20,11 +21,13 @@ Finder _inTabBar(String label) {
 Finder _textField(int index) => find.byType(EditableText).at(index);
 
 /// Records the GET /sessions queries and answers from the sample backend.
+/// GET /categories fails while [noCategories].
 class _SearchRecorder implements ApiTransport {
   _SearchRecorder(this._backend);
 
   final SampleBackend _backend;
   final searches = <Map<String, String>>[];
+  bool noCategories = false;
 
   @override
   Future<Object?> request(
@@ -32,8 +35,11 @@ class _SearchRecorder implements ApiTransport {
     String path, {
     Map<String, String>? query,
     Object? body,
-  }) {
+  }) async {
     if (method == 'GET' && path == '/sessions') searches.add(query ?? {});
+    if (noCategories && path == '/categories') {
+      throw const TikumApiException(404, 'Gone');
+    }
     return _backend.handle(method, path, query: query, body: body);
   }
 }
@@ -90,6 +96,90 @@ void main() {
     expect(tester.widget<EditableText>(_textField(0)).controller.text, '');
   });
 
+  // app-structure.md § Discover: a category and a search are the same page.
+  // Some categories began with an 8 km filter that nothing showed.
+  testWidgets('a category and a search have the same chips, all off', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    final recorder = _SearchRecorder(backend);
+    await pumpTikumApp(
+      tester,
+      api: TikumApi(backend: backend, live: recorder),
+    );
+    List<String> chips() => [
+      for (final chip in tester.widgetList<TikumChip>(find.byType(TikumChip)))
+        '${chip.label}${chip.selected || (chip.badge ?? 0) > 0 ? ' on' : ''}',
+    ];
+    const all = [
+      'Filters',
+      'Any date',
+      'Any time',
+      'Any distance',
+      'Any area',
+      'Any fee',
+      'Open spots',
+    ];
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'padel');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(chips(), all);
+    expect(recorder.searches.last.keys, isNot(contains('max_distance_km')));
+
+    await tester.enterText(find.byType(EditableText), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sports'));
+    await tester.pumpAndSettle();
+    expect(chips(), all);
+    expect(recorder.searches.last.keys, contains('category_id'));
+    expect(recorder.searches.last.keys, isNot(contains('max_distance_km')));
+  });
+
+  testWidgets('no results in a category lead back to the categories', (
+    tester,
+  ) async {
+    await pumpTikumApp(tester);
+    await tester.tap(_inTabBar('Discover'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sports'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'underwater hockey');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('No sessions found'), findsOneWidget);
+    expect(find.text('0 sessions'), findsNothing);
+
+    await tester.tap(find.text('Browse categories'));
+    await tester.pumpAndSettle();
+    expect(find.text('Food & Drinks'), findsOneWidget);
+    expect(find.byType(TikumChip), findsNothing);
+  });
+
+  // The sessions wait for the category's id, which comes from them.
+  testWidgets('a category says when the categories fail, and tries again', (
+    tester,
+  ) async {
+    final backend = fileBackedBackend();
+    final recorder = _SearchRecorder(backend)..noCategories = true;
+    await pumpTikumApp(
+      tester,
+      api: TikumApi(backend: backend, live: recorder),
+    );
+    GoRouter.of(tester.element(find.byType(TikumTabBar)))
+        .go('/discover/category/sports');
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load sessions"), findsOneWidget);
+    expect(recorder.searches, isEmpty);
+
+    recorder.noCategories = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load sessions"), findsNothing);
+    expect(recorder.searches, isNotEmpty);
+  });
+
   // Audit B4: the categories page shows no filters, so clearing the
   // keyword drops them.
   testWidgets('a new search after clearing the keyword has no old filters', (
@@ -111,16 +201,8 @@ void main() {
 
     await search('padel');
     final plain = recorder.searches.last;
-    await tester.tap(find.bySemanticsLabel('Filter'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('More filters'));
-    await tester.tap(find.text('More filters'));
-    await tester.pumpAndSettle();
-    final slots = find.byType(TikumToggle);
-    await tester.ensureVisible(slots);
-    await tester.tap(slots);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Show sessions'));
+    await tester.ensureVisible(find.text('Open spots'));
+    await tester.tap(find.text('Open spots'));
     await tester.pumpAndSettle();
     expect(recorder.searches.last, isNot(plain));
 
@@ -131,8 +213,7 @@ void main() {
     expect(recorder.searches.last, plain);
   });
 
-  // Reset set 8 km, which a new search doesn't have, and nothing on the
-  // results said that filters were on.
+  // Nothing on the results said that filters were on.
   testWidgets('search results show their filters, and Reset clears them all', (
     tester,
   ) async {
@@ -148,19 +229,20 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     final plain = recorder.searches.last;
-    final filter = find.bySemanticsLabel('Filter');
-    String filtersOn() => tester.getSemantics(filter).value;
-    expect(filtersOn(), isEmpty);
+    final filter = find.widgetWithText(TikumChip, 'Filters');
+    int? filtersOn() => tester.widget<TikumChip>(filter).badge;
+    expect(filtersOn(), 0);
 
     await tester.tap(filter);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Today'));
+    await tester.ensureVisible(find.text('Free'));
     await tester.tap(find.text('Free'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Show sessions'));
     await tester.pumpAndSettle();
     expect(recorder.searches.last, isNot(plain));
-    expect(filtersOn(), '2 on');
+    expect(filtersOn(), 2);
 
     await tester.tap(filter);
     await tester.pumpAndSettle();
@@ -169,6 +251,6 @@ void main() {
     await tester.tap(find.text('Show sessions'));
     await tester.pumpAndSettle();
     expect(recorder.searches.last, plain);
-    expect(filtersOn(), isEmpty);
+    expect(filtersOn(), 0);
   });
 }

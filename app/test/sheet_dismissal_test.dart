@@ -84,7 +84,6 @@ void main() {
                                 showFilterSheet(
                                   context,
                                   initial: const SessionQuery(),
-                                  showCategory: true,
                                   only: sheet == 'filters'
                                       ? null
                                       : FilterSection.values.byName(sheet),

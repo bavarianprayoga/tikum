@@ -22,28 +22,27 @@ Each kind of information has exactly one place.
 
 ## Home
 
-The title greets the user by first name, in Jakarta time: Good morning from 05:00, Good afternoon from 11:00 (when Indonesian moves from "pagi" to "siang") and Good evening from 18:00.
+The title is "Home". Everyone gets the same sections in the same order. A section without sessions is hidden, but Your tickets, Recommended for you and Friends' sessions show a card until the user has tickets, interests and friends. The three cards look the same: "Sessions … show up here" and one button.
 
-| Section | Contents |
-| --- | --- |
-| Happening now | Only while a session the user hosts or joined is ongoing: that session's card with Open chat. |
-| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the day on the stub, other than the one under Happening now: a preview of the Sessions tab. Before there are any, a blank ticket with Find sessions. |
-| Browse by category | One small ticket per category; tapping one opens it in Discover. |
-| Recommended | Sessions in the user's interest categories. Without interests (skipped at onboarding), the interests banner instead. |
-| Friends' sessions | Sessions a friend hosts or joined. While the user has no friends, a Find friends card instead, which opens Add friends. |
-| From hosts you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. |
-| Popular near you | Last: popular sessions nearby as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. |
+| Section | Contents | Card |
+| --- | --- | --- |
+| Your tickets | The next two sessions the user hosts, joined or asked to join that haven't ended, as ticket rows with the date on the stub: a preview of the Sessions tab. A session that is on now comes first, with Ongoing on the stub. | Find sessions, which opens Discover. |
+| Browse categories | One small ticket per category; tapping one opens it in Discover. | |
+| Recommended for you | Sessions in the user's interest categories. | Choose interests, which opens onboarding's Interests step. |
+| Friends' sessions | Sessions a friend hosts or joined. | Find friends, which opens Add friends. |
+| From hosts of sessions you've joined | New sessions by hosts whose sessions the user joined before, also when they aren't friends. | |
+| Popular sessions | Last: popular sessions nearby (anywhere while there is no location and no Home area) as ticket rows, up to 5, leaving out Recommended's sessions, so Home is never empty. | |
 
-Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) `scope=upcoming` for Your tickets, a page of 10 at a time until three sessions that haven't ended turn up. Empty sections are hidden, except Your tickets and Friends' sessions as above.
+Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions`](../backend/api/me.md#get-mesessions) `scope=upcoming` for Your tickets, a page of 10 at a time until two sessions that haven't ended turn up. A session that began before midnight and is still on isn't in that list, so Your tickets takes it from `happening_now`.
 
 ## Discover
 
-- A search field at the top, with the filter.
-- Below it, the categories in one column, or more on a [wide screen](#wide-screens). A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's session list, with the same filter.
+- A search field at the top.
+- Below it, the categories in one column, or more on a [wide screen](#wide-screens). A category card shows the category's default image, its name and its example activities (the helper text of the [category rules](../backend/api/reference-data.md#category-rules), as in onboarding). Tapping it opens the category's page.
+- A category and a search show the same page: the search field, the filter chips, the number of sessions and their cards. A category's field searches within that category. No filter is on until the user turns one on. Without results, "No sessions found" takes the place of the number and offers Browse categories, on both.
 
 | Filter | Rule |
 | --- | --- |
-| Category | One. |
 | Date | Choose Any date, Today, Tomorrow or Pick a date. The last chip shows the picked day. |
 | Time range | Choose Any time, Morning (05:00 to 13:00), Afternoon (11:00 to 19:00), Evening (from 17:00) or Custom. The hours overlap because the whole session must fit. Custom shows Start and End; either can stay on Any, and the clear button puts it back. On Any the picker opens at 00:00 for Start and 23:59 for End, and OK there keeps Any. |
 | Distance | Slider from under 1 km to over 20 km, the value shown while dragging. Measured from the current location, or from the Home area when location is off. |
@@ -51,21 +50,21 @@ Data: [`GET /home`](../backend/api/sessions.md#get-home), and [`GET /me/sessions
 | Fee range | Per-person price. Two chips, Free and Rp200k+ (no maximum), and a slider with two thumbs from Rp1k to Rp200k in Rp1k steps for a paid range. A chip and the slider replace each other; the slider's whole width is any fee. |
 | Spots available | Only sessions with a free spot. |
 
-The apply button reads "Show sessions", without a result count: a count would need a request on every filter change. Data: [`GET /sessions`](../backend/api/sessions.md#get-sessions).
+The Filters sheet shows them all in this order. Its apply button reads "Show sessions", without a result count: a count would need a request on every filter change. Data: [`GET /sessions`](../backend/api/sessions.md#get-sessions).
 
-The category's session list shows the filters as a row of chips, each with its current value. Each chip edits only its own filter:
+The chips show the filters in the same order, each with its current value or "Any …". Each chip edits only its own filter:
 
 | Chip | Opens |
 | --- | --- |
-| Filters (with the number of filters on; the default distance doesn't count) | The sheet starts with Date, Distance and Fee. More filters summarises the other choices. Tap it to see Time, Area, Category (in keyword search) and Spots available. Reset restores the defaults and keeps the search term. |
+| Filters (with the number of filters on) | The sheet with every filter. Reset turns them all off and keeps the search term. |
 | Date | A menu with Any date, Today, Tomorrow and Pick a date. |
-| Time | A menu with the same time groups as the sheet. Custom range opens Start and End directly. |
+| Time | A menu with the same time groups as the sheet. Custom opens Start and End directly. |
 | Distance | The distance slider alone, applied with "Show sessions". |
-| Area | The Area sheet: the kecamatan of the 6 areas nearest the current location as chips (at most 3, nearest first; with location off, the Home area), then Any area and every kecamatan grouped by city, with a search. A tap applies it. |
+| Area | The Area sheet: a search, Any area, and every kecamatan grouped by city. A tap applies it. |
 | Fee | The fee slider alone, applied with "Show sessions". |
 | Open spots | Nothing: a tap turns it on or off. |
 
-A choice in a list applies at once and closes it. The search results keep the single filter button in the search field.
+A choice in a list applies at once and closes it.
 
 ## Create session
 
@@ -120,13 +119,13 @@ Maps show the Google logo. The area can only be changed to one of the 6 nearest 
 ## Social
 
 - Two tabs: Messages and Friends (with the number of pending friend requests). The search hint and the top-right button follow the tab: Search chats and New message, or Search by name or username and Add friends.
-- **Messages:** a Message requests row on top while requests wait, then direct messages, group chats and session chats. Archived session chats, and chats the user archived, sit in an Archived section at the bottom.
+- **Messages:** a Message requests row on top while requests wait, with how many, then direct messages, group chats and session chats. Every chat has the same row: its name, the time and text of the last message, and the number of unread ones. A session chat's row is a ticket with the session's cover photo and date, as in Notifications. Archived session chats, and chats the user archived, sit in an Archived section at the bottom, with that same row.
 - **Pin and archive:** a long press on a chat in Messages lifts its row, blurs the rest, and opens a menu under it, the view of a held message. It offers Pin chat (or Unpin chat) and Archive chat; in the Archived section, a chat the user archived offers Unarchive chat, and an archived session chat offers nothing. Up to 3 chats can be pinned on top of Messages, the latest pin first, each with a pin by its time; a fourth is refused with "You can pin up to 3 chats.". Archiving moves a chat into the Archived section for the user only: it stays there when new messages arrive, leaves the unread badge, and sends no notifications unless the user is mentioned. Pinning an archived chat brings it back; archiving a pinned chat unpins it. A pinned session chat that gets cancelled or rescheduled frees its pin.
-- **New message:** search your friends by name or username, or New group chat with several friends at once, up to 49: a group has at most 50 members, so Add members stops at its free places with "A group chat can have up to 50 members.". Group chats don't belong to a session, and members can add their friends.
-- **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user replies.
+- **New message:** search your friends by name or username (each row shows both), or New group chat with several friends at once, up to 49: a group has at most 50 members, so Add members stops at its free places with "A group chat can have up to 50 members.". Group chats don't belong to a session, and members can add their friends or leave.
+- **Message requests** (opened from that row): messages from people who aren't friends, each with Accept, Delete and Block. The user can open the sender's profile before answering. The sender doesn't see that the message was read until the user accepts, by the button or with a reply.
 - **Friends:** friend requests (Decline, Accept), sent requests, then all friends with their next session and a chat button. From two characters, the search also lists People: everyone else who matches by username or name (GET /users). Sent requests and People have the [friend button](#profile-and-friends), as on Add friends. The friend count on Profile opens the same list as a page of its own, so Back returns to Profile.
 - A media message without a caption is previewed as "Photo", "Video", "N photos", "N videos" or, for a mix, "N items", and a location without one as "📍" with its name, or "📍 Location".
-- A system message is previewed with the first name from `last_message.sender_name`: "You joined the session" for the user's own, "Bima joined the session" for others, "Bima added Sari to the group" with `subject_name`. "Someone" stands in when the profile is gone.
+- A system message has one sentence per event, the same in the chat and as the preview in Messages: "Bima joined the session", or "You joined the session" for the user's own. The preview takes the first names from `last_message.sender_name` and `subject_name` ("Bima added Sari to the group"); "Someone" stands in when the profile is gone.
 
 Data: [chats.md](../backend/api/chats.md).
 
@@ -134,7 +133,7 @@ Data: [chats.md](../backend/api/chats.md).
 
 - One list in one column, grouped by date, earliest first: Today, then the upcoming dates. A session that started yesterday and still runs is under Today. Past dates are hidden when the app opens. Past in the top bar shows them above Today, with a divider line in between, and tapping it again hides them.
 - Only dates with sessions have a header. With no sessions today, there is no Today header and the list starts at the next upcoming date. With only past sessions, the tab shows "No upcoming sessions" until Past shows them.
-- A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), spots taken including reserved spots, and the fee. Rows show no distance.
+- A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), spots taken including reserved spots, and the fee. HOST beside the name marks the user's own sessions, REQUESTED those whose host hasn't answered their request yet, here and on Home. Rows show no distance.
 - A past session that didn't take place keeps its start time, and the row gives the reason: "Moved to a new session", "Cancelled · under minimum", "Cancelled · removed by Tikum".
 
 Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
@@ -195,8 +194,7 @@ A reschedule and an important edit both replace the session with a new one and l
 | Sessions tab row | Moved to a new session |
 | Old session: banner | Moved to a new session, with what changed and View new session |
 | Old session: status tag | Moved |
-| Archived chat: banner, and its row in Social | Moved to a new session. The banner has View new session |
-| Archived chat: last line | Lina moved this to a new session |
+| Archived chat: last line, and its row in Social | Lina moved this to a new session, or You moved this to a new session for the host |
 
 What changed is one sentence that names the changed fields, without their values: "The venue changed", "The minimum and privacy changed" (`replacement_changes` on [Session](../backend/api/objects.md#session)). The new session shows the values. Participants still get Chat (read-only) on the old session, as on a cancelled one.
 
@@ -216,25 +214,27 @@ Data: [participation.md](../backend/api/participation.md).
 ## Chat
 
 - One chat per session. A cancelled or rescheduled session's chat is archived: read-only, with its photos and videos still openable.
-- **Layout** (WhatsApp-style): my bubbles are Accent, others' Surface muted, on a faint wallpaper of the app's icons. Messages from one person under 3 minutes apart form a run: tight spacing, a tail on the first bubble only, and in group and session chats one avatar and the sender's name (in their colour) on that first bubble; a direct chat shows no avatars. The time and status sit inside the bubble, bottom right. A message of 1–3 emoji alone shows large without a bubble. Each day has a chip, and while scrolling the current day floats at the top and fades out after 1.2 s. A chat with unread messages opens at an "N unread messages" divider. Older messages load as the list scrolls up, with Try again at the top when a page fails. What was typed or picked but not sent is there again when the chat is reopened. A round button at the bottom right jumps to the newest message once the list is half a screen up, with a count of messages that arrived meanwhile. An unsent message stays in place as "This message was unsent".
-- **Photos and videos** (direct, group and session chats): the attach button inside the message field opens a sheet with Take photo or video (then Take photo or Record video), Choose photos or videos (the system photo picker, so Tikum never reads the whole gallery) and Location. Picked items appear in a tray above the field, where each can be removed or more added, and the field becomes an optional caption. Up to 10 items per message, photos and videos mixed. Videos are MP4 of up to 1 minute: a longer one is refused, and the rest are compressed in the tray, which shows a spinner meanwhile. A video still over 50 MB is refused. In the chat, the media sits in the bubble with the caption below it; videos show their poster frame, a play button and their length. Tapping opens a full-screen viewer, which plays videos, with Save, plus Report for other people's media.
-- **Location:** Location in the attach sheet opens a map with a pin in the centre, starting at the current location. The user moves the map under the pin, or taps Use current location; the address under the map fills in once the map stops ("Address not found" when there is none, and the point can still be sent). Send location waits while the map moves and the address loads. There is no place search. An optional name (up to 100 characters) and caption, then Send location; an address over 200 characters is cut to 200. It's a single point, not live. The bubble shows a small map with the name and the address, and tapping it opens Google Maps. A location can be forwarded like a text message.
+- **One layout for every chat and state:** the header, the pinned message, the messages, the message field. When the user can't write, one bar takes the field's place, says why, and leads on with a tap: "Chat archived. Tap to view session." or "You blocked Bima. Tap to unblock." The session page says why the session ended and links to the new one. A chat without messages says "No messages yet".
+- **Layout** (WhatsApp-style): my bubbles are Accent, others' Surface muted, on a faint wallpaper of the app's icons. Messages from one person under 3 minutes apart form a run: tight spacing, a tail on the first bubble only, and in group and session chats one avatar and the sender's name (in their colour) on that first bubble; a direct chat shows no avatars. The time and status sit inside the bubble, bottom right. A message of 1–3 emoji alone shows large without a bubble. Each day has a chip, and while scrolling the current day floats at the top and fades out after 1.2 s. A chat with unread messages opens at an "N unread messages" divider. Older messages load as the list scrolls up, with Try again at the top when a page fails. What was typed or picked but not sent is there again when the chat is reopened. A round button at the bottom right jumps to the newest message once the list is half a screen up, with a count of messages that arrived meanwhile. An unsent message stays in place as "Message unsent".
+- **Photos and videos** (direct, group and session chats): the attach button inside the message field opens a sheet with Take photo or video (then Take photo or Record video), Choose photos or videos (the system photo picker, so Tikum never reads the whole gallery) and Location. Picked items appear in a tray above the field, where each can be removed or more added, and the field becomes an optional caption. Up to 10 items per message, photos and videos mixed. Videos are MP4 of up to 1 minute: a longer one is refused, and the rest are compressed in the tray, which shows a spinner meanwhile. A video still over 50 MB is refused. In the chat, the media sits in the bubble with the caption below it; videos show their poster frame, a play button and their length. Tapping opens a full-screen viewer, which plays videos, with one button to save or share, and ⋯ with Report on other people's media.
+- **Location:** Location in the attach sheet opens a map with a pin in the centre, starting at the current location. The user moves the map under the pin, or taps Use current location; the address under the map fills in once the map stops ("Couldn't find the address" when there is none, and the point can still be sent). Send location waits while the map moves and the address loads. There is no place search. An optional name (up to 100 characters) and caption, then Send location; an address over 200 characters is cut to 200. It's a single point, not live. The bubble shows a small map with the name and the address, and tapping it opens Google Maps. A location can be forwarded like a text message.
 - **Sending:** the button right of the field is the camera while the field is empty and Send once there is text or an attachment. A message shows at once with a clock and the field clears, so the next one can be written right away; sending jumps to the newest message. Messages go out in the order written. One that fails shows an alert icon and an alert button beside the bubble: tap it to Send again, or long-press the bubble for Delete message.
 - **Links:** web addresses in a message (`http://`, `https://`, `www.`) are underlined. Tapping one opens it outside Tikum, usually in the browser. A Tikum invite link opens the session page in the app instead, and a profile link opens the profile. Inside an invite link's bubble there is also a ticket stub of the session (date block, title, time and place, spots), which opens the session too. A shimmering stub of the same size shows while it loads. When the session can't be loaded, there is no card and only the link remains. A long press on a link opens the message options, as on the rest of the bubble.
 - **Replies:** swipe a message to the right (or Reply in its options) to quote it: the quoted name and text show above the field, with an X to drop it. The reply carries the quote at the top of its bubble, and tapping the quote scrolls to the quoted message, whose bubble pulses. A quote whose message was unsent later says "Message unsent".
 - **Reactions:** the long-press view shows 👍 ❤️ 😂 😮 😢 🙏 above the message. Each person has one reaction per message: another emoji replaces it, the same one removes it. The picked emoji flies onto the bubble. Reactions sit on the bubble's bottom edge as one chip with the total; tapping it lists who reacted, and my own row removes mine.
 - **Edit:** for 15 minutes after sending, Edit in a text message's options puts its text in the field, focused, under an "Edit message" bar with the original text and an X. Send becomes a check that saves it; the same text only leaves edit mode, and an empty field can't be saved unless the message has photos or videos. What was typed in the field before waits, and comes back when edit mode ends: on save, on closing the bar, on starting a reply, or when the message is unsent elsewhere. An edited message shows "Edited" before its time. After 15 minutes the save is refused with "You can only edit a message for 15 minutes." and the text stays in the field.
 - **Forward:** Forward in a text message's options (not for photos, videos or system lines) opens "Forward to": the chats the user can write in (not archived session chats, message requests to the user, or direct chats with someone the user blocked), with a search by name. Up to 5 can be ticked, and the bar at the bottom names them next to Send. Each picked chat gets the text as a new message labelled "Forwarded" at the top of its bubble. With one chat, that chat opens; with several, a toast says "Forwarded to 3 chats". A send that fails shows as not sent in its own chat.
-- **Pinned message:** one message per chat can be pinned, from Pin in a text message's options (Unpin on the pinned one). In a session chat only the host pins and unpins: Pin, Unpin and the bar's X show only when the chat's `is_host` is true ([objects.md § ChatRoom](../backend/api/objects.md#chatroom)). In a direct chat with someone the user blocked, the pinned message can still be unpinned but nothing can be pinned. Pinning over another pin asks "Replace the pinned message?" first. The pinned message sits in a bar under the header with the sender's first name and one line of the text ("Photo" for a photo without a caption); tapping it scrolls to the message, and the bar's X unpins it. In group and session chats pinning adds the line "Bima pinned a message".
+- **Pinned message:** one message per chat can be pinned, from Pin in a text message's options (Unpin on the pinned one). In a session chat only the host pins and unpins: Pin, Unpin and the bar's X show only when the chat's `is_host` is true ([objects.md § ChatRoom](../backend/api/objects.md#chatroom)). In a direct chat with someone the user blocked, the pinned message can still be unpinned but nothing can be pinned. Pinning over another pin asks "Replace the pinned message?" first. The pinned message sits in a bar under the header with the sender's first name and one line of the text ("Photo" for a photo without a caption); tapping it scrolls to the message, and the bar's X unpins it. In group and session chats pinning adds the line "Bima pinned a message", or "You pinned a message" for the one who did.
 - **Mentions** (group and session chats): typing "@" offers the chat's other members, matched by the start of the first name, full name or username, up to about four rows that scroll. Picking one writes "@Bima " in the field, or the full name ("@Bima Sakti ") when another member has the same first name, so each name stands for one member. The message mentions the members whose "@Name" is still in the text when it's sent, up to 20. In the bubble, "@Bima" is highlighted and opens Bima's profile, also after Bima changes their name; the text keeps the name as written. The message carries where each mention stands (`mention_ranges`, `lib/core/mentions.dart`): the longest matching name wins, so "@Bima Sakti" goes to Bima Sakti. A mention notifies the member even in a muted or archived chat ([notifications.md § Chat messages](../backend/notifications.md#chat-messages)). Edits don't change who is mentioned, only where.
-- **Read receipts:** inside my bubbles, ✓ when sent and a gold ✓✓ once it's read: by the other person in a direct chat, by everyone else in group and session chats. Message info (in my messages' options) opens a page with the message, who has read it and who hasn't yet, and when it was sent. Reactions and reads update live in an open chat.
+- **Read receipts:** inside my bubbles, ✓ when sent and a gold ✓✓ once it's read: by the other person in a direct chat, by everyone else in group and session chats. Message info (in my messages' options) opens a page with the message, "Read by" and "Not read yet", each only when there is someone in it, and when it was sent. Reactions and reads update live in an open chat.
 - **Search** (Chat options → Search): the chat's header opens into a search field, the results drop under it, and the chat stays in view behind; Back or a tap on the chat closes it. It searches the chat's text messages from two characters (the field stops at 100), a moment after typing stops, newest first, without unsent or deleted ones, with the match in bold. More results load as the list scrolls; when a later page fails, the end of the list says so with Try again. Tapping one returns to the chat at that message, whose bubble pulses. No match says "No messages found".
 - **Media** (Chat options → Media): a grid of the chat's photos and videos, three to a row, newest first, archived chats included; videos show their length. More load as it scrolls, with Try again at the end when a later page fails. Tapping one opens the full-screen viewer at it. Without any, "No photos or videos yet".
 - **Message options:** a long press dims and blurs the chat and lifts the message, with the emoji bar above it and a menu below: Reply, Copy text, Edit (mine, for 15 minutes), Forward, Pin or Unpin, Message info (mine), then Unsend for everyone (mine), Delete for me, and Report message on other people's messages. A message its sender unsent reads "Message unsent", and one Tikum removed after a report "Message removed by Tikum", in the chat, in quotes and in the chat list. Either offers only Delete for me. Back or a tap outside closes it. Delete for me hides the message from me only, with Undo on its toast, like unsend. With TalkBack each message is one item, with Reply, React, Edit, Forward, Pin or Unpin, Message info and Delete for me as actions, under the same conditions as the menu; its label says "Forwarded" and "edited" when they apply.
-- **People:** tapping someone's avatar or name opens their profile in a direct chat; in a group or session chat it offers View profile and Send message. The header (avatar and title) opens the other person's profile in a direct chat, the session page in a session chat, and the member list in a group chat, where a tap opens a profile. Session chats list their members under Chat options → View members.
-- **Typing and last seen:** while someone types, the header's second line says "typing…" in a direct chat and "Bima is typing…", "Bima and Tika are typing…" or "3 people are typing…" in a group or session chat, in the accent colour. Otherwise a direct chat's header shows "online" (accent) or "last seen today at 08:15", "last seen yesterday at 21:03", "last seen 9 Dec", and falls back to "Friend" or "Not friends" when the other person's last seen is hidden ([me.md § Last seen](../backend/api/me.md#last-seen)). It refreshes a minute after the chat last updated, and not while the app is in the background.
-- **Blocked:** in a direct chat with someone I blocked, a bar "You blocked Bima. Tap to unblock." takes the composer's place; tapping it asks "Unblock Bima?". If a send or a reaction is refused because of a block made on another device, the chat asks "Unblock Bima to send a message?" instead of showing an error, and the message stays as not sent, ready for Send again. Group and session chats aren't affected by blocks.
-- **Chat options:** Search and Media in every chat, then Report and Block. Direct messages also have View profile and Mute chat; group and session chats have View members, and session chats View session.
+- **People:** tapping someone's avatar opens their profile. The header (avatar and title) opens the other person's profile in a direct chat, the session page in a session chat, and the member list in a group chat, where a tap opens a profile. Session chats list their members under Chat options → View members.
+- **Second line of the header:** while someone types, "Bima is typing…" in the accent colour; when several do, the first of them in member order. Otherwise a group or session chat says how many people are in it ("5 people"), a session chat after the session's date and time. A direct chat says "Message request" until it's accepted, then "online" (accent) or "last seen today at 08:15", "last seen yesterday at 21:03", "last seen 9 Dec", and "@bima" when the other person's last seen is hidden ([me.md § Last seen](../backend/api/me.md#last-seen)). A deleted account has no second line. It refreshes a minute after the chat last updated, and not while the app is in the background.
+- **Blocked:** in a direct chat with someone I blocked, a bar "You blocked Bima. Tap to unblock." takes the composer's place; tapping it asks "Unblock Bima?". If a send, an edit, a reaction or a pin is refused because of a block made on another device, a toast says "You can't message this person", the bar appears, and a message stays as not sent, ready for Send again. Group and session chats aren't affected by blocks.
+- **Chat options:** Search, Media and Mute chat in every chat. Direct messages also have View profile, Report and, unless the user already blocked them, Block; group and session chats have View members, groups Add members and Leave group, and session chats View session.
+- **Leave group:** asks "Leave Sunmori Crew?", then returns to Messages without the chat. The others see "Bima left the group".
 
 Data: [chats.md](../backend/api/chats.md).
 
@@ -294,7 +294,7 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
   4. **Notifications** ("Session updates and messages"): Turn on notifications asks for the notification permission. Granted, it goes on. Denied, it shows "You won't hear when a session changes" and Continue. Skip doesn't ask. The step is left out when Android already allows notifications (below Android 13, where install grants them). The per-type toggles stay in Settings.
   5. **Display** ("Display settings"): Theme (Dark, Light, Same as device), Text size (Small to Extra large) and Accent colour (one swatch per preset), applied as they're tapped. Get started (or Skip) goes to Home.
 
-  The Home banner's Choose interests opens step 2 alone, where Continue saves and goes back.
+  Home's Choose interests opens step 2 alone, where Continue saves and goes back.
 - **Suspended:** any API answer of `403 ACCOUNT_SUSPENDED`, `GET /me` at launch included, replaces the app with "Your account is suspended" and "You can use Tikum again on Fri 18 Dec 2026" (`suspended_until` as a date). There is no bottom bar, Back and links lead nowhere else, and the only button is Log out, which goes to Log in ([architecture.md § API client](architecture.md#api-client)).
 - **Invite link while logged out:** sign in or sign up first (there is no guest view), then the session page. After a sign-up, onboarding comes first. Without Tikum installed, the link opens the Play Store, and the person taps the link again after installing ([architecture.md § Invite links and deep links](architecture.md#invite-links-and-deep-links)).
 
@@ -302,13 +302,13 @@ A row with choices (Text size, Theme, Accent colour, Who can message me, Who can
 
 | Where | Location | Example |
 | --- | --- | --- |
-| Session card | Venue, then distance · kecamatan | Kedai Seduh Kemang<br>9.3 km · Mampang Prapatan |
+| Session card | Venue, then kecamatan and distance | Kedai Seduh Kemang<br>Mampang Prapatan, 9.3 km |
 | Sessions tab row, Hosting lists on profiles | Category · venue · kecamatan, one line | Sports · GOR Bintaro · Pondok Aren |
 | Session page | Venue, then kecamatan, city · distance | Seduh Lab<br>Kebayoran Lama, South Jakarta · 7.5 km |
 
 - A session card also shows the cover photo (or the category's default image), the status (start time, Ongoing or Ended), the fee (Free, the price per person, or the Split total range), the category, and the slots with reserved spots ("7/20 · 2 reserved", reserved holes grey in the slot meter).
 - An Others session shows its activity in place of the category ("Volunteering · Tebet Eco Park · Tebet"). It stays in Others for filters, the Others category page and its colour.
-- The card puts the distance before the kecamatan, so a narrow card cuts off the area name, not the distance.
+- The card gives the kecamatan and the distance their own line, so a long venue name doesn't cut them off.
 - Places are shown by kecamatan: many kelurahan names are unknown even to locals, and a city is too wide. Where the kecamatan isn't what locals call the place, the venue name and the distance make up for it.
 - Distance is a straight line from the current location, or from the centre of the Home area when location is off. Ended, cancelled and rescheduled sessions show none (`distance_km` on [Session](../backend/api/objects.md#session)).
 
@@ -319,7 +319,7 @@ On a tablet, an unfolded foldable or a phone in landscape, lists of sessions bec
 | List | Column at least | 720 dp tablet |
 | --- | --- | --- |
 | Session cards: a category, search results | 272 dp | 2 columns |
-| Category tiles in Discover; ticket rows on Home (Your tickets, Popular near you) | 300 dp | 2 columns; a ticket row alone keeps the full width |
+| Category tiles in Discover; ticket rows on Home (Your tickets, Popular sessions) | 300 dp | 2 columns; a ticket row alone keeps the full width |
 
 The Sessions tab and the session lists on profiles stay in one column, because they read by date. The carousels on Home already use the width: a session card takes about 62% of the page, from 208 to 260 dp, and two category stubs are as wide as one card, so every carousel cuts off at the same place (`TikumCarousel`).
 
@@ -327,7 +327,7 @@ The Sessions tab and the session lists on profiles stay in one column, because t
 
 Every list and page shows a skeleton on its first load, not a spinner: grey shapes in the place of what's coming. `TikumHandoff` turns them into the content, the first five rows 40 ms apart. Cards cover their skeleton, so the page never flashes empty in between. Lists of people, chats, requests, notifications and tickets use `TikumRowsSkeleton`; the profiles, the session page and Settings have their own. A spinner stays for a later page of a list, a chat, the photo viewer, and the forms that load first (Create from a draft, Edit session, Edit profile).
 
-Home, Discover, a category, search results and Sessions use `BrowseLoading`. Each has its own, with the margins, gaps and card sizes of the page it stands in for, also at larger text sizes, so nothing moves when the page arrives; on Home, Happening now still pushes the rest down, and with fewer than two tickets what follows moves up. A change to one of these layouts changes its skeleton too, which `test/loading_layout_test.dart` checks.
+Home, Discover, a category, search results and Sessions use `BrowseLoading`. Each has its own, with the margins, gaps and card sizes of the page it stands in for, also at larger text sizes, so nothing moves when the page arrives; on Home, with fewer than two tickets what follows moves up. A change to one of these layouts changes its skeleton too, which `test/loading_layout_test.dart` checks.
 
 ## Answers and motion
 

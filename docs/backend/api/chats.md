@@ -42,7 +42,7 @@ Blocking in chats follows WhatsApp: the blocker stops receiving anything from th
 
 | | A, the blocker | B, the blocked user |
 | --- | --- | --- |
-| Send, edit, react or pin, upload chat media | `403 MESSAGE_NOT_ALLOWED`; the app offers Unblock | Works as before. A message is stored hidden from A (below). A reaction set after the block isn't shown to A while the block lasts and touches no `chat_room_changes` row. A pin by B reaches A like any pin, unless it pins a message hidden from A ([§ Pinned message](#pinned-message)). An edit of a message from before the block does reach A; the 15 minutes of [§ Edits](#edits) keep that short. |
+| Send, edit, react or pin, upload chat media | `403 MESSAGE_NOT_ALLOWED`; the app shows a bar with Unblock in place of the message field | Works as before. A message is stored hidden from A (below). A reaction set after the block isn't shown to A while the block lasts and touches no `chat_room_changes` row. A pin by B reaches A like any pin, unless it pins a message hidden from A ([§ Pinned message](#pinned-message)). An edit of a message from before the block does reach A; the 15 minutes of [§ Edits](#edits) keep that short. |
 | See the other's `last_read_at` | `null` | `null`, so B's messages never show as read |
 | See the other's `other_last_seen_at` | `null` | `null` ([me.md § Last seen](me.md#last-seen)) |
 | Typing | Not sent | Not sent ([realtime.md § Typing](../realtime.md#typing)) |
@@ -173,7 +173,7 @@ Centred event lines in a chat ("Bima joined the session", "Bima added Sari to th
 | `cancelled` | [`POST /sessions/{id}/cancel`](sessions.md#post-sessionsidcancel), and [`DELETE /me`](me.md#delete-me) for the sessions the deleted user hosts (`cancel_reason = 'account_deleted'`) | The session chat (archived in the same transaction) | Host | — | Lina cancelled the session |
 | `message_pinned` | [`PUT /chats/{id}/pinned-message`](#put-chatsidpinned-message) in group and session chats | The group or the session chat | The member who pinned | — | Bima pinned a message |
 
-System cancellations by the deadline and start jobs (`cancel_reason = 'under_minimum'`) and removals by a report decision (`cancel_reason = 'removed'`, [social.md § Reviewing reports](social.md#reviewing-reports)) insert no system message: they have no actor, and `sender_id` is not null. The archived chat's header states the cancellation.
+System cancellations by the deadline and start jobs (`cancel_reason = 'under_minimum'`) and removals by a report decision (`cancel_reason = 'removed'`, [social.md § Reviewing reports](social.md#reviewing-reports)) insert no system message: they have no actor, and `sender_id` is not null. The app's archived chat opens the session page, which states the cancellation.
 
 System messages don't count towards `unread_count` and send no push. They can't be unsent: `DELETE /chats/{id}/messages/{message_id}` answers `404 NOT_FOUND` for them.
 

@@ -11,8 +11,8 @@ import '../sessions/session_detail_screen.dart' show SessionRouteExtra;
 export '../../core/widgets/skeleton.dart'
     show BrowseLoading, BrowseLoadingLayout;
 
-/// The ticket [Hero] tag prefix of [sessionId] on [surface] (`home-now`,
-/// `home-<section key>`, `home-tickets`, `category`, `search`, `sessions`):
+/// The ticket [Hero] tag prefix of [sessionId] on [surface]
+/// (`home-<section key>`, `home-tickets`, `category`, `search`, `sessions`):
 /// a session shown twice on one screen gets two tags.
 String sessionHeroTag(String surface, String sessionId) =>
     'session-cover-$surface-$sessionId';

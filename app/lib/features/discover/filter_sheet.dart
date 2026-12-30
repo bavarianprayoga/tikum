@@ -12,10 +12,8 @@ import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/icon.dart';
-import '../../core/widgets/metadata.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/rows.dart';
-import '../../core/widgets/motion_widgets.dart';
 import 'area_sheet.dart';
 
 /// The API requires the entire session to fit. Two hours of overlap keep
@@ -25,6 +23,12 @@ const List<(String, String, String?)> timeGroups = [
   ('Afternoon', '11:00', '19:00'),
   ('Evening', '17:00', null),
 ];
+
+/// "Morning, 05:00–13:00", "Evening, from 17:00".
+String timeGroupLabel((String, String, String?) group) => switch (group) {
+  (final name, final from, null) => '$name, from $from',
+  (final name, final from, final to?) => '$name, $from–$to',
+};
 
 /// The Jakarta day [offset] days from today, stored as the filter sheet
 /// stores a picked day (05:00 UTC = 12:00 in Jakarta).
@@ -48,10 +52,9 @@ String? districtNameIn(List<District>? districts, String? code) {
   return null;
 }
 
-/// The number of filters of a keyword search [query] that are on: a time
-/// range counts once. The category page has its own count (FilterBar).
+/// The number of filters of [query] that are on: a time range counts once,
+/// and the category of its page isn't a filter.
 int filterCount(SessionQuery query) => [
-  query.categoryId != null,
   query.date != null,
   query.timeFrom != null || query.timeTo != null,
   query.maxDistanceKm != null,
@@ -59,17 +62,6 @@ int filterCount(SessionQuery query) => [
   query.feeMin != null || query.feeMax != null,
   query.hasSlots,
 ].where((on) => on).length;
-
-/// Default distance after Reset (km), on a category page.
-const int defaultDistanceKm = 8;
-
-/// The distance a fresh search starts with: [defaultDistanceKm] when the
-/// API has an origin (the caller's home district), else none, as GET
-/// /sessions answers `400 LOCATION_REQUIRED` without one.
-double? defaultDistanceFor(WidgetRef ref) =>
-    ref.read(meProvider).value?.homeDistrict == null
-    ? null
-    : defaultDistanceKm.toDouble();
 
 /// The empty-state body for a failed search: the API's reason when the
 /// user can fix it (no location), else "Try again in a moment"
@@ -87,15 +79,13 @@ const int _feeFloor = 1000;
 const int _feeCeiling = 200000;
 const int _feeStep = 1000;
 
-/// The fee filter of [query] in words ("Free", "Up to Rp50k", "Rp200k+",
-/// "Rp25k–Rp100k"), or null when it has none.
+/// The fee filter of [query] in words ("Free", "Rp25k–Rp100k", "Rp200k+"), or
+/// null when it has none.
 String? feeLabel(SessionQuery query) {
   final min = query.feeMin;
   final max = query.feeMax;
   if (min == null && max == null) return null;
-  if (min == null) {
-    return max == 0 ? 'Free' : 'Up to ${formatRupiahShort(max!)}';
-  }
+  if (min == null) return 'Free';
   if (max == null) return '${formatRupiahShort(min)}+';
   return '${formatRupiahShort(min)}–${formatRupiahShort(max)}';
 }
@@ -111,20 +101,17 @@ enum FilterSection {
 }
 
 /// Opens the 5c FilterSheet and returns the edited query, or null when the
-/// sheet was dismissed. [showCategory] adds the Category section (keyword
-/// search). Reset keeps [SessionQuery.q] and, without the Category section,
-/// the category of [initial]. With [only], the sheet shows that section
-/// alone, titled with its name, and Reset clears only it.
+/// sheet was dismissed. Reset keeps the keyword and the category of [initial].
+/// With [only], the sheet shows that section alone, titled with its name, and
+/// Reset clears only it.
 Future<SessionQuery?> showFilterSheet(
   BuildContext context, {
   required SessionQuery initial,
-  bool showCategory = false,
   FilterSection? only,
 }) {
   return showTikumSheet<SessionQuery>(
     context,
-    builder: (context) =>
-        FilterSheet(initial: initial, showCategory: showCategory, only: only),
+    builder: (context) => FilterSheet(initial: initial, only: only),
   );
 }
 
@@ -196,15 +183,9 @@ Future<SessionQuery?> pickArea(
 }
 
 class FilterSheet extends ConsumerStatefulWidget {
-  const FilterSheet({
-    super.key,
-    required this.initial,
-    this.showCategory = false,
-    this.only,
-  });
+  const FilterSheet({super.key, required this.initial, this.only});
 
   final SessionQuery initial;
-  final bool showCategory;
   final FilterSection? only;
 
   @override
@@ -260,9 +241,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   /// Closes the sheet with the query, or shows the hours to correct.
   void _apply() {
     if (_timeError == null) return Navigator.of(context).pop(_query);
-    // Folded away, they scroll into view once they have unfolded.
-    if (_more || widget.only != null) return _showHours();
-    setState(() => _more = true);
+    _showHours();
   }
 
   void _reset() {
@@ -270,14 +249,10 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     _update(switch (widget.only) {
       null => SessionQuery(
         q: widget.initial.q,
-        categoryId: widget.showCategory ? null : widget.initial.categoryId,
-        // A keyword search starts without a limit.
-        maxDistanceKm: widget.showCategory ? null : defaultDistanceFor(ref),
+        categoryId: widget.initial.categoryId,
       ),
       FilterSection.time => _query.copyWith(timeFrom: null, timeTo: null),
-      FilterSection.distance => _query.copyWith(
-        maxDistanceKm: defaultDistanceFor(ref),
-      ),
+      FilterSection.distance => _query.copyWith(maxDistanceKm: null),
       FilterSection.fee => _query.copyWith(feeMin: null, feeMax: null),
     });
   }
@@ -349,31 +324,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
   }
 
-  Widget _categorySection() {
-    final categories = ref.watch(categoriesProvider);
-    final list = categories.hasValue ? categories.requireValue : const [];
-    return _section(
-      'Category',
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          TikumChip(
-            label: 'Any category',
-            selected: _query.categoryId == null,
-            onTap: () => _update(_query.copyWith(categoryId: null)),
-          ),
-          for (final c in list)
-            TikumChip(
-              label: c.name,
-              selected: _query.categoryId == c.id,
-              onTap: () => _update(_query.copyWith(categoryId: c.id)),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _dateSection() {
     final date = _query.date;
     final picked =
@@ -408,7 +358,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
   }
 
-  bool _more = false, _custom = false;
+  bool _custom = false;
   final _hoursKey = GlobalKey();
   String get _timeName {
     if (_custom) return 'Custom';
@@ -417,62 +367,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       if (start == _query.timeFrom && end == _query.timeTo) return name;
     }
     return 'Custom';
-  }
-
-  Widget _moreFilters() {
-    final category = widget.showCategory
-        ? ref
-              .watch(categoriesProvider)
-              .value
-              ?.where((c) => c.id == _query.categoryId)
-              .firstOrNull
-        : null;
-    final area = districtNameIn(
-      ref.watch(districtsProvider).value,
-      _query.districtCode,
-    );
-    final style = TikumText.body13.copyWith(color: context.colors.inkMuted);
-    return Semantics(
-      button: true,
-      expanded: _more,
-      child: InkWell(
-        onTap: () => setState(() => _more = !_more),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('More filters', style: TikumText.body14SemiBold),
-                    Text("$_timeName · ${area ?? 'Any area'}", style: style),
-                    if (widget.showCategory)
-                      TikumMetaRow(
-                        TikumIcons.tag,
-                        Text(category?.name ?? 'Any category', style: style),
-                      ),
-                    if (_query.hasSlots)
-                      TikumMetaRow(
-                        TikumIcons.users,
-                        Text('Open spots', style: style),
-                      ),
-                  ],
-                ),
-              ),
-              RotatedBox(
-                quarterTurns: _more ? 2 : 0,
-                child: TikumIcon(
-                  TikumIcons.chevronDown,
-                  size: 20,
-                  color: context.colors.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   /// Scrolls to the Start and End fields: they unfold under the buttons on
@@ -491,7 +385,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   Widget _timeSection() {
-    final from = _query.timeFrom, to = _query.timeTo;
     void select(String? start, String? end) {
       _custom = false;
       _update(_query.copyWith(timeFrom: start, timeTo: end));
@@ -503,7 +396,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: TikumSpace.sm,
         children: [
-          if (widget.only == null) ...[
+          if (widget.only == null)
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -513,11 +406,11 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   selected: _timeName == 'Any time',
                   onTap: () => select(null, null),
                 ),
-                for (final (name, start, end) in timeGroups)
+                for (final group in timeGroups)
                   TikumChip(
-                    label: name,
-                    selected: _timeName == name,
-                    onTap: () => select(start, end),
+                    label: timeGroupLabel(group),
+                    selected: _timeName == group.$1,
+                    onTap: () => select(group.$2, group.$3),
                   ),
                 TikumChip(
                   label: 'Custom',
@@ -529,16 +422,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 ),
               ],
             ),
-            Text(
-              switch ((from, to)) {
-                (null, null) => 'Any time',
-                (final from?, null) => 'From $from',
-                (null, final to?) => 'Until $to',
-                (final from?, final to?) => 'Between $from and $to',
-              },
-              style: TikumText.body13.copyWith(color: context.colors.inkMuted),
-            ),
-          ],
           if (widget.only != null || _timeName == 'Custom')
             Row(
               key: _hoursKey,
@@ -584,7 +467,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
       spacing: TikumSpace.sm,
       children: [
         Text(
-          km == null ? 'Any distance' : 'Within $km km of you',
+          km == null ? 'Any distance' : 'Within $km km',
           style: TikumText.body14SemiBold,
         ),
         Padding(
@@ -789,25 +672,11 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   children: switch (widget.only) {
                     null => [
                       _dateSection(),
+                      _timeSection(),
                       _distanceSection(),
+                      _areaSection(),
                       _feeSection(),
-                      _moreFilters(),
-                      TikumCollapsible(
-                        collapsed: !_more,
-                        onEnd: () {
-                          if (_more && _timeError != null) _showHours();
-                        },
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: TikumSpace.xl,
-                          children: [
-                            _timeSection(),
-                            _areaSection(),
-                            if (widget.showCategory) _categorySection(),
-                            _slotsSection(),
-                          ],
-                        ),
-                      ),
+                      _slotsSection(),
                     ],
                     FilterSection.time => [_timeSection()],
                     FilterSection.distance => [_distanceSection()],
