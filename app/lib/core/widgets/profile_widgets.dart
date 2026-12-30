@@ -15,10 +15,6 @@ import 'ticket.dart';
 
 const _cardRadius = BorderRadius.all(Radius.circular(14));
 
-// ---------------------------------------------------------------------------
-// Answer buttons (friend request Decline / Accept)
-// ---------------------------------------------------------------------------
-
 /// A Decline or Accept action. Return false (or a Future of false) when it
 /// failed: the buttons come back. Anything else counts as success.
 typedef TikumAnswerCallback = FutureOr<void> Function();
@@ -401,10 +397,6 @@ class _TitleRow extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Notification card
-// ---------------------------------------------------------------------------
-
 enum _NotificationKind { session, system, friend }
 
 /// Notification list item. Three looks:
@@ -677,9 +669,7 @@ class TikumNotificationCard extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Settings
-// ---------------------------------------------------------------------------
+// Settings.
 
 /// What sits at the right end of a [TikumSettingsRow].
 enum TikumSettingsTrailing { chevron, toggle, none }
@@ -812,32 +802,21 @@ class TikumSettingsRow extends StatelessWidget {
       ),
     );
 
-    if (isToggle) {
-      return Semantics(
-        toggled: toggleValue,
-        enabled: tap != null,
-        label: label,
-        hint: description,
-        onTap: tap,
-        excludeSemantics: true,
-        child: row,
-      );
-    }
     return Semantics(
-      button: tap != null,
+      toggled: isToggle ? toggleValue : null,
+      button: isToggle ? null : tap != null,
       enabled: tap != null,
       label: label,
-      value: value,
+      value: isToggle ? null : value,
       hint: description,
       onTap: tap,
       excludeSemantics: true,
       // A value that was just changed rolls in and lights the row up.
-      child: TikumRowFlash(value: value, child: row),
+      child: isToggle ? row : TikumRowFlash(value: value, child: row),
     );
   }
 }
 
-/// Small muted section label (PJS Medium 12 Ink muted) followed by its rows.
 /// The push notification toggles of Settings and onboarding's
 /// Notifications step: (type, icon, label, description).
 const List<(String, TikumIcons, String, String?)> pushNotificationRows = [
@@ -864,6 +843,7 @@ const List<(String, TikumIcons, String, String?)> pushNotificationRows = [
   ),
 ];
 
+/// Small muted section label (PJS Medium 12 Ink muted) followed by its rows.
 class TikumSettingsSection extends StatelessWidget {
   const TikumSettingsSection({
     super.key,
@@ -897,10 +877,6 @@ class TikumSettingsSection extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Profile pass (own profile)
-// ---------------------------------------------------------------------------
 
 /// Own-profile card: 72px avatar + name + username, "Edit profile" and
 /// a share icon pill, perforation and a row of plain stats split by vertical dividers.
@@ -974,10 +950,7 @@ class TikumProfilePass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: context.colors.surface,
-      borderRadius: _cardRadius,
-      clipBehavior: Clip.antiAlias,
+    return _CardShell(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

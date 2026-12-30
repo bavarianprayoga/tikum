@@ -25,9 +25,6 @@ class NotificationSetting {
   final String type;
   final bool isEnabled;
 
-  NotificationSetting copyWith({bool? isEnabled}) =>
-      NotificationSetting(type: type, isEnabled: isEnabled ?? this.isEnabled);
-
   Json toJson() => {'type': type, 'is_enabled': isEnabled};
 
   @override

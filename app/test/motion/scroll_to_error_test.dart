@@ -15,7 +15,6 @@ import 'package:tikum/features/sessions/edit_session_screen.dart';
 
 import '../test_app.dart';
 
-/// Answers from the sample backend.
 class _Transport implements ApiTransport {
   _Transport(this._backend);
 

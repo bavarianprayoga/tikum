@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
-import '../../core/models/models.dart' show ChatRoom;
+import '../../core/models/models.dart' show ChatRoom, ProfileSummary;
 import '../../core/motion.dart';
 import '../../core/pending.dart';
 import '../../core/providers.dart';
@@ -193,8 +193,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     ];
   }
 
-  // ------------------------------------------------------------ rows
-
   Widget _row(ChatRoom c, String meId) => Builder(
     key: ValueKey('row-${c.id}'),
     builder: (row) => _chatRow(
@@ -211,60 +209,20 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     VoidCallback? onTap,
     VoidCallback? onLongPress,
   }) {
-    final time = c.isArchived || c.lastMessageAt == null
-        ? ''
-        : chatAgoLabel(c.lastMessageAt!);
-    final session = c.session;
-    if (c.isSession && session != null) {
-      final date = shortDateLabel(session.startTime).split(' ');
-      return TikumChatRow(
-        key: ValueKey('chat-${c.id}'),
-        type: TikumChatRowType.session,
-        title: c.isArchived
-            ? '${c.title} · ${shortDateLabel(session.startTime)}'
-            : c.title,
-        time: time,
-        preview: c.isArchived ? (c.archivedNote ?? 'Chat archived') : c.preview,
-        unreadCount: c.isArchived ? 0 : c.unreadCount,
-        day: date.first,
-        month: date.last,
-        categoryColor: TikumColors.category(session.category.slug),
-        pinned: c.isPinned,
-        onTap: onTap,
-        onLongPress: onLongPress,
-      );
-    }
-    if (c.isGroup) {
-      final others = c.othersThan(meId);
-      return TikumChatRow(
-        key: ValueKey('chat-${c.id}'),
-        type: TikumChatRowType.group,
-        title: c.title,
-        time: time,
-        preview: c.preview,
-        unreadCount: c.unreadCount,
-        groupColors: (
-          others.isEmpty ? TikumColors.violet : avatarColorFor(others[0].id),
-          others.length < 2
-              ? context.colors.inkSubtle
-              : avatarColorFor(others[1].id),
-        ),
-        pinned: c.isPinned,
-        onTap: onTap,
-        onLongPress: onLongPress,
-      );
-    }
-    final other = c.otherUser;
-    return TikumChatRow(
+    final session = c.isArchived && c.isSession ? c.session : null;
+    return chatRoomRow(
+      context,
+      c,
+      meId,
       key: ValueKey('chat-${c.id}'),
-      type: TikumChatRowType.dm,
-      title: c.title,
-      time: time,
-      preview: c.preview,
-      unreadCount: c.unreadCount,
-      initials: other?.initials ?? initialsOf(c.title),
-      avatarColor: other == null ? null : avatarColorFor(other.id),
-      photoUrl: other?.photoUrl,
+      title: session == null
+          ? c.title
+          : '${c.title} · ${shortDateLabel(session.startTime)}',
+      time: c.isArchived || c.lastMessageAt == null
+          ? ''
+          : chatAgoLabel(c.lastMessageAt!),
+      preview: session == null ? c.preview : c.archivedNote,
+      unreadCount: session == null ? c.unreadCount : 0,
       pinned: c.isPinned,
       onTap: onTap,
       onLongPress: onLongPress,
@@ -275,7 +233,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
   /// '/message-requests'. Shown only while requests are waiting.
   Widget _requestsRow(List<ChatRoom> requests) {
     final names = [
-      for (final c in requests.take(2)) c.request?.sender.firstName ?? c.title,
+      for (final c in requests.take(2)) c.requester?.firstName ?? c.title,
     ];
     final more = requests.length - names.length;
     final senders = more > 0
@@ -467,13 +425,6 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     ];
   }
 
-  /// One side of the switch: the Messages list or [friendsListChildren].
-  Widget _side(List<Widget> children) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: children,
-  );
-
   @override
   Widget build(BuildContext context) {
     final chats = ref.watch(chatsProvider);
@@ -577,8 +528,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
           ),
           TikumTabSwitcher(
             tab: segment,
-            child: _side(
-              onMessages
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: onMessages
                   ? [
                       const SizedBox(height: TikumSpace.sm),
                       ..._messages(chats, requests, meId, reveal),
@@ -600,3 +553,61 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
 
 /// A choice in a held Messages row's menu.
 enum _RowAction { pin, unpin, archive, unarchive }
+
+/// [c] as a row of the Inbox or of Forward to: a session chat with its date,
+/// a group with two members' colours, or a direct chat with the person's
+/// avatar.
+Widget chatRoomRow(
+  BuildContext context,
+  ChatRoom c,
+  String meId, {
+  required Key key,
+  String? title,
+  String time = '',
+  String? preview,
+  int unreadCount = 0,
+  bool pinned = false,
+  bool? checked,
+  VoidCallback? onTap,
+  VoidCallback? onLongPress,
+}) {
+  final session = c.isSession ? c.session : null;
+  final date = session == null
+      ? null
+      : shortDateLabel(session.startTime).split(' ');
+  final direct = session == null && !c.isGroup;
+  final other = direct ? c.otherUser : null;
+  final others = c.isGroup ? c.othersThan(meId) : const <ProfileSummary>[];
+  return TikumChatRow(
+    key: key,
+    type: session != null
+        ? TikumChatRowType.session
+        : c.isGroup
+        ? TikumChatRowType.group
+        : TikumChatRowType.dm,
+    title: title ?? c.title,
+    time: time,
+    preview: preview ?? c.preview,
+    unreadCount: unreadCount,
+    day: date?.first ?? '',
+    month: date?.last ?? '',
+    categoryColor: session == null
+        ? TikumColors.violet
+        : TikumColors.category(session.category.slug),
+    groupColors: c.isGroup
+        ? (
+            others.isEmpty ? TikumColors.violet : avatarColorFor(others[0].id),
+            others.length < 2
+                ? context.colors.inkSubtle
+                : avatarColorFor(others[1].id),
+          )
+        : null,
+    initials: direct ? other?.initials ?? initialsOf(c.title) : '',
+    avatarColor: other == null ? null : avatarColorFor(other.id),
+    photoUrl: other?.photoUrl,
+    pinned: pinned,
+    checked: checked,
+    onTap: onTap,
+    onLongPress: onLongPress,
+  );
+}

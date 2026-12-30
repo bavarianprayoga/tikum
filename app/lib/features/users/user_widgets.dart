@@ -6,7 +6,7 @@ import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 import '../../core/format.dart';
 import '../../core/haptics.dart';
 import '../../core/models/models.dart'
-    show ProfileSummary, Relationship, SessionSummary;
+    show Category, ProfileSummary, Relationship, SessionSummary;
 import '../../core/pending.dart'
     show Loaded, pendingRelationshipsProvider, removedProvider;
 import '../../core/providers.dart'
@@ -19,6 +19,8 @@ import '../../core/providers.dart'
 import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/inputs.dart'
+    show TikumChip, TikumChipSize, TikumChipStyle;
 import '../../core/widgets/ticket.dart';
 import '../../core/widgets/undo_toasts.dart' show UndoToasts;
 import '../sessions/my_sessions_screen.dart' show listNoteOf, listStatusOf;
@@ -359,3 +361,20 @@ Future<void> shareProfile(
     }
   }
 }
+
+/// Someone's interests on a profile, as chips that do nothing.
+Widget interestChips(List<Category> interests) => Wrap(
+  spacing: 8,
+  runSpacing: 8,
+  children: [
+    for (final c in interests)
+      TikumChip(
+        label: c.name,
+        selected: true,
+        style: TikumChipStyle.category,
+        size: TikumChipSize.small,
+        categorySlug: c.slug,
+        onTap: null,
+      ),
+  ],
+);

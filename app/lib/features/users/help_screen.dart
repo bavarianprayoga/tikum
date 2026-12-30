@@ -54,8 +54,8 @@ const List<(String, String)> _questions = [
 /// The address behind "Contact us" (`CONTACT_EMAIL`); tests override it.
 final contactEmailProvider = Provider<String>((ref) => Env.contactEmail);
 
-/// Help ('/settings/help'). Not in Figma: built from the existing system.
-/// Common questions (one open at a time) and a Contact us row.
+/// Help ('/settings/help'): common questions (one open at a time) and a
+/// Contact us row.
 class HelpScreen extends ConsumerStatefulWidget {
   const HelpScreen({super.key});
 

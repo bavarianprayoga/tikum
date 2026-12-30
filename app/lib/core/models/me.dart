@@ -98,25 +98,4 @@ class Me {
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 
   String get initials => initialsOf(name);
-
-  Json toJson() => {
-    'id': id,
-    'username': username,
-    'name': name,
-    'email': email,
-    'photo_path': photoPath,
-    'photo_url': photoUrl,
-    'home_district': homeDistrict?.toJson(),
-    'message_permission': messagePermission,
-    'friends_visibility': friendsVisibility,
-    'last_seen_visibility': lastSeenVisibility,
-    'interests': interests.map((c) => c.toJson()).toList(),
-    'unread_notification_count': unreadNotificationCount,
-    'unread_chat_count': unreadChatCount,
-    'message_request_count': messageRequestCount,
-    'attended_count': attendance.attended,
-    'attendance_recorded_count': attendance.recorded,
-    'hosted_count': hostedCount,
-    'friends_count': friendsCount,
-  };
 }

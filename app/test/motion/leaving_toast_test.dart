@@ -72,7 +72,6 @@ Future<void> _block(WidgetTester tester) async {
   );
 }
 
-// They showed on the page that was leaving, went with it and came back.
 void main() {
   testWidgets('Profile saved shows once Edit profile has left', (tester) async {
     await _open(tester, '/profile/edit');

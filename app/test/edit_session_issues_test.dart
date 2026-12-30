@@ -116,7 +116,7 @@ void main() {
       expect(_errorUnder('Location'), findsOneWidget);
       expect(_errorUnder('Description (optional)'), findsOneWidget);
 
-      // Audit B10: typing clears the field's error, as in Create.
+      // Typing clears the field's error, as in Create.
       await tester.enterText(
         find.descendant(
           of: find.widgetWithText(TikumTextField, 'Max people'),

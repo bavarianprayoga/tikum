@@ -105,7 +105,6 @@ void main() {
     });
   });
 
-  // One stray tap on "Friends" used to unfriend.
   testWidgets('Friends on a profile asks before it unfriends', (tester) async {
     final api = await _pump(tester, const OtherProfileScreen(userId: 'u-raka'));
     await tester.tap(find.text('Friends'));

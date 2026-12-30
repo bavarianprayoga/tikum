@@ -84,43 +84,29 @@ enum TikumIcons {
   final String asset;
 }
 
-/// SVG icon tinted with `color` (ColorFilter srcIn). Excluded from semantics
-/// unless semanticLabel is set.
+/// SVG icon tinted with `color` (ColorFilter srcIn). Excluded from
+/// semantics.
 class TikumIcon extends StatelessWidget {
-  const TikumIcon(
-    this.icon, {
-    super.key,
-    this.size = 24,
-    this.color,
-    this.semanticLabel,
-  });
+  const TikumIcon(this.icon, {super.key, this.size = 24, this.color});
 
   final TikumIcons icon;
   final double size;
 
   /// Defaults to the palette's ink.
   final Color? color;
-  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    final svg = SvgPicture.asset(
-      'assets/icons/${icon.asset}.svg',
-      width: size,
-      height: size,
-      colorFilter: ColorFilter.mode(
-        color ?? context.colors.ink,
-        BlendMode.srcIn,
+    return ExcludeSemantics(
+      child: SvgPicture.asset(
+        'assets/icons/${icon.asset}.svg',
+        width: size,
+        height: size,
+        colorFilter: ColorFilter.mode(
+          color ?? context.colors.ink,
+          BlendMode.srcIn,
+        ),
       ),
-    );
-    final label = semanticLabel;
-    if (label == null) {
-      return ExcludeSemantics(child: svg);
-    }
-    return Semantics(
-      label: label,
-      image: true,
-      child: ExcludeSemantics(child: svg),
     );
   }
 }

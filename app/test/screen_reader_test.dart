@@ -8,7 +8,6 @@ Future<void> _pump(WidgetTester tester, Widget home) =>
     tester.pumpWidget(MaterialApp(theme: tikumTheme(), home: home));
 
 void main() {
-  // A dialog opened without a word, and its title wasn't a heading.
   testWidgets('a dialog says its title as it opens', (tester) async {
     final semantics = tester.ensureSemantics();
     await _pump(

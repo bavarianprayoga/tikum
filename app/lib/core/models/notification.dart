@@ -12,9 +12,6 @@ const Map<String, String> systemNotificationTitles = {
   'account_warning': 'Account warning',
 };
 
-/// The Notifications screen tabs (GET /notifications `tab`).
-const List<String> notificationTabs = ['sessions', 'friends', 'system'];
-
 /// `refs` of a Notification: the ids needed to act on it, only those that
 /// apply (objects.md § Notification). Those of a session aren't read: its
 /// page takes the answer.
@@ -26,8 +23,6 @@ class NotificationRefs {
 
   /// `friend_request`, `friend_accepted`: our friendship while it exists.
   final String? friendshipId;
-
-  Json toJson() => {'friendship_id': ?friendshipId};
 }
 
 /// Notification (objects.md § Notification), an item of GET /notifications.
@@ -100,7 +95,6 @@ class TikumNotification {
 
   bool get isSessionTab => tab == 'sessions';
   bool get isFriendsTab => tab == 'friends';
-  bool get isSystemTab => tab == 'system';
 
   /// Session name, the person's name (Friends), or the System title
   /// ("Report reviewed").
@@ -116,32 +110,6 @@ class TikumNotification {
   /// DELETE /friends/{refs.friendshipId}).
   bool get hasFriendRequestActions =>
       type == 'friend_request' && needsAction && refs.friendshipId != null;
-
-  TikumNotification copyWith({bool? isRead}) => TikumNotification(
-    id: id,
-    type: type,
-    tab: tab,
-    content: content,
-    sentAt: sentAt,
-    isRead: isRead ?? this.isRead,
-    session: session,
-    actor: actor,
-    needsAction: needsAction,
-    refs: refs,
-  );
-
-  Json toJson() => {
-    'id': id,
-    'type': type,
-    'tab': tab,
-    'content': content,
-    'is_read': isRead,
-    'sent_at': timeToJson(sentAt),
-    'session': session?.toJson(),
-    'actor': actor?.toJson(),
-    'needs_action': needsAction,
-    'refs': refs.toJson(),
-  };
 }
 
 /// One page of GET /notifications: `{items, next_cursor, unread_counts}`.
@@ -200,8 +168,6 @@ class NotificationsTab {
   int unreadIn(String tab) => unreadCounts[tab] ?? 0;
 
   int get unreadTotal => unreadCounts.values.fold(0, (sum, n) => sum + n);
-
-  bool get hasMore => nextCursor != null;
 
   bool get isEmpty => needsAction.isEmpty && items.isEmpty;
 

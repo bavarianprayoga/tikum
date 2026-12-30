@@ -31,11 +31,6 @@ class HomeSection {
   String? subtitle(District? near) => key == 'popular_nearby' && near != null
       ? 'Sessions near ${near.name}'
       : null;
-
-  Json toJson() => {
-    'key': key,
-    'items': sessions.map((s) => s.toJson()).toList(),
-  };
 }
 
 /// GET /home.
@@ -70,10 +65,4 @@ class HomeFeed {
     }
     return null;
   }
-
-  Json toJson() => {
-    'happening_now': happeningNow?.toJson(),
-    'near_district': nearDistrict?.toJson(),
-    'sections': sections.map((s) => s.toJson()).toList(),
-  };
 }

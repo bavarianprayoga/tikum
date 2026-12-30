@@ -230,7 +230,6 @@ void main() {
     }
     expect(find.text('Message info'), findsNothing);
     expect(find.text('Unsend for everyone'), findsNothing);
-    // Report sits in the alert colour.
     final report = tester.widget<Text>(find.text('Report message'));
     expect(report.style?.color, TikumPalette.dark.alertText);
 

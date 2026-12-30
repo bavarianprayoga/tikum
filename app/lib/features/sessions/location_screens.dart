@@ -499,97 +499,24 @@ class _LocationMapScreenState extends ConsumerState<LocationMapScreen> {
   Widget build(BuildContext context) {
     final sheet = _sheetHidden ? null : _sheet(context);
 
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // The map stays interactive. Tap again to recover the same pin.
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _sheetHidden = !_sheetHidden),
-            child: _mapView(context),
-          ),
-          IgnorePointer(
-            child: Center(
-              child: Transform.translate(
-                offset: Offset(
-                  0,
-                  TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
-                ),
-                child: TikumMapPin(lifted: _moving),
+    return _MapScaffold(
+      map: _mapView(context),
+      moving: _moving,
+      aside: _moving && _target == null,
+      onTapMap: () => setState(() => _sheetHidden = !_sheetHidden),
+      onSearch: _openSearch,
+      onLocate: _useCurrentLocation,
+      sheet: sheet == null
+          ? null
+          : _SlideUpOnce(
+              child: _MapSheet(
+                onDismiss: () => setState(() => _sheetHidden = true),
+                child: sheet,
               ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            // On web the map is an HTML element that would take the
-            // clicks meant for the widgets drawn over it.
-            child: PointerInterceptor(
-              child: SafeArea(
-                bottom: false,
-                child: _StepAside(
-                  aside: _moving && _target == null,
-                  to: const Offset(0, -1.4),
-                  child: Padding(
-                    padding: TikumInsets.horizontal.copyWith(
-                      top: TikumSpace.sm,
-                    ),
-                    child: TikumMapSearchBar(
-                      onBack: () => context.pop(),
-                      onTap: _openSearch,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: PointerInterceptor(
-              child: _StepAside(
-                aside: _moving && _target == null,
-                to: const Offset(0, 1),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: TikumInsets.horizontal.copyWith(
-                        bottom: sheet == null
-                            ? TikumInsets.bottomGutter(context)
-                            : TikumSpace.sm,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          if (!Env.hasMaps) _googleLabel(),
-                          const Spacer(),
-                          TikumIconButton(
-                            icon: TikumIcons.locate,
-                            semanticLabel: 'Use current location',
-                            onPressed: _useCurrentLocation,
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (sheet != null)
-                      _SlideUpOnce(
-                        child: _MapSheet(
-                          onDismiss: () => setState(() => _sheetHidden = true),
-                          child: sheet,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      gapBelowButton: sheet == null
+          ? TikumInsets.bottomGutter(context)
+          : TikumSpace.sm,
     );
   }
 }
@@ -613,6 +540,106 @@ Widget _mapPanel(BuildContext context, {required Widget child}) => Material(
 /// most, as the map rounds the centre it was sent to.
 bool _samePlace(GeoPoint a, GeoPoint b) =>
     (a.lat - b.lat).abs() < 5e-5 && (a.lng - b.lng).abs() < 5e-5;
+
+/// What both map screens share: [map] with the pin over its centre, the
+/// search bar at the top, and at the bottom Google's label and the current
+/// location button above the [sheet]. [aside] moves the bars off the map.
+class _MapScaffold extends StatelessWidget {
+  const _MapScaffold({
+    required this.map,
+    required this.moving,
+    required this.aside,
+    required this.onTapMap,
+    required this.onSearch,
+    required this.onLocate,
+    required this.sheet,
+    this.gapBelowButton = TikumSpace.sm,
+  });
+
+  final Widget map;
+  final bool moving, aside;
+  final VoidCallback onTapMap, onSearch, onLocate;
+  final Widget? sheet;
+  final double gapBelowButton;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // The map stays interactive. Tap again to recover the same pin.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTapMap,
+            child: map,
+          ),
+          IgnorePointer(child: TikumCenteredMapPin(lifted: moving)),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            // On web the map is an HTML element that would take the
+            // clicks meant for the widgets drawn over it.
+            child: PointerInterceptor(
+              child: SafeArea(
+                bottom: false,
+                child: _StepAside(
+                  aside: aside,
+                  to: const Offset(0, -1.4),
+                  child: Padding(
+                    padding: TikumInsets.horizontal.copyWith(
+                      top: TikumSpace.sm,
+                    ),
+                    child: TikumMapSearchBar(
+                      onBack: () => context.pop(),
+                      onTap: onSearch,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: PointerInterceptor(
+              child: _StepAside(
+                aside: aside,
+                to: const Offset(0, 1),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: TikumInsets.horizontal.copyWith(
+                        bottom: gapBelowButton,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (!Env.hasMaps) _googleLabel(),
+                          const Spacer(),
+                          TikumIconButton(
+                            icon: TikumIcons.locate,
+                            semanticLabel: 'Use current location',
+                            onPressed: onLocate,
+                          ),
+                        ],
+                      ),
+                    ),
+                    ?sheet,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Non-modal map panels leave panning available outside their bounds.
 class _MapSheet extends StatefulWidget {
@@ -846,141 +873,69 @@ class _HomeAreaMapScreenState extends ConsumerState<HomeAreaMapScreen> {
     final error = async.retrying ? null : async.error;
     final muted13 = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // The map stays interactive. Tap again to recover the same pin.
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _sheetHidden = !_sheetHidden),
-            child: _mapView(context),
-          ),
-          IgnorePointer(
-            child: Center(
-              child: Transform.translate(
-                offset: Offset(
-                  0,
-                  TikumMapPin.height / 2 - TikumMapPin.tipOffset.dy,
-                ),
-                child: TikumMapPin(lifted: _moving),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: PointerInterceptor(
-              child: SafeArea(
-                bottom: false,
-                child: _StepAside(
-                  aside: _moving && !_appMoves,
-                  to: const Offset(0, -1.4),
-                  child: Padding(
-                    padding: TikumInsets.horizontal.copyWith(
-                      top: TikumSpace.sm,
-                    ),
-                    child: TikumMapSearchBar(
-                      onBack: () => context.pop(),
-                      onTap: _openSearch,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: PointerInterceptor(
-              child: _StepAside(
-                aside: _moving && !_appMoves,
-                to: const Offset(0, 1),
+    return _MapScaffold(
+      map: _mapView(context),
+      moving: _moving,
+      aside: _moving && !_appMoves,
+      onTapMap: () => setState(() => _sheetHidden = !_sheetHidden),
+      onSearch: _openSearch,
+      onLocate: _useCurrentLocation,
+      sheet: _sheetHidden
+          ? null
+          : _MapSheet(
+              onDismiss: () => setState(() => _sheetHidden = true),
+              child: _mapPanel(
+                context,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: TikumInsets.horizontal.copyWith(
-                        bottom: TikumSpace.sm,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          if (!Env.hasMaps) _googleLabel(),
-                          const Spacer(),
-                          TikumIconButton(
-                            icon: TikumIcons.locate,
-                            semanticLabel: 'Use current location',
-                            onPressed: _useCurrentLocation,
-                          ),
-                        ],
+                    const TikumSheetHandle(),
+                    const SizedBox(height: TikumSpace.sm),
+                    Text(
+                      'Home area',
+                      style: TikumText.body12Medium.copyWith(
+                        color: context.colors.inkMuted,
                       ),
                     ),
-                    if (!_sheetHidden)
-                      _MapSheet(
-                        onDismiss: () => setState(() => _sheetHidden = true),
-                        child: _mapPanel(
-                          context,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const TikumSheetHandle(),
-                              const SizedBox(height: TikumSpace.sm),
-                              Text(
-                                'Home area',
-                                style: TikumText.body12Medium.copyWith(
-                                  color: context.colors.inkMuted,
-                                ),
-                              ),
-                              const SizedBox(height: TikumSpace.xs),
-                              Text(
-                                area != null
-                                    ? '${area.district}, ${area.city}'
-                                    : error != null
-                                    ? "Couldn't load the areas"
-                                    : async.hasValue
-                                    ? 'No area found here. Move the map.'
-                                    : 'Finding the area…',
-                                style: TikumText.title18Bold,
-                              ),
-                              const SizedBox(height: TikumSpace.xs),
-                              Text(
-                                error is TikumApiException
-                                    ? error.message
-                                    : 'We only save the area, not your exact '
-                                          'spot',
-                                style: muted13,
-                              ),
-                              const SizedBox(height: TikumSpace.lg),
-                              if (error != null)
-                                TikumButton(
-                                  label: 'Try again',
-                                  variant: TikumButtonVariant.secondary,
-                                  busy: async.isLoading,
-                                  onPressed: () => ref.invalidate(nearby),
-                                )
-                              else
-                                TikumButton(
-                                  label: 'Set as home area',
-                                  onPressed: area == null
-                                      ? null
-                                      : () => context.pop(area),
-                                ),
-                            ],
-                          ),
-                        ),
+                    const SizedBox(height: TikumSpace.xs),
+                    Text(
+                      area != null
+                          ? '${area.district}, ${area.city}'
+                          : error != null
+                          ? "Couldn't load the areas"
+                          : async.hasValue
+                          ? 'No area found here. Move the map.'
+                          : 'Finding the area…',
+                      style: TikumText.title18Bold,
+                    ),
+                    const SizedBox(height: TikumSpace.xs),
+                    Text(
+                      error is TikumApiException
+                          ? error.message
+                          : 'We only save the area, not your exact '
+                                'spot',
+                      style: muted13,
+                    ),
+                    const SizedBox(height: TikumSpace.lg),
+                    if (error != null)
+                      TikumButton(
+                        label: 'Try again',
+                        variant: TikumButtonVariant.secondary,
+                        busy: async.isLoading,
+                        onPressed: () => ref.invalidate(nearby),
+                      )
+                    else
+                      TikumButton(
+                        label: 'Set as home area',
+                        onPressed: area == null
+                            ? null
+                            : () => context.pop(area),
                       ),
                   ],
                 ),
               ),
             ),
-          ),
-        ],
-      ),
     );
   }
 }

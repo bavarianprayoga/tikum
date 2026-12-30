@@ -129,6 +129,7 @@ class _OfflineUploader implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
+    UploadProgress? onProgress,
   }) async {
     uploads++;
     await gate?.future;

@@ -98,19 +98,15 @@ class _UserFriendsScreenState extends ConsumerState<UserFriendsScreen> {
       ];
     }
 
-    final q = _query.trim().toLowerCase().replaceFirst('@', '');
     final shown = [
       for (final f in friends)
-        if (q.isEmpty ||
-            f.user.name.toLowerCase().contains(q) ||
-            f.user.username.toLowerCase().contains(q))
-          f,
+        if (f.user.matches(_query)) f,
     ];
     if (shown.isEmpty) {
       return [
         TikumEmptyState(
           icon: TikumIcons.users,
-          title: q.isEmpty
+          title: _query.trim().replaceFirst('@', '').isEmpty
               ? 'No friends to show'
               : 'No friends match "${_query.trim()}"',
         ),

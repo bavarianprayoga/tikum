@@ -72,6 +72,7 @@ class _FakeUploader implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
+    UploadProgress? onProgress,
   }) async {
     uploads.add({'purpose': purpose, ...fields});
     return '${fields['session_id']}/copy.jpg';

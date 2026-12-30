@@ -215,62 +215,38 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
                   // it for its first frames.
                   const Offstage(child: TikumIcon(TikumIcons.history)),
                 if (onNotifications != null)
-                  Semantics(
-                    button: true,
+                  TikumBarButton(
                     label: 'Notifications',
                     // The count, for a screen reader: "Notifications, 3
                     // unread".
                     value: unreadCount > 0 ? '$unreadCount unread' : null,
-                    // excludeSemantics drops the InkWell's own action, here
-                    // and in every control of these bars.
                     onTap: onNotifications,
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: onNotifications,
-                      customBorder: const CircleBorder(),
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: _Shake(
-                              count: unreadCount,
-                              pivot: Alignment.topCenter,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  const TikumIcon(TikumIcons.bell),
-                                  // Grows to the right with more digits.
-                                  Positioned(
-                                    top: -7,
-                                    left: 13,
-                                    child: _CountBadge(unreadCount),
-                                  ),
-                                ],
-                              ),
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: _Shake(
+                        count: unreadCount,
+                        pivot: Alignment.topCenter,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            const TikumIcon(TikumIcons.bell),
+                            // Grows to the right with more digits.
+                            Positioned(
+                              top: -7,
+                              left: 13,
+                              child: _CountBadge(unreadCount),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 if (onProfile != null)
-                  Semantics(
-                    button: true,
+                  TikumBarButton(
                     label: 'Profile',
                     onTap: onProfile,
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: onProfile,
-                      customBorder: const CircleBorder(),
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(child: _avatar(context)),
-                      ),
-                    ),
+                    child: _avatar(context),
                   ),
               ],
             ),
@@ -311,20 +287,10 @@ class TikumTopBar extends StatelessWidget implements PreferredSizeWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Semantics(
-                    button: true,
+                  TikumBarButton(
                     label: 'Back',
                     onTap: onBack,
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: onBack,
-                      customBorder: const CircleBorder(),
-                      child: const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(child: TikumIcon(TikumIcons.chevronLeft)),
-                      ),
-                    ),
+                    child: const TikumIcon(TikumIcons.chevronLeft),
                   ),
                   const SizedBox(width: 4),
                 ],
@@ -474,7 +440,7 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final String? subtitle;
 
-  /// The action's text, or what a screen reader calls [actionIcon].
+  /// What a screen reader calls [actionIcon].
   final String? actionLabel;
   final TikumHeaderLeading leading;
   final VoidCallback? onLeading, onAction;
@@ -498,39 +464,11 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
         label: 'More options',
         actions: actionMenu,
       );
-    } else if (actionLabel != null && actionIcon == null) {
-      action = Semantics(
-        button: true,
-        child: InkWell(
-          onTap: onAction,
-          borderRadius: BorderRadius.circular(8),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Center(
-                widthFactor: 1,
-                child: Text(actionLabel!, style: TikumText.body14Medium),
-              ),
-            ),
-          ),
-        ),
-      );
     } else if (actionIcon != null) {
-      action = Semantics(
-        button: true,
-        label: actionLabel,
+      action = TikumBarButton(
+        label: actionLabel!,
         onTap: onAction,
-        excludeSemantics: true,
-        child: InkWell(
-          onTap: onAction,
-          customBorder: const CircleBorder(),
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Center(child: TikumIcon(actionIcon!)),
-          ),
-        ),
+        child: TikumIcon(actionIcon!),
       );
     }
 
@@ -546,56 +484,39 @@ class TikumPageHeader extends StatelessWidget implements PreferredSizeWidget {
             padding: const EdgeInsets.only(left: 4, right: 4),
             child: Row(
               children: [
-                Semantics(
-                  button: true,
+                TikumBarButton(
                   label: isBack ? 'Back' : 'Close',
                   onTap: leave,
-                  excludeSemantics: true,
-                  child: InkWell(
-                    onTap: leave,
-                    customBorder: const CircleBorder(),
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: TikumIcon(
-                          isBack ? TikumIcons.chevronLeft : TikumIcons.x,
-                        ),
-                      ),
-                    ),
+                  child: TikumIcon(
+                    isBack ? TikumIcons.chevronLeft : TikumIcons.x,
                   ),
                 ),
                 Expanded(
-                  child: Padding(
-                    // Centred in the 53px row instead of 14px padding; larger
-                    // text makes the row taller ([tikumBarSize]).
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TikumText.title20,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TikumText.title20,
+                        ),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TikumText.body12.copyWith(
+                            color: context.colors.inkMuted,
                           ),
                         ),
-                        if (subtitle != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TikumText.body12.copyWith(
-                              color: context.colors.inkMuted,
-                            ),
-                          ),
-                        ],
                       ],
-                    ),
+                    ],
                   ),
                 ),
                 ?action,
@@ -838,4 +759,36 @@ class TikumTabBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A round 48 px tap area with [child] in its centre, as in the bars above.
+class TikumBarButton extends StatelessWidget {
+  const TikumBarButton({
+    super.key,
+    required this.label,
+    this.value,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final String? value;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    value: value,
+    // excludeSemantics drops the InkWell's own action, here and in every
+    // control of these bars.
+    onTap: onTap,
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: SizedBox.square(dimension: 48, child: Center(child: child)),
+    ),
+  );
 }

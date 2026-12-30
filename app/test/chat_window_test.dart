@@ -46,7 +46,7 @@ void _expectInView(WidgetTester tester, String text) {
 ChatServer _readServer(int count) => ChatServer(count)..readBy('u-alvin');
 
 void main() {
-  // Audit finding 8: every jump went towards older messages, so one to a
+  // Every jump went towards older messages, so one to a
   // newer message ran to the oldest and stopped there.
   testWidgets('the pinned message is found below what is on screen', (
     tester,

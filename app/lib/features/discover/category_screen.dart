@@ -54,33 +54,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     if (text.trim().isEmpty && _query.q != null) _setKeyword('');
   }
 
-  /// The id of [CategoryScreen.slug] (GET /sessions filters by
-  /// `category_id`), or null until the categories have loaded.
-  int? _categoryId() {
-    final categories = ref.watch(categoriesProvider);
-    if (categories.hasValue) {
-      for (final c in categories.requireValue) {
-        if (c.slug == widget.slug) return c.id;
-      }
-    }
-    return null;
-  }
-
-  String _categoryName() {
-    final categories = ref.watch(categoriesProvider);
-    if (categories.hasValue) {
-      for (final c in categories.requireValue) {
-        if (c.slug == widget.slug) return c.name;
-      }
-    }
-    return widget.slug;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final name = _categoryName();
-    final categoryId = _categoryId();
     final categories = ref.watch(categoriesProvider);
+    // Null until the categories have loaded.
+    final category = categories.value
+        ?.where((c) => c.slug == widget.slug)
+        .firstOrNull;
+    final name = category?.name ?? widget.slug;
+    final categoryId = category?.id;
     // The search waits for the category id.
     final search = categoryId == null
         ? null
@@ -118,8 +100,6 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             onChanged: (query) => setState(() => _query = query),
           ),
           KeepPreviousResults(
-            // The count and the cards fade themselves in.
-            fadeFirst: false,
             queryKey: _query.copyWith(categoryId: categoryId),
             result: result,
             error: (error) => TikumLoadError(

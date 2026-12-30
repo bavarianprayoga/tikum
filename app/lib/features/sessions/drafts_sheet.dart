@@ -93,7 +93,7 @@ Future<bool> _deleteAfterUndo(
   }
 }
 
-class _CreateEntrySheet extends ConsumerStatefulWidget {
+class _CreateEntrySheet extends ConsumerWidget {
   const _CreateEntrySheet({
     required this.onNew,
     required this.onOpen,
@@ -107,17 +107,7 @@ class _CreateEntrySheet extends ConsumerStatefulWidget {
   final ValueChanged<String> onDeleted;
 
   @override
-  ConsumerState<_CreateEntrySheet> createState() => _CreateEntrySheetState();
-}
-
-class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
-  void _delete(Session draft) {
-    Navigator.of(context).pop();
-    widget.onDeleted(draft.id);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final removed = ref.watch(removedProvider);
     final drafts = [
       for (final d in ref.watch(draftsProvider).value ?? const <Session>[])
@@ -131,7 +121,7 @@ class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
           label: 'New session',
           onPressed: () {
             Navigator.of(context).pop();
-            widget.onNew();
+            onNew();
           },
         ),
         if (drafts.isNotEmpty) ...[
@@ -164,9 +154,12 @@ class _CreateEntrySheetState extends ConsumerState<_CreateEntrySheet> {
                           : null,
                       onTap: () {
                         Navigator.of(context).pop();
-                        widget.onOpen(drafts[i].id);
+                        onOpen(drafts[i].id);
                       },
-                      onDelete: () => _delete(drafts[i]),
+                      onDelete: () {
+                        Navigator.of(context).pop();
+                        onDeleted(drafts[i].id);
+                      },
                     ),
                   ],
                 ],

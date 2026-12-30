@@ -84,7 +84,6 @@ class LocalStore {
     );
   }
 
-  /// Deletes the copy of [key].
   Future<void> delete(String key) => _inTurn(key, () => _delete(_file(key)));
 
   /// The file kept as [key], whether or not it's there.

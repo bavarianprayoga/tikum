@@ -298,8 +298,6 @@ class Session {
   /// frame). Null for normal sessions, which use [tikumNow].
   final DateTime? sampleNow;
 
-  // Convenience getters.
-
   /// The moment the getters below compare against.
   DateTime get now => sampleNow ?? tikumNow();
 
@@ -373,7 +371,6 @@ class Session {
   bool get isJoined => myParticipationStatus == 'joined';
   bool get isPending => myParticipationStatus == 'pending';
 
-  /// A pending invitation for me.
   bool get isInvited => myInvitation?.isPending ?? false;
 
   /// My invitation expired (at the deadline, or when the session filled).

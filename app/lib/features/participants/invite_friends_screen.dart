@@ -77,13 +77,9 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
     final async = ref.watch(friendsProvider(widget.sessionId));
     final friends = async.value;
 
-    final q = _query.trim().toLowerCase();
     final shown = [
       for (final f in friends ?? const <FriendEntry>[])
-        if (q.isEmpty ||
-            f.user.name.toLowerCase().contains(q) ||
-            f.user.username.toLowerCase().contains(q))
-          f,
+        if (f.user.matches(_query)) f,
     ];
 
     final Widget? list;
@@ -102,7 +98,7 @@ class _InviteFriendsScreenState extends ConsumerState<InviteFriendsScreen> {
     } else if (shown.isEmpty) {
       list = TikumEmptyState(
         icon: TikumIcons.users,
-        title: q.isNotEmpty
+        title: _query.trim().isNotEmpty
             ? 'No friends match "${_query.trim()}"'
             : ref.watch(friendsListProvider).value?.isEmpty ?? false
             ? 'No friends yet'

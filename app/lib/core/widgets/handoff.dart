@@ -277,18 +277,16 @@ List<Widget> handoffChildren({
 ];
 
 /// [handoffChildren] of the list under a segmented control: when [tab]
-/// changes, the first [head] slide with the pill ([TikumTabSwitcher]).
+/// changes, the first ones slide with the pill ([TikumTabSwitcher]).
 List<Widget> tabListChildren({
   required int tab,
   required Widget skeleton,
   required List<Widget>? children,
-  int head = 24,
   bool fadeChild = true,
 }) {
   final [first, ...rest] = handoffChildren(
     skeleton: skeleton,
     children: children,
-    head: head,
     fadeChild: fadeChild,
   );
   return [TikumTabSwitcher(tab: tab, child: first), ...rest];

@@ -23,7 +23,6 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 SampleBackend fileBackedBackend() =>
     SampleBackend(loadAsset: (key) async => File(key).readAsStringSync());
 
-/// A [TikumApi] on [fileBackedBackend].
 TikumApi fileBackedApi() => TikumApi(backend: fileBackedBackend());
 
 /// The device store as `main()` opens it, on whatever

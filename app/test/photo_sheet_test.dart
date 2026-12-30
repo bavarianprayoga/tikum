@@ -37,6 +37,7 @@ class _FakeUploader implements MediaUploader {
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
+    UploadProgress? onProgress,
   }) async {
     uploads.add(media);
     return 'u-alvin/new.jpg';

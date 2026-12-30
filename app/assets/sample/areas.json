@@ -11,7 +11,7 @@
   {"id": 10, "name": "Tebet", "district": "Tebet", "district_code": "31.74.01", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
   {"id": 11, "name": "Ciputat", "district": "Ciputat", "district_code": "36.74.04", "city": "Tangerang Selatan", "city_label": "South Tangerang"},
   {"id": 12, "name": "Cilandak", "district": "Cilandak", "district_code": "31.74.06", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
-  {"id": 13, "name": "Cipulir", "district": "Kebayoran Lama", "district_code": "31.74.05", "city": "Jakarta Selatan", "city_label": "South Jakarta", "near_ids": [13, 14, 15, 16, 17, 18]},
+  {"id": 13, "name": "Cipulir", "district": "Kebayoran Lama", "district_code": "31.74.05", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
   {"id": 14, "name": "Grogol Selatan", "district": "Kebayoran Lama", "district_code": "31.74.05", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
   {"id": 15, "name": "Kebayoran Lama Utara", "district": "Kebayoran Lama", "district_code": "31.74.05", "city": "Jakarta Selatan", "city_label": "South Jakarta"},
   {"id": 16, "name": "Kebayoran Lama Selatan", "district": "Kebayoran Lama", "district_code": "31.74.05", "city": "Jakarta Selatan", "city_label": "South Jakarta"},

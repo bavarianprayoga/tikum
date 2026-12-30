@@ -57,7 +57,7 @@ final hasPastSessionsProvider = Provider<bool>((ref) {
   return list.any((s) => jakartaDay(_listedAt(s)).isBefore(today));
 });
 
-/// Row status from the session's state and the sample clock.
+/// Row status from the session's state.
 TikumListStatus listStatusOf(Session s) {
   if (s.isCancelled) return TikumListStatus.cancelled;
   if (s.isRescheduled) return TikumListStatus.rescheduled;

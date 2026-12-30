@@ -143,7 +143,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
             maxLength: 100,
           ),
           SizedBox(height: keyword == null ? TikumSpace.xl : TikumSpace.lg),
-          // Categories ↔ results crossfade (#10).
           AnimatedSwitcher(
             duration: TikumMotion.fadeOf(context, TikumMotion.crossFade),
             reverseDuration: TikumMotion.exitOf(context, TikumMotion.crossFade),
@@ -263,8 +262,6 @@ class _SearchResults extends ConsumerWidget {
     final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     return KeepPreviousResults(
-      // The count and the cards fade themselves in.
-      fadeFirst: false,
       queryKey: query,
       result: result,
       error: (error) => TikumLoadError(
@@ -325,7 +322,7 @@ class _SearchResults extends ConsumerWidget {
 /// Shows a session search [result] (5b, 5d). The first load shows
 /// [BrowseLoading]; while a new query or new filters load, the results
 /// last shown stay at 50% under a 2 px accent progress line, and the new
-/// results crossfade in (#28). Reloads and refreshes of the same query keep
+/// results crossfade in. Reloads and refreshes of the same query keep
 /// the results as before (the location arriving reloads the search), also
 /// when they fail.
 class KeepPreviousResults extends StatefulWidget {
@@ -335,12 +332,7 @@ class KeepPreviousResults extends StatefulWidget {
     required this.result,
     required this.data,
     required this.error,
-    this.fadeFirst = true,
   });
-
-  /// Whether the first results fade in over the skeleton here; false when
-  /// [data] fades its own parts in.
-  final bool fadeFirst;
 
   /// The query [result] answers (equal queries are the same results).
   final Object queryKey;
@@ -402,7 +394,8 @@ class _KeepPreviousResultsState extends State<KeepPreviousResults> {
     }
     return TikumHandoff(
       solid: !result.hasError,
-      fadeChild: widget.fadeFirst || result.hasError,
+      // The first results fade their own parts in.
+      fadeChild: result.hasError,
       skeleton: const BrowseLoading(layout: BrowseLoadingLayout.results),
       child: child == null
           ? null

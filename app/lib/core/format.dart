@@ -254,10 +254,7 @@ String? relativeDaySubtitle(DateTime time, {DateTime? now}) {
 }
 
 /// Query value for `date`: "2025-11-15".
-String dateParam(DateTime time) {
-  final j = toJakarta(time);
-  return '${j.year.toString().padLeft(4, '0')}-${_two(j.month)}-${_two(j.day)}';
-}
+String dateParam(DateTime time) => jakartaIso(time).substring(0, 10);
 
 /// "Good morning, Alvin" (05:00–10:59), "Good afternoon, Alvin"
 /// (11:00–17:59), "Good evening, Alvin" (otherwise), from [tikumNow].
@@ -422,8 +419,6 @@ String durationLabel(int seconds) {
   final s = seconds < 0 ? 0 : seconds;
   return '${s ~/ 60}:${_two(s % 60)}';
 }
-
-// ---------------------------------------------------------------- milestone 5
 
 /// Notification time: "now", "12m ago", "5h ago", "1d ago", "1w ago"
 /// (whole units, rounded down); times after now show "now".

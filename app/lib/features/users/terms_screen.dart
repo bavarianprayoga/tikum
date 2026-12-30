@@ -44,8 +44,7 @@ const List<(String, String)> _terms = [
   ('Contact', 'Questions go to the address under Help → Contact us.'),
 ];
 
-/// Terms & privacy policy ('/settings/terms'). Not in Figma: built from the
-/// existing system.
+/// Terms & privacy policy ('/settings/terms').
 class TermsScreen extends StatelessWidget {
   const TermsScreen({super.key});
 
@@ -86,7 +85,6 @@ class TermsScreen extends StatelessWidget {
   }
 }
 
-/// Title (PJS SemiBold 16) and body (PJS Regular 14 Ink muted).
 class _Section extends StatelessWidget {
   const _Section({required this.title, required this.body});
 

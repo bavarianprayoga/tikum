@@ -146,13 +146,6 @@ Future<SessionQuery?> pickDate(BuildContext context, SessionQuery query) async {
     lastDate: first.add(const Duration(days: 90)),
     builder: (context, child) => Theme(
       data: Theme.of(context).copyWith(
-        colorScheme: Theme.of(context).colorScheme.copyWith(
-          brightness: Theme.of(context).brightness,
-          primary: context.colors.accent,
-          onPrimary: context.colors.onAccent,
-          surface: context.colors.surface,
-          onSurface: context.colors.ink,
-        ),
         datePickerTheme: DatePickerThemeData(
           backgroundColor: context.colors.surface,
         ),
@@ -290,11 +283,8 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   }
 
   TimeOfDay _parseTime(String hhmm) {
-    final parts = hhmm.split(':');
-    return TimeOfDay(
-      hour: int.tryParse(parts.first) ?? 0,
-      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
-    );
+    final [hour, minute] = hhmm.split(':').map(int.parse).toList();
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
   String _formatTime(TimeOfDay t) =>
@@ -744,9 +734,6 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   Widget build(BuildContext context) {
     // The area name shows once the districts have loaded.
     ref.listen(districtsProvider, (previous, next) => _syncFields());
-    // No result count: it would need a request on every filter change
-    // (app-structure.md § Discover).
-    const showLabel = 'Show sessions';
 
     final media = MediaQuery.of(context);
     return ConstrainedBox(
@@ -830,8 +817,13 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                       onPressed: _reset,
                     ),
                   ),
+                  // No result count: it would need a request on every
+                  // filter change (app-structure.md § Discover).
                   Expanded(
-                    child: TikumButton(label: showLabel, onPressed: _apply),
+                    child: TikumButton(
+                      label: 'Show sessions',
+                      onPressed: _apply,
+                    ),
                   ),
                 ],
               ),

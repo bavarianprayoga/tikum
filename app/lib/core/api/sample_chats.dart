@@ -7,7 +7,7 @@ const int maxAttachmentsPerMessage = 10;
 /// attachments (also the Toast text of the attachment tray).
 const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 
-/// The chat part of [SampleBackend] (milestone 4): rows of `chat_rooms`,
+/// The chat part of [SampleBackend]: rows of `chat_rooms`,
 /// `chat_members`, `messages` and `message_attachments`, and the routes
 /// under /chats.
 ///
@@ -17,22 +17,17 @@ const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 ///   real `messages` table has no such column yet.
 /// - `message_attachments.duration_seconds`: video length ("0:12"). In sample
 ///   mode a video's `file_path` is a bundled poster image.
-/// - `chat_rooms.request_context`: the line under a message request
-///   ("Requested Board Game Night"). The real API would derive it from the
-///   sessions both people share.
 /// - `chat_rooms.hidden_from_list`: a Figma state whose messages are dated
 ///   after the sample clock (archived Karaoke Night). It is left out of
-///   GET /chats but opens through GET /chats/for-session/s5 and /chats/{id}.
+///   GET /chats but opens through GET /chats/{id}.
 /// - `profiles.last_seen_seconds_ago` (people.json): how long before now
 ///   the person was last in the app, read at request time so the demo
 ///   stays "online" (Sari) or "last seen today" (Raka) on any clock. The
 ///   API stores `last_seen_at`.
 ///
-/// GET /chats/{id} and GET /chats/for-session/{session_id} are sample
-/// helpers: the real API can return the room inside GET /chats and
-/// chat_room_id inside GET /sessions/{id}. `chat_rooms.pinned_message_id`
-/// and the messages' `edited_at`, `is_forwarded`, `mentions` (user ids) and
-/// `mention_ranges` are kept on the rows.
+/// `chat_rooms.pinned_message_id` and the messages' `edited_at`,
+/// `is_forwarded`, `mentions` (user ids) and `mention_ranges` are kept on
+/// the rows.
 class _ChatStore {
   _ChatStore(
     this._b, {
@@ -60,8 +55,6 @@ class _ChatStore {
   DateTime _t(Object? value) => DateTime.parse(value as String);
 
   String _nowIso() => jakartaIso(tikumNow());
-
-  // ------------------------------------------------------------ routing
 
   Object? handle(
     String method,
@@ -134,7 +127,7 @@ class _ChatStore {
   _Row _room(String id) {
     final room = _findRoom(id);
     if (room == null || _member(id, _me) == null) {
-      throw TikumApiException(404, 'Not found: /chats/$id', code: 'NOT_FOUND');
+      throw _notFound('/chats/$id');
     }
     return room;
   }
@@ -178,7 +171,7 @@ class _ChatStore {
   bool _hiddenFromMe(_Row m) =>
       hides.any((h) => h['message_id'] == m['id'] && h['user_id'] == _me);
 
-  /// A message of the room ([kind] text unless null), or 404.
+  /// A message of the room, not a system one when [textOnly], or 404.
   _Row _messageIn(String roomId, String messageId, {bool textOnly = true}) {
     final m = messages
         .where(
@@ -189,11 +182,7 @@ class _ChatStore {
         )
         .firstOrNull;
     if (m == null) {
-      throw TikumApiException(
-        404,
-        'Not found: /chats/$roomId/messages/$messageId',
-        code: 'NOT_FOUND',
-      );
+      throw _notFound('/chats/$roomId/messages/$messageId');
     }
     return m;
   }
@@ -219,6 +208,20 @@ class _ChatStore {
         403,
         "You can't message this person.",
         code: 'MESSAGE_NOT_ALLOWED',
+      );
+    }
+  }
+
+  /// Sending, editing, pinning and reacting: not in an archived chat, to
+  /// someone I blocked, or after a declined request.
+  void _checkCanSend(_Row room) {
+    _checkWritable(room);
+    _checkNotBlocker(room);
+    if (room['request_status'] == 'declined') {
+      throw const TikumApiException(
+        403,
+        'This message request was declined.',
+        code: 'MESSAGE_REQUEST_DECLINED',
       );
     }
   }
@@ -313,6 +316,11 @@ class _ChatStore {
     };
   }
 
+  List<String> _mediaTypes(_Row m) => [
+    for (final a in _attachmentsOf(m['id'] as String))
+      a['media_type'] as String,
+  ];
+
   /// Message `reply_to`: the quoted message as it is now.
   _Row? _quoteJson(_Row m) {
     final quoted = messages
@@ -324,12 +332,7 @@ class _ChatStore {
       'id': quoted['id'],
       'sender': _b._summaryJson(quoted['sender_id'] as String),
       'content': unsent ? null : quoted['content'],
-      'media_types': unsent
-          ? const <String>[]
-          : [
-              for (final a in _attachmentsOf(quoted['id'] as String))
-                a['media_type'] as String,
-            ],
+      'media_types': unsent ? const <String>[] : _mediaTypes(quoted),
       'unsent_at': quoted['unsent_at'],
       'is_removed': quoted['is_removed'] == true,
       'location': unsent ? null : quoted['location'],
@@ -413,10 +416,7 @@ class _ChatStore {
       'id': m['id'],
       'sender': _b._summaryJson(m['sender_id'] as String),
       'content': m['content'],
-      'media_types': [
-        for (final a in _attachmentsOf(m['id'] as String))
-          a['media_type'] as String,
-      ],
+      'media_types': _mediaTypes(m),
       'location': m['location'],
     };
   }
@@ -433,12 +433,7 @@ class _ChatStore {
       'event': _event(m),
       'subject_name': subject == null ? null : _b._summaryJson(subject)['name'],
       'content': isSystem || unsent ? null : m['content'],
-      'media_types': unsent
-          ? const <String>[]
-          : [
-              for (final a in _attachmentsOf(m['id'] as String))
-                a['media_type'] as String,
-            ],
+      'media_types': unsent ? const <String>[] : _mediaTypes(m),
       'sent_at': m['sent_at'],
       'unsent_at': m['unsent_at'],
       'is_removed': m['is_removed'] == true,
@@ -568,11 +563,7 @@ class _ChatStore {
   /// GET /chats?filter=active|archived|requests (chats.md § GET /chats).
   List<_Row> _list(String filter) {
     if (!const {'active', 'archived', 'requests'}.contains(filter)) {
-      throw const TikumApiException(
-        400,
-        'filter must be active, archived or requests.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('filter must be active, archived or requests.');
     }
     final mine = rooms.where((r) {
       final id = r['id'] as String;
@@ -602,9 +593,7 @@ class _ChatStore {
 
   /// `unread_chat_count` of Me: active chats with unread messages.
   int unreadChatCount() =>
-      _list('active')
-          .where((r) => ((r['unread_count'] as num?)?.toInt() ?? 0) > 0)
-          .length;
+      _list('active').where((r) => (r['unread_count'] as int) > 0).length;
 
   /// `message_request_count` of Me: pending message requests to me, except
   /// from people I blocked.
@@ -659,28 +648,16 @@ class _ChatStore {
   _Row _create(_Row body) => switch (body['type']) {
     'direct' => _createDirect(body),
     'group' => _createGroup(body),
-    _ => throw const TikumApiException(
-      400,
-      'type must be direct or group.',
-      code: 'VALIDATION_FAILED',
-    ),
+    _ => throw _invalid('type must be direct or group.'),
   };
 
   _Row _createDirect(_Row body) {
     final userId = body['user_id'];
     if (userId is! String || userId.isEmpty || userId == _me) {
-      throw const TikumApiException(
-        400,
-        'user_id must be someone else.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('user_id must be someone else.');
     }
     if (_b._person(userId) == null) {
-      throw TikumApiException(
-        404,
-        'Not found: /users/$userId',
-        code: 'NOT_FOUND',
-      );
+      throw _notFound('/users/$userId');
     }
     final existing = rooms
         .where(
@@ -729,11 +706,7 @@ class _ChatStore {
         ids.length > 49 ||
         ids.toSet().length != ids.length ||
         ids.contains(_me)) {
-      throw const TikumApiException(
-        400,
-        'A group needs a name and 1-49 friends.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('A group needs a name and 1-49 friends.');
     }
     if (ids.any((id) => !_b._isFriend(id))) {
       throw const TikumApiException(
@@ -782,11 +755,7 @@ class _ChatStore {
         ids.length > 49 ||
         ids.toSet().length != ids.length ||
         ids.contains(_me)) {
-      throw const TikumApiException(
-        400,
-        'Add 1-49 friends to a group chat.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('Add 1-49 friends to a group chat.');
     }
     if (ids.any((u) => !_b._isFriend(u))) {
       throw const TikumApiException(
@@ -819,11 +788,7 @@ class _ChatStore {
     if (body.containsKey('is_muted')) {
       final muted = body['is_muted'];
       if (muted is! bool) {
-        throw const TikumApiException(
-          400,
-          'is_muted must be true or false.',
-          code: 'VALIDATION_FAILED',
-        );
+        throw _invalid('is_muted must be true or false.');
       }
       _myMember(room)['is_muted'] = muted;
     }
@@ -834,11 +799,7 @@ class _ChatStore {
           name is! String ||
           name.trim().isEmpty ||
           name.trim().length > 50) {
-        throw const TikumApiException(
-          400,
-          'Only a group has a name (1-50 characters).',
-          code: 'VALIDATION_FAILED',
-        );
+        throw _invalid('Only a group has a name (1-50 characters).');
       }
       room['name'] = name.trim();
     }
@@ -846,10 +807,8 @@ class _ChatStore {
       final value = body['request_status'];
       if (!_requestFromOther(room) ||
           (value != 'accepted' && value != 'declined')) {
-        throw const TikumApiException(
-          400,
+        throw _invalid(
           'request_status is accepted or declined, by the recipient.',
-          code: 'VALIDATION_FAILED',
         );
       }
       if (room['request_status'] != 'pending') {
@@ -875,11 +834,7 @@ class _ChatStore {
         (archive != null && archive is! bool) ||
         (pin == true && archive == true) ||
         !_inMessages(room)) {
-      throw const TikumApiException(
-        400,
-        "This chat can't be pinned or archived.",
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid("This chat can't be pinned or archived.");
     }
     final me = _myMember(room);
     if (pin == true && me['pinned_at'] == null) {
@@ -920,11 +875,7 @@ class _ChatStore {
         params['around'] != null ||
         limit < 1 ||
         limit > 50) {
-      throw const TikumApiException(
-        400,
-        'q is 2-100 characters, without after or around.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('q is 2-100 characters, without after or around.');
     }
     var matches = _roomMessages(id)
         .where(
@@ -955,11 +906,7 @@ class _ChatStore {
     _room(id);
     final limit = int.tryParse(params['limit'] ?? '') ?? 30;
     if (limit < 1 || limit > 60) {
-      throw const TikumApiException(
-        400,
-        'limit is 1-60.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('limit is 1-60.');
     }
     final all = [
       for (final m in _roomMessages(id).reversed)
@@ -996,11 +943,7 @@ class _ChatStore {
     if ([before, after, around].nonNulls.length > 1 ||
         limit < 1 ||
         limit > 100) {
-      throw const TikumApiException(
-        400,
-        'Use one of before, after and around; limit is 1-100.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('Use one of before, after and around; limit is 1-100.');
     }
     if (around != null) {
       final i = all.indexWhere((m) => m['id'] == around);
@@ -1021,21 +964,13 @@ class _ChatStore {
     if (after != null) {
       final i = all.indexWhere((m) => m['id'] == after);
       if (i < 0) {
-        throw const TikumApiException(
-          400,
-          'Unknown after.',
-          code: 'VALIDATION_FAILED',
-        );
+        throw _invalid('Unknown after.');
       }
       page = all.sublist(i + 1);
     } else if (before != null) {
       final i = all.indexWhere((m) => m['id'] == before);
       if (i < 0) {
-        throw const TikumApiException(
-          400,
-          'Unknown before.',
-          code: 'VALIDATION_FAILED',
-        );
+        throw _invalid('Unknown before.');
       }
       page = all.sublist(0, i).reversed.toList();
     } else {
@@ -1065,11 +1000,7 @@ class _ChatStore {
         lng.abs() > 180 ||
         (name?.length ?? 0) > 100 ||
         (address?.length ?? 0) > 200) {
-      throw const TikumApiException(
-        400,
-        'Invalid location.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('Invalid location.');
     }
     return {
       'lat': lat.toDouble(),
@@ -1084,28 +1015,16 @@ class _ChatStore {
     final room = _room(id);
     final messageId = body['id'];
     if (messageId is! String || messageId.isEmpty) {
-      throw const TikumApiException(
-        400,
-        'id (a UUID) is required.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('id (a UUID) is required.');
     }
     final rawContent = body['content'];
     final content = rawContent is String ? rawContent.trim() : '';
     final rawAttachments = body['attachments'] ?? const <Object?>[];
     if (rawAttachments is! List) {
-      throw const TikumApiException(
-        400,
-        'attachments must be a list.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('attachments must be a list.');
     }
     if (rawAttachments.length > maxAttachmentsPerMessage) {
-      throw const TikumApiException(
-        400,
-        tooManyAttachmentsMessage,
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid(tooManyAttachmentsMessage);
     }
     final items = <_Row>[];
     for (final raw in rawAttachments) {
@@ -1119,11 +1038,7 @@ class _ChatStore {
           (mediaType == 'video' &&
               duration != null &&
               duration > maxVideoSeconds)) {
-        throw const TikumApiException(
-          400,
-          'Invalid attachment.',
-          code: 'VALIDATION_FAILED',
-        );
+        throw _invalid('Invalid attachment.');
       }
       items.add({
         'file_path': filePath,
@@ -1136,18 +1051,10 @@ class _ChatStore {
     }
     final location = _location(body['location']);
     if (location != null && items.isNotEmpty) {
-      throw const TikumApiException(
-        400,
-        "A location can't have attachments.",
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid("A location can't have attachments.");
     }
     if (content.isEmpty && items.isEmpty && location == null) {
-      throw const TikumApiException(
-        400,
-        'Write a message or add a photo or video.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('Write a message or add a photo or video.');
     }
     // A retried id answers the stored message.
     final stored = messages.where((m) => m['id'] == messageId).firstOrNull;
@@ -1161,21 +1068,7 @@ class _ChatStore {
       }
       return _messageJson(stored);
     }
-    if (_archived(room)) {
-      throw const TikumApiException(
-        409,
-        'This chat is archived and read-only.',
-        code: 'CHAT_ARCHIVED',
-      );
-    }
-    _checkNotBlocker(room);
-    if (room['request_status'] == 'declined') {
-      throw const TikumApiException(
-        403,
-        'This message request was declined.',
-        code: 'MESSAGE_REQUEST_DECLINED',
-      );
-    }
+    _checkCanSend(room);
     final replyToId = body['reply_to_id'];
     if (replyToId != null) {
       final quoted = messages
@@ -1188,20 +1081,12 @@ class _ChatStore {
           )
           .firstOrNull;
       if (quoted == null) {
-        throw const TikumApiException(
-          400,
-          "You can't reply to that message.",
-          code: 'VALIDATION_FAILED',
-        );
+        throw _invalid("You can't reply to that message.");
       }
     }
     final forwarded = body['is_forwarded'];
     if (forwarded != null && forwarded is! bool) {
-      throw const TikumApiException(
-        400,
-        'is_forwarded must be true or false.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('is_forwarded must be true or false.');
     }
     final mentions = _mentionIds(room, body['mentions']);
     final now = _nowIso();
@@ -1246,19 +1131,9 @@ class _ChatStore {
         )
         .firstOrNull;
     if (m == null) {
-      throw TikumApiException(
-        404,
-        'Not found: /chats/$id/messages/$messageId',
-        code: 'NOT_FOUND',
-      );
+      throw _notFound('/chats/$id/messages/$messageId');
     }
-    if (_archived(room)) {
-      throw const TikumApiException(
-        409,
-        'This chat is archived and read-only.',
-        code: 'CHAT_ARCHIVED',
-      );
-    }
+    _checkWritable(room);
     if (m['unsent_at'] == null) {
       m['unsent_at'] = _nowIso();
       m['content'] = null;
@@ -1283,10 +1158,8 @@ class _ChatStore {
   /// chat. 400 VALIDATION_FAILED otherwise.
   List<String> _mentionIds(_Row room, Object? raw) {
     if (raw == null) return const [];
-    const invalid = TikumApiException(
-      400,
+    final invalid = _invalid(
       'mentions must be up to 20 other members of a group or session chat.',
-      code: 'VALIDATION_FAILED',
     );
     if (raw is! List) throw invalid;
     final ids = [for (final u in raw) '$u'];
@@ -1317,21 +1190,9 @@ class _ChatStore {
         )
         .firstOrNull;
     if (m == null) {
-      throw TikumApiException(
-        404,
-        'Not found: /chats/$id/messages/$messageId',
-        code: 'NOT_FOUND',
-      );
+      throw _notFound('/chats/$id/messages/$messageId');
     }
-    _checkWritable(room);
-    _checkNotBlocker(room);
-    if (room['request_status'] == 'declined') {
-      throw const TikumApiException(
-        403,
-        'This message request was declined.',
-        code: 'MESSAGE_REQUEST_DECLINED',
-      );
-    }
+    _checkCanSend(room);
     final closes = _t(m['sent_at']).add(const Duration(minutes: 15));
     if (!tikumNow().isBefore(closes)) {
       throw const TikumApiException(
@@ -1345,11 +1206,7 @@ class _ChatStore {
     final hasMedia =
         _attachmentsOf(messageId).isNotEmpty || m['location'] != null;
     if (content.length > 4000 || (content.isEmpty && !hasMedia)) {
-      throw const TikumApiException(
-        400,
-        'Write a message of up to 4000 characters.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('Write a message of up to 4000 characters.');
     }
     final stored = (m['content'] as String?) ?? '';
     if (content != stored) {
@@ -1389,21 +1246,9 @@ class _ChatStore {
         )
         .firstOrNull;
     if (m == null) {
-      throw TikumApiException(
-        404,
-        'Not found: /chats/$id/messages/$messageId',
-        code: 'NOT_FOUND',
-      );
+      throw _notFound('/chats/$id/messages/$messageId');
     }
-    _checkWritable(room);
-    _checkNotBlocker(room);
-    if (room['request_status'] == 'declined') {
-      throw const TikumApiException(
-        403,
-        'This message request was declined.',
-        code: 'MESSAGE_REQUEST_DECLINED',
-      );
-    }
+    _checkCanSend(room);
     if (room['pinned_message_id'] == messageId) return null;
     room['pinned_message_id'] = messageId;
     if (room['type'] != 'direct') {
@@ -1434,30 +1279,14 @@ class _ChatStore {
   /// member, replacing another emoji (chats.md § Reactions). 204.
   Object? _react(String id, String messageId, Object? emoji) {
     if (emoji is! String || !reactionEmojis.contains(emoji)) {
-      throw const TikumApiException(
-        400,
-        'Pick one of the six reactions.',
-        code: 'VALIDATION_FAILED',
-      );
+      throw _invalid('Pick one of the six reactions.');
     }
     final room = _room(id);
     final m = _messageIn(id, messageId);
     if (m['unsent_at'] != null) {
-      throw TikumApiException(
-        404,
-        'Not found: /chats/$id/messages/$messageId',
-        code: 'NOT_FOUND',
-      );
+      throw _notFound('/chats/$id/messages/$messageId');
     }
-    _checkWritable(room);
-    _checkNotBlocker(room);
-    if (room['request_status'] == 'declined') {
-      throw const TikumApiException(
-        403,
-        'This message request was declined.',
-        code: 'MESSAGE_REQUEST_DECLINED',
-      );
-    }
+    _checkCanSend(room);
     final mine = reactions
         .where((r) => r['message_id'] == messageId && r['user_id'] == _me)
         .firstOrNull;

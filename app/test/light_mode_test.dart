@@ -203,7 +203,6 @@ void main() {
             _contrast(palette.accentOnInk, palette.ink),
             greaterThanOrEqualTo(4.5),
           );
-          // The read tick on my chat bubble (the accent).
           expect(
             _contrast(palette.readTickOnAccent, palette.accent),
             greaterThanOrEqualTo(3),

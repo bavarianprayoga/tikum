@@ -173,7 +173,7 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Undo'));
-    // Undo reveals the bubble when the toast has closed (bug fix B1).
+    // Undo reveals the bubble when the toast has closed.
     await tester.pumpAndSettle();
     expect(_bubble, findsOneWidget);
   });

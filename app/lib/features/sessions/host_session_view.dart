@@ -409,8 +409,6 @@ class SessionAbout extends StatelessWidget {
   );
 }
 
-// ---------------------------------------------------------------- reschedule
-
 /// Opens the reschedule sheet (10c). On success the new session replaces
 /// the current one. [initialStart] overrides the suggested start (one week
 /// later).
@@ -611,8 +609,6 @@ void closeSaved<T>(BuildContext context, T result) {
     navigator.removeRoute(route);
   }
 }
-
-// ---------------------------------------------------------------- cancel
 
 /// Opens the cancel dialog (10d); toasts "Session cancelled" on success.
 Future<void> showCancelSessionDialog(

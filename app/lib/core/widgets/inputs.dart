@@ -957,8 +957,7 @@ class _Segment extends StatelessWidget {
   }
 }
 
-/// Count pill drawn inline so inputs.dart does not depend on labels.dart.
-/// On the active (Accent) segment it inverts: onAccent fill, accent text.
+/// Count pill of a segment. On the active (Accent) segment it inverts: onAccent fill, accent text.
 /// One digit is a circle, more grow it into a pill. The number rolls when
 /// it changes ([TikumCountTicker]).
 class _CountPill extends StatelessWidget {

@@ -701,7 +701,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     for (final timer in _typing.values) {
       timer.cancel();
     }
-    _typing.clear();
     _typingIds.dispose();
     _lastSeenTimer?.cancel();
     _highlightTimer?.cancel();
@@ -1318,10 +1317,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (r.users.where((u) => u.id != meId).length +
                 (r.emoji == mine ? 1 : 0)
             case final n when n > 0)
-          TikumReactionCount(r.emoji, n, mine: r.emoji == mine),
+          TikumReactionCount(r.emoji, n),
     ];
     if (mine != null && !m.reactions.any((r) => r.emoji == mine)) {
-      counts.add(TikumReactionCount(mine, 1, mine: true));
+      counts.add(TikumReactionCount(mine, 1));
     }
     return counts;
   }
@@ -1667,7 +1666,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// Who reacted to [m]; my own row removes my reaction.
   void _openReactions(ChatRoom room, ChatMessage m, String meId) {
-    final canChange = !room.isReadOnly;
+    final canChange = !room.isArchived;
     showTikumSheet<void>(
       context,
       builder: (sheetContext) => TikumSheet(
@@ -1801,8 +1800,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     required bool last,
   }) {
     final unsent = m.isUnsent;
-    final canWrite = !room.isReadOnly && m.canQuote;
-    final canUnsend = m.isMine && !unsent && !room.isReadOnly;
+    final canWrite = !room.isArchived && m.canQuote;
+    final canUnsend = m.isMine && !unsent && !room.isArchived;
     final offers = _offers(room, m);
     // The copy keeps the reactions it was held with while the view closes.
     final reactions = _reactionCounts(m, meId);
@@ -1837,7 +1836,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final current = _current(m.id, write: true);
         if (current != null) _pickReaction(room, current, meId, emoji, from);
       },
-      // An unsent message only offers Delete for me.
       actions: [
         if (canWrite)
           TikumFocusAction(
@@ -1926,7 +1924,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final m = messages?.where((x) => x.id == id).firstOrNull;
     if (m == null || (m.isUnsent && !unsentOk)) return null;
     final room = ref.read(chatProvider(widget.chatId)).value;
-    if (write && (room == null || room.isReadOnly)) return null;
+    if (write && (room == null || room.isArchived)) return null;
     return m;
   }
 
@@ -1937,14 +1935,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   // ------------------------------------------------------------ edit, forward, pin
 
-  /// I blocked the other member of this direct chat (chats.md § Blocks).
-  bool _blockedIn(ChatRoom room) => room.otherUser?.isBlocked ?? false;
-
   /// I may pin and unpin in [room]: it isn't archived, and in a session
   /// chat I host the session (ChatRoom `is_host`, chats.md § Pinned
   /// message).
   bool _mayPin(ChatRoom room) =>
-      !room.isReadOnly && (!room.isSession || room.isHost);
+      !room.isArchived && (!room.isSession || room.isHost);
 
   /// Which of Edit, Forward and Pin / Unpin [m] offers, in the focus view
   /// and as screen reader actions alike. Edit: my text message for 15
@@ -1957,12 +1952,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ChatMessage m,
   ) {
     final text = m.kind == 'text' && !m.isUnsent;
-    final blocked = _blockedIn(room);
+    // I blocked the other member of this direct chat (chats.md § Blocks).
+    final blocked = room.otherUser?.isBlocked ?? false;
     final pinned = room.pinnedMessage?.id == m.id;
     return (
       edit:
           text &&
-          !room.isReadOnly &&
+          !room.isArchived &&
           !blocked &&
           !_hidden.contains(m.id) &&
           m.canEditAt(tikumNow()),
@@ -2183,27 +2179,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (mounted && _muted == mute) setState(() => _muted = null);
   }
 
-  void _confirmBlock(String userId, String name) {
-    showTikumDialog<void>(
-      context,
-      builder: (dialogContext) => TikumDialog(
-        title: 'Block $name?',
-        body: blockDialogMessage,
-        confirmLabel: 'Block',
-        onConfirm: () async {
-          Navigator.of(dialogContext).pop();
-          try {
-            await ref.read(socialActionsProvider).block(userId);
-          } on TikumApiException catch (e) {
-            if (mounted) showTikumToast(context, e.message);
-            return;
-          }
-          if (mounted) showTikumToast(context, '$name blocked');
-        },
-      ),
-    );
-  }
-
   /// "Unblock Bima?", or with [toSend] "Unblock Bima to send a message?"
   /// after the API refused a send or a reaction. Unblocking brings the
   /// composer back (the chat reloads); a message that wasn't
@@ -2288,7 +2263,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           value: () => _openMembers(room, meId),
         ),
       // chats.md: members of a group can add their friends.
-      if (room.isGroup && !room.isReadOnly)
+      if (room.isGroup && !room.isArchived)
         TikumMenuItem(
           icon: TikumIcons.userPlus,
           label: 'Add members',
@@ -2320,7 +2295,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           icon: TikumIcons.ban,
           label: 'Block $name',
           alert: true,
-          value: () => _confirmBlock(other.id, name),
+          value: () => confirmBlock(context, ref, other.id, name),
         ),
       ],
     ];
@@ -2545,7 +2520,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final quote = m.replyTo;
     final counts = reactions ?? _reactionCounts(m, meId);
     final group = !room.isDirect;
-    final canWrite = !room.isReadOnly && m.canQuote;
+    final canWrite = !room.isArchived && m.canQuote;
     final status = m.isMine && !m.isUnsent ? _statusOf(m) : null;
     final offers = live ? _offers(room, m) : null;
     void open() => _openMessageFocus(room, m, meId, first: first, last: last);
@@ -3066,9 +3041,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // The other person of a direct chat, when I blocked them: the composer
     // gives way to the Unblock bar (chats.md § Blocks).
     final blocked = other?.isBlocked ?? false;
-    // Typing replaces the status only, leaving session time visible.
-    // Header: typing wins; a direct chat then shows online / last seen
-    // when the other person shares it, else the room's own subtitle.
+    // Typing replaces the status only, leaving session time visible. Last
+    // seen shows only when the other person shares it.
     final lastSeen = room != null && room.isDirect
         ? lastSeenLabel(ref.watch(chatLastSeenProvider(widget.chatId)))
         : null;
@@ -3152,7 +3126,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 onCancelEdit: _cancelEdit,
                 editCanBeEmpty:
                     (editing?.hasMedia ?? false) || editing?.location != null,
-                readOnly: room.isReadOnly,
+                readOnly: room.isArchived,
                 onSend: _draft.preparing || _saving ? null : _send,
                 onAttach: _draft.preparing || editing != null
                     ? null
@@ -3181,7 +3155,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             },
           );
     final mentions =
-        !blocked && _suggestions.isNotEmpty && !(room?.isReadOnly ?? true)
+        !blocked && _suggestions.isNotEmpty && !(room?.isArchived ?? true)
         ? _mentionList(meId)
         : null;
 
@@ -3416,10 +3390,6 @@ class _Unread {
 
   final int count;
 }
-
-// ---------------------------------------------------------------------------
-// Sample media picker
-// ---------------------------------------------------------------------------
 
 /// Sample stand-in for the gallery (12p / 12q): a grid of bundled images
 /// with multi-select. Pops with the chosen items in selection order.

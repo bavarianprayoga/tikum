@@ -370,21 +370,10 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen>
                 ),
                 child: Row(
                   children: [
-                    Semantics(
-                      button: true,
+                    TikumBarButton(
                       label: 'Close search',
-                      excludeSemantics: true,
                       onTap: close,
-                      child: InkWell(
-                        onTap: close,
-                        customBorder: const CircleBorder(),
-                        child: const SizedBox.square(
-                          dimension: 48,
-                          child: Center(
-                            child: TikumIcon(TikumIcons.chevronLeft),
-                          ),
-                        ),
-                      ),
+                      child: const TikumIcon(TikumIcons.chevronLeft),
                     ),
                     Expanded(
                       child: TikumSearchField(

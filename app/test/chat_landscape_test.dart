@@ -69,7 +69,7 @@ class _FailingSearch implements ApiTransport {
 }
 
 void main() {
-  // R2-4: with the keyboard up the reply bar was a sliver, so it couldn't be
+  // With the keyboard up the reply bar was a sliver, so it couldn't be
   // read or cancelled while typing.
   for (final bar in ['reply', 'edit']) {
     testWidgets('in landscape the $bar bar is whole above the message box', (

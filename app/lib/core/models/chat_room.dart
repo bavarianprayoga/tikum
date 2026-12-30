@@ -108,20 +108,6 @@ class MessagePreview {
     final first = firstNameOf(name ?? '');
     return first.isEmpty ? null : first;
   }
-
-  Json toJson() => {
-    'id': id,
-    'sender_id': senderId,
-    'sender_name': senderName,
-    'event': event,
-    'subject_name': subjectName,
-    'content': content,
-    'media_types': mediaTypes,
-    'sent_at': timeToJson(sentAt),
-    'unsent_at': timeToJson(unsentAt),
-    'is_removed': isRemoved,
-    'location': location?.toJson(),
-  };
 }
 
 /// A member of a room in GET /chats/{id}: `{user, last_read_at}`.
@@ -137,25 +123,6 @@ class ChatMember {
 
   /// Drives read receipts; null for the recipient of a pending request.
   final DateTime? lastReadAt;
-}
-
-/// The RequestCard data of a message request to me.
-class ChatRequest {
-  const ChatRequest({
-    required this.sender,
-    required this.attendedText,
-    required this.message,
-    this.context,
-  });
-
-  final ProfileSummary sender;
-
-  /// "Attended 12 of 13" (empty: the API's ChatRoom carries no record).
-  final String attendedText;
-
-  /// The latest message.
-  final String message;
-  final String? context;
 }
 
 /// ChatRoom (objects.md § ChatRoom): the room and the caller's
@@ -310,9 +277,6 @@ class ChatRoom {
   bool get isDirect => type == 'direct';
   bool get isGroup => type == 'group';
 
-  /// Archived session chats are read-only; a chat I archived isn't.
-  bool get isReadOnly => isArchived;
-
   /// In the Inbox's Archived section.
   bool get inArchivedSection => isArchived || isArchivedForMe;
   bool get hasUnread => unreadCount > 0;
@@ -375,20 +339,8 @@ class ChatRoom {
     return m.myEventText ?? m.text;
   }
 
-  /// The RequestCard of a message request to me.
-  ChatRequest? get request {
-    final other = otherUser;
-    if (!isIncomingRequest || other == null) return null;
-    return ChatRequest(
-      sender: other,
-      attendedText: '',
-      message: lastMessage?.text ?? '',
-    );
-  }
-
-  /// Members' read positions: has someone else read up to [sentAt]?
-  bool readByOthers(DateTime sentAt, String myId) =>
-      readersOf(sentAt, myId).isNotEmpty;
+  /// Who sent a message request to me.
+  ProfileSummary? get requester => isIncomingRequest ? otherUser : null;
 
   /// The other members whose `last_read_at` reaches [sentAt], in member
   /// order (Message info's "Read by").

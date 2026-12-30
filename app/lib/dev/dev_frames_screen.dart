@@ -412,8 +412,7 @@ const _groups = <(String, List<_Frame>)>[
   ),
 ];
 
-/// Debug-only index of the milestone-2 to milestone-5 Figma frames.
-/// Tapping a row opens that frame's screen in the matching state.
+/// Debug-only index of the Figma frames. Tapping a row opens that frame's screen in the matching state.
 class DevFramesScreen extends StatelessWidget {
   const DevFramesScreen({super.key});
 
@@ -446,21 +445,13 @@ class _FrameRow extends StatelessWidget {
   final _Frame frame;
 
   void _open(BuildContext context) {
-    final route = frame.route;
-    if (route == null) return;
-    switch (frame.nav) {
-      case _FrameNav.push:
-        context.push(route);
-      case _FrameNav.go:
-        context.go(route);
-      case _FrameNav.none:
-        break;
-    }
+    final route = frame.route!;
+    frame.nav == _FrameNav.go ? context.go(route) : context.push(route);
   }
 
   @override
   Widget build(BuildContext context) {
-    final navigable = frame.nav != _FrameNav.none && frame.route != null;
+    final navigable = frame.nav != _FrameNav.none;
     final subtitle = frame.subtitle;
     return Semantics(
       button: navigable,

@@ -569,7 +569,6 @@ enum TikumRowKind {
   /// A message request.
   request,
 
-  /// A notification.
   notification,
 
   /// [TikumSessionListRow].

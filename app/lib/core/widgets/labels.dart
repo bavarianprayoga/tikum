@@ -7,26 +7,22 @@ import 'motion_widgets.dart';
 
 enum TikumTagStyle { strong, category, alert, outline, open, ongoing }
 
-/// Uppercase Barlow Condensed label. outline always renders Small; others
-/// Regular unless small = true.
+/// Uppercase Barlow Condensed label. outline renders Small, the others Regular.
 class TikumTag extends StatelessWidget {
   const TikumTag(
     this.label, {
     super.key,
     this.style = TikumTagStyle.strong,
     this.categorySlug,
-    this.small = false,
   });
 
   final String label;
   final TikumTagStyle style;
   final String? categorySlug;
-  final bool small;
 
   @override
   Widget build(BuildContext context) {
     final isOutline = style == TikumTagStyle.outline;
-    final isSmall = small || isOutline;
 
     final Color? fill;
     final Color textColor;
@@ -52,7 +48,7 @@ class TikumTag extends StatelessWidget {
         textColor = TikumColors.onColor;
     }
 
-    final textStyle = (isSmall ? TikumText.tag11 : TikumText.tag12).copyWith(
+    final textStyle = (isOutline ? TikumText.tag11 : TikumText.tag12).copyWith(
       color: textColor,
     );
 
@@ -63,7 +59,7 @@ class TikumTag extends StatelessWidget {
         border: isOutline ? Border.all(color: colors.borderStrong) : null,
       ),
       child: Padding(
-        padding: isSmall
+        padding: isOutline
             ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
             : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         child: Text(label.toUpperCase(), style: textStyle),
@@ -72,26 +68,22 @@ class TikumTag extends StatelessWidget {
   }
 }
 
-enum TikumBadgeTone { accent, ink }
-
 /// Count pill: a circle for one digit, a pill for more, "99+" past 99. It
 /// scales in when it first appears (short, enter) and its number rolls when
 /// it changes ([TikumCountTicker]).
 class TikumBadge extends StatelessWidget {
-  const TikumBadge(this.count, {super.key, this.tone = TikumBadgeTone.accent});
+  const TikumBadge(this.count, {super.key});
 
   final int count;
-  final TikumBadgeTone tone;
 
   @override
   Widget build(BuildContext context) {
-    final isAccent = tone == TikumBadgeTone.accent;
     final duration = TikumMotion.of(context, TikumMotion.short);
     final badge = ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: isAccent ? context.colors.accent : context.colors.ink,
+          color: context.colors.accent,
           borderRadius: BorderRadius.circular(9),
         ),
         child: Padding(
@@ -99,7 +91,7 @@ class TikumBadge extends StatelessWidget {
           child: TikumCountTicker(
             count > 99 ? '99+' : '$count',
             style: TikumText.body11Bold.copyWith(
-              color: isAccent ? context.colors.onAccent : context.colors.onInk,
+              color: context.colors.onAccent,
             ),
           ),
         ),
@@ -121,7 +113,7 @@ class TikumBadge extends StatelessWidget {
 /// [TikumAvatar.heroTag] of my own avatar, on Home and on my profile.
 const Object myAvatarHero = 'avatar/me';
 
-/// size must be one of 28, 36, 44, 72, 88. isSelf = Surface muted fill + Ink text.
+/// isSelf = Surface muted fill + Ink text.
 /// With [photoUrl] the photo fills the circle; the initials show without
 /// one, or when it fails to load.
 class TikumAvatar extends StatelessWidget {

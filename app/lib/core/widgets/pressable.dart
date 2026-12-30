@@ -1,12 +1,9 @@
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:material_ui/material_ui.dart';
 
 import '../motion.dart';
 
-/// How far a finger may travel before the press counts as a drag (Flutter's
-/// kTouchSlop).
-const double _touchSlop = 18;
-
-/// Sinks [child] to [scale] while a finger is on it (#7).
+/// Sinks [child] to [scale] while a finger is on it.
 ///
 /// Only listens to raw pointer events, so the child's own InkWell or
 /// GestureDetector still receives the tap. The press is released on pointer
@@ -89,7 +86,7 @@ class _TikumPressBuilderState extends State<TikumPressBuilder> {
       onPointerMove: (e) {
         final start = _downAt[e.pointer];
         if (start == null) return;
-        if ((e.position - start).distance > _touchSlop) {
+        if ((e.position - start).distance > kTouchSlop) {
           _update(() => _downAt.remove(e.pointer));
         }
       },

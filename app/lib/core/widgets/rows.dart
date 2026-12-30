@@ -14,9 +14,7 @@ import 'ticket.dart';
 const _tileRadius = BorderRadius.all(Radius.circular(14));
 const _cardRadius12 = BorderRadius.all(Radius.circular(12));
 
-// ---------------------------------------------------------------------------
-// Category tile and interest row
-// ---------------------------------------------------------------------------
+// Category tile and interest row.
 
 /// Shared 80px tile: category photo (112 wide, 4px colour strip on its left),
 /// vertical perforation, label + activities.
@@ -231,9 +229,7 @@ class TikumInterestRow extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Date header, user row, approve buttons
-// ---------------------------------------------------------------------------
+// Date header, user row, approve buttons.
 
 /// Group header in the Sessions list: "Today" + optional "Fri 14 Nov".
 class TikumDateHeader extends StatelessWidget {
@@ -461,10 +457,6 @@ class _CircleAction extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Stat
-// ---------------------------------------------------------------------------
-
 /// Profile number. Plain: Barlow Condensed 28 value over its label, both
 /// centred. Card: Surface muted box,
 /// PJS Bold 20 value, centred; with [onTap] a chevron after the label says
@@ -562,10 +554,6 @@ class TikumStat extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Distance slider
-// ---------------------------------------------------------------------------
-
 /// 1 to 20 km slider. A "10 km" bubble grows out of the thumb while
 /// dragging. Pulled past an end, the thumb stretches with growing
 /// resistance and springs back on release, at the finger's speed
@@ -600,10 +588,7 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider>
 
   /// How far the thumb is past an end: below 0 on the left, above on the
   /// right. Runs back to 0 on release.
-  late final AnimationController _give = AnimationController.unbounded(
-    vsync: this,
-    value: 0,
-  );
+  late final _give = AnimationController.unbounded(vsync: this);
 
   @override
   void dispose() {
@@ -611,9 +596,10 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider>
     super.dispose();
   }
 
-  int get _value => widget.valueKm
-      .clamp(TikumDistanceSlider.minKm, TikumDistanceSlider.maxKm)
-      .toInt();
+  int get _value => widget.valueKm.clamp(
+    TikumDistanceSlider.minKm,
+    TikumDistanceSlider.maxKm,
+  );
 
   /// How far the finger is past an end, as [_give] is.
   double _past = 0;
@@ -648,12 +634,7 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider>
     );
   }
 
-  void _step(int delta) {
-    final next = (_value + delta)
-        .clamp(TikumDistanceSlider.minKm, TikumDistanceSlider.maxKm)
-        .toInt();
-    if (next != _value) widget.onChanged?.call(next);
-  }
+  void _step(int delta) => widget.onChanged?.call(_value + delta);
 
   /// The track, the thumb and the bubble, with the thumb [give] px past its
   /// place.
@@ -813,9 +794,7 @@ class _TikumDistanceSliderState extends State<TikumDistanceSlider>
   }
 }
 
-// ---------------------------------------------------------------------------
-// Radio row, nav card
-// ---------------------------------------------------------------------------
+// Radio row, nav card.
 
 /// 45px option row with a 20px radio and a label; 1px Border bottom line.
 class TikumRadioRow extends StatelessWidget {

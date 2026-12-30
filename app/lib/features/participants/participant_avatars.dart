@@ -1,27 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart' show dayTimeLabel;
-import '../../core/models/models.dart' show Session;
+import '../../core/models/models.dart' show Session, categoryActivities;
 import '../../core/theme.dart';
 
 /// Avatar fills for people lists (participants, attendance, friends). Same
 /// palette and hash as the session details participants strip, so a person
 /// keeps one colour across screens.
 final List<Color> _palette = [
-  for (final slug in const [
-    'sports',
-    'games',
-    'automotive',
-    'food_drinks',
-    'entertainment',
-    'creative_learning',
-    'others',
-  ])
-    TikumColors.category(slug),
+  for (final slug in categoryActivities.keys) TikumColors.category(slug),
   TikumColors.violet,
 ];
 
-/// Colour of the current user's own avatar.
 final Color selfAvatarColor = TikumColors.category('creative_learning');
 
 Color avatarColorFor(String userId) {

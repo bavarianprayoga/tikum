@@ -145,11 +145,13 @@ abstract interface class MediaUploader {
   Future<PickedImage?> fetchImage(String url);
 
   /// POST /uploads {purpose, content_type, ...fields}, then the upload to
-  /// the signed URL. Returns the stored path.
+  /// the signed URL, calling [onProgress] as the file goes up. Returns the
+  /// stored path.
   Future<String> upload(
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},
+    UploadProgress? onProgress,
   });
 }
 
@@ -159,19 +161,6 @@ final mediaUploaderProvider = Provider<MediaUploader?>((ref) => null);
 
 /// Bytes of one file sent so far, out of [total].
 typedef UploadProgress = void Function(int sent, int total);
-
-/// A [MediaUploader] that reports how far an upload is. Separate from
-/// [MediaUploader] so uploaders without progress (and test fakes) keep
-/// working; the chat checks for it.
-abstract interface class ProgressMediaUploader implements MediaUploader {
-  /// [MediaUploader.upload], calling [onProgress] as the file goes up.
-  Future<String> uploadWithProgress(
-    PickedMedia media, {
-    required String purpose,
-    Map<String, String> fields = const {},
-    UploadProgress? onProgress,
-  });
-}
 
 /// [bytes] in parts of 32 kB, so an upload can report how far it is.
 Stream<List<int>> photoParts(Uint8List bytes) async* {
@@ -189,7 +178,7 @@ const _videoExtensions = {'mp4', 'm4v', 'mov', '3gp', 'webm', 'mkv'};
 
 /// [MediaUploader] on `image_picker`, `v_video_compressor` and
 /// `supabase_flutter`.
-class LiveMediaUploader implements ProgressMediaUploader {
+class LiveMediaUploader implements MediaUploader {
   LiveMediaUploader(this._ref) {
     // The package writes to app files dirs, which Android never clears:
     // this removes what a run that ended before [discard] left there.
@@ -362,13 +351,6 @@ class LiveMediaUploader implements ProgressMediaUploader {
 
   @override
   Future<String> upload(
-    PickedMedia media, {
-    required String purpose,
-    Map<String, String> fields = const {},
-  }) => uploadWithProgress(media, purpose: purpose, fields: fields);
-
-  @override
-  Future<String> uploadWithProgress(
     PickedMedia media, {
     required String purpose,
     Map<String, String> fields = const {},

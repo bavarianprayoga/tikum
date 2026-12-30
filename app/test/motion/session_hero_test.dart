@@ -221,7 +221,6 @@ void main() {
       expect(opacity(1), 0);
     });
 
-    // It flew as one tiny line and snapped to two as it landed.
     testWidgets('a two-line title flies in two lines', (tester) async {
       _phone(tester);
       final backend = fileBackedBackend();

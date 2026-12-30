@@ -242,7 +242,7 @@ void main() {
     expect(find.text('Happening now'), findsOneWidget);
     expect(transport.queriesOf('/home'), [isNot(contains('lat'))]);
 
-    // Audit B3: the first feed stays on screen while it reloads.
+    // The first feed stays on screen while it reloads.
     final hold = transport.holdHome = Completer<void>();
     position.complete(_here);
     await tester.pump();
@@ -328,7 +328,7 @@ void main() {
     expect(_venueSheet(tester).address, address);
   });
 
-  // Audit B5: until the new spot's address is back, the sheet still shows
+  // Until the new spot's address is back, the sheet still shows
   // the old one, which Use would save.
   testWidgets('Use this location waits for the moved pin to be looked up', (
     tester,

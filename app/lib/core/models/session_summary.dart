@@ -32,7 +32,6 @@ class SessionSummary {
     required this.endTime,
     required this.placeName,
     required this.area,
-    this.customCategory,
     this.coverPhotoUrl,
   });
 
@@ -43,7 +42,6 @@ class SessionSummary {
     category: json['category'] == null
         ? Category.none
         : Category.fromJson(asJson(json['category'])),
-    customCategory: json['custom_category'] as String?,
     startTime: parseTime(json['start_time']),
     endTime: parseTime(json['end_time']),
     placeName: json['place_name'] as String? ?? '',
@@ -59,9 +57,6 @@ class SessionSummary {
   /// `open`, `confirmed`, `cancelled`, `rescheduled` or `finished`.
   final String status;
   final Category category;
-
-  /// Set when the category is "Others", e.g. "Volunteering".
-  final String? customCategory;
   final DateTime startTime;
   final DateTime endTime;
   final String placeName;
@@ -74,25 +69,6 @@ class SessionSummary {
   bool isAttendanceOpenAt(DateTime now) =>
       attendanceOpen(status: status, start: startTime, end: endTime, now: now);
 
-  /// "Volunteering" for Others with a custom category, else "Sports".
-  String get categoryLabel =>
-      (customCategory != null && customCategory!.isNotEmpty)
-      ? customCategory!
-      : category.name;
-
   /// [coverPhotoUrl], or the category image when there is none.
   String get coverImage => coverPhotoUrl ?? category.imagePath;
-
-  Json toJson() => {
-    'id': id,
-    'name': name,
-    'status': status,
-    'category': category.id == Category.none.id ? null : category.toJson(),
-    'custom_category': customCategory,
-    'start_time': timeToJson(startTime),
-    'end_time': timeToJson(endTime),
-    'place_name': placeName,
-    'area': area.id == Area.none.id ? null : area.toJson(),
-    'cover_photo_url': coverPhotoUrl,
-  };
 }

@@ -205,7 +205,7 @@ const List<String> _sessionColumns = [
   'created_at',
 ];
 
-/// In-memory stand-in for the Tikum API (milestones 2 and 3).
+/// In-memory stand-in for the Tikum API.
 ///
 /// Loads the thesis-shaped fixtures in `assets/sample/` once, answers the
 /// routes of Tabel 3.38 that the app needs, computes the derived fields
@@ -216,10 +216,10 @@ const List<String> _sessionColumns = [
 ///
 /// Sample-only row fields: `distance_km` (stands in for PostGIS),
 /// `variant_of` (a Figma state variant such as "s4-full", hidden from every
-/// list), `sample_now` (the "now" of a variant) and `near_ids` on areas.
-/// GET /places and GET /areas are
-/// sample-only routes for the location picker. Every route the app reads
-/// session data from answers in the API's JSON shape (docs/backend/api).
+/// list) and `sample_now` (the "now" of a variant). GET /places and GET
+/// /areas are sample-only routes for the location picker. Every route the
+/// app reads session data from answers in the API's JSON shape
+/// (docs/backend/api).
 class SampleBackend {
   SampleBackend({Future<String> Function(String key)? loadAsset})
     : _loadAsset = loadAsset ?? rootBundle.loadString;
@@ -248,8 +248,6 @@ class SampleBackend {
   late _ChatStore _chats;
   late _SocialStore _social;
   int _nextId = 1;
-
-  // ------------------------------------------------------------ loading
 
   Future<void> _load() async {
     Future<Object?> read(String name) async =>
@@ -295,28 +293,16 @@ class SampleBackend {
       messages: rows(await read('messages')),
       attachments: rows(await read('message_attachments')),
     );
-    // Milestone-5 fixtures. A missing file (e.g. a test with its own asset
-    // loader) is treated as an empty list.
-    Future<List<_Row>> optional(String name) async {
-      try {
-        return rows(await read(name));
-      } catch (_) {
-        return <_Row>[];
-      }
-    }
-
     _social = _SocialStore(
       this,
-      notifications: await optional('notifications'),
-      settings: await optional('notification_settings'),
-      blocks: await optional('blocks'),
-      reports: await optional('reports'),
-      userInterests: await optional('user_interests'),
-      suggestions: await optional('friend_suggestions'),
+      notifications: rows(await read('notifications')),
+      settings: rows(await read('notification_settings')),
+      blocks: rows(await read('blocks')),
+      reports: rows(await read('reports')),
+      userInterests: rows(await read('user_interests')),
+      suggestions: rows(await read('friend_suggestions')),
     );
   }
-
-  // ------------------------------------------------------------ routing
 
   Future<Object?> handle(
     String method,
@@ -450,15 +436,8 @@ class SampleBackend {
   _Row? _person(String id) =>
       id == _meId ? _me : _people.where((p) => p['id'] == id).firstOrNull;
 
-  bool _isFriend(String userId) {
-    if (userId == _meId) return false;
-    return _friendships.any(
-      (f) =>
-          f['status'] == 'accepted' &&
-          ((f['requester_id'] == _meId && f['addressee_id'] == userId) ||
-              (f['addressee_id'] == _meId && f['requester_id'] == userId)),
-    );
-  }
+  bool _isFriend(String userId) =>
+      userId != _meId && _areFriends(_meId, userId);
 
   _Row _categoryById(Object? id) => _categories.firstWhere(
     (c) => c['id'] == id,
@@ -477,9 +456,8 @@ class SampleBackend {
       _findSession(id) ??
       (throw TikumApiException(404, 'Not found: /sessions/$id'));
 
-  _Row? _myParticipation(String sessionId) => _participations
-      .where((p) => p['session_id'] == sessionId && p['user_id'] == _meId)
-      .firstOrNull;
+  _Row? _myParticipation(String sessionId) =>
+      _participationOf(sessionId, _meId);
 
   List<String> _joinedUserIds(String sessionId) => [
     for (final p in _participations)
@@ -631,12 +609,8 @@ class SampleBackend {
   /// [other] and [row], in that order.
   List<String> _changedColumns(_Row other, _Row row) => [
     for (final c in _comparedColumns)
-      if (!_same(c, _normalizeStored(c, other[c]), _normalizeStored(c, row[c])))
-        c,
+      if (!_same(c, other[c], row[c])) c,
   ];
-
-  Object? _normalizeStored(String key, Object? value) =>
-      _intColumns.contains(key) && value is num ? value.toInt() : value;
 
   /// Session (objects.md § Session) as the caller sees it.
   _Row _sessionJson(_Row row) {
@@ -876,17 +850,18 @@ class SampleBackend {
 
   /// Existing category ids, no duplicates.
   List<int> _checkInterests(Object? value) {
-    final ids = value is List ? value : const <Object?>[];
     if (value is! List ||
-        ids.any((id) => id is! num || !_categories.any((c) => c['id'] == id)) ||
-        ids.toSet().length != ids.length) {
+        value.any(
+          (id) => id is! num || !_categories.any((c) => c['id'] == id),
+        ) ||
+        value.toSet().length != value.length) {
       throw const TikumApiException(
         400,
         'interest_category_ids must be existing category ids.',
         code: 'VALIDATION_FAILED',
       );
     }
-    return [for (final id in ids) (id as num).toInt()];
+    return [for (final id in value) (id as num).toInt()];
   }
 
   /// POST /me {username, name, home_district_code, interest_category_ids}
@@ -1132,14 +1107,7 @@ class SampleBackend {
       return 'SESSION_NOT_JOINABLE';
     }
     if (_isPastDeadline(s)) return 'DEADLINE_PASSED';
-    final invited =
-        accepting ||
-        _invitations.any(
-          (i) =>
-              i['session_id'] == id &&
-              i['user_id'] == _meId &&
-              i['status'] == 'pending',
-        );
+    final invited = accepting || _pendingInvitation(id, _meId) != null;
     if (!invited) {
       if (s['privacy'] == 'friend_only' && !_isFriend(s['host_id'] as String)) {
         return 'NOT_FRIEND_OF_HOST';
@@ -1155,6 +1123,15 @@ class SampleBackend {
       throw TikumApiException(409, apiErrorCopy[code]!, code: code);
     }
   }
+
+  _Row? _pendingInvitation(String sessionId, String userId) => _invitations
+      .where(
+        (i) =>
+            i['session_id'] == sessionId &&
+            i['user_id'] == userId &&
+            i['status'] == 'pending',
+      )
+      .firstOrNull;
 
   void _setParticipation(String sessionId, _Row? existing, String status) {
     final now = jakartaIso(tikumNow());
@@ -1186,14 +1163,7 @@ class SampleBackend {
     }
     // A pending invitation joins as Accept & join does, past the friend
     // and rejected checks (participation.md § POST /sessions/{id}/join).
-    final invitation = _invitations
-        .where(
-          (i) =>
-              i['session_id'] == id &&
-              i['user_id'] == _meId &&
-              i['status'] == 'pending',
-        )
-        .firstOrNull;
+    final invitation = _pendingInvitation(id, _meId);
     if (invitation != null) {
       return _patchInvitation(invitation['id'] as String, const {
         'status': 'accepted',
@@ -1428,10 +1398,7 @@ class SampleBackend {
       throw const TikumApiException(422, startTooSoonMessage);
     }
     if (!_t(row['end_time']).isAfter(start)) {
-      throw const TikumApiException(
-        422,
-        'The end time must be after the start time.',
-      );
+      throw const TikumApiException(422, endBeforeStartMessage);
     }
     _checkMinMax(row);
     final max = _int(row['max_participants']);
@@ -1469,7 +1436,7 @@ class SampleBackend {
       throw const TikumApiException(422, 'Give your session a name');
     }
     if (name.length > 80) {
-      throw const TikumApiException(422, 'Use 80 characters or fewer.');
+      throw const TikumApiException(422, sessionNameTooLongMessage);
     }
   }
 
@@ -1498,16 +1465,13 @@ class SampleBackend {
     final min = _int(row['min_participants']);
     final max = _int(row['max_participants']);
     if (min < 2) {
-      throw const TikumApiException(422, 'The minimum must be at least 2.');
+      throw const TikumApiException(422, minTooLowMessage);
     }
     if (max > 100) {
-      throw const TikumApiException(422, 'The maximum is 100.');
+      throw const TikumApiException(422, maxTooHighMessage);
     }
     if (min > max) {
-      throw const TikumApiException(
-        422,
-        "The minimum can't be more than the maximum.",
-      );
+      throw const TikumApiException(422, minAboveMaxMessage);
     }
   }
 
@@ -1522,7 +1486,7 @@ class SampleBackend {
         );
       }
     } else if (fee < 1000) {
-      throw const TikumApiException(422, 'Enter a price of at least Rp1.000.');
+      throw const TikumApiException(422, priceTooLowMessage);
     }
   }
 
@@ -1551,15 +1515,7 @@ class SampleBackend {
   /// The host is a joined participant of their own session.
   void _addHostParticipation(_Row row) {
     final id = row['id'] as String;
-    if (_myParticipation(id) != null) return;
-    _participations.add({
-      'id': 'p-new-${_nextId++}',
-      'session_id': id,
-      'user_id': _meId,
-      'status': 'joined',
-      'joined_at': jakartaIso(tikumNow()),
-      'attended': null,
-    });
+    if (_myParticipation(id) == null) _setParticipation(id, null, 'joined');
   }
 
   _Row? _participationOf(String sessionId, String userId) => _participations
@@ -1595,10 +1551,7 @@ class SampleBackend {
       'cancel_reason': null,
       'rescheduled_from_id': null,
       'created_at': now,
-      // A restored draft keeps its "Edited ..." time.
-      'updated_at': isDraft && body['updated_at'] is String
-          ? body['updated_at']
-          : now,
+      'updated_at': now,
       'distance_km': null,
     };
     _applyBody(row, body);
@@ -1738,8 +1691,7 @@ class SampleBackend {
     };
   }
 
-  /// DELETE /sessions/{id}: drafts only. Returns the POST /sessions body
-  /// that restores the draft (Undo).
+  /// DELETE /sessions/{id}: drafts only (204).
   Object? _deleteDraft(String id) {
     final row = _hostRow(id);
     if (row['status'] != 'draft') {
@@ -1960,11 +1912,7 @@ class SampleBackend {
       );
     }
     _checkActive(row);
-    final notFriends = [
-      for (final u in ids)
-        if (u == _meId || !_isFriend('$u')) '$u',
-    ];
-    if (notFriends.isNotEmpty) {
+    if (ids.any((u) => !_isFriend('$u'))) {
       throw const TikumApiException(
         403,
         'You can only invite your friends.',
@@ -1973,13 +1921,9 @@ class SampleBackend {
     }
     for (final u in ids) {
       final userId = '$u';
-      final pending = _invitations.any(
-        (i) =>
-            i['session_id'] == id &&
-            i['user_id'] == userId &&
-            i['status'] == 'pending',
-      );
-      if (pending || _inSession(row, userId)) continue;
+      if (_pendingInvitation(id, userId) != null || _inSession(row, userId)) {
+        continue;
+      }
       _invitations.add({
         'id': 'inv-new-${_nextId++}',
         'session_id': id,
@@ -2011,11 +1955,6 @@ class SampleBackend {
       )
       .toList();
 
-  int _mutualFriendCount(String userId) => _mutualFriends(userId).length;
-
-  /// GET /sessions/{id}/participants (participation.md): {joined,
-  /// requests, invited, reserved_slots, max_participants, joined_count}.
-  /// Requests and invitations are only sent to the host.
   /// Participant (objects.md § Participant) of participation [p].
   _Row _participantJson(_Row p, String hostId) {
     final userId = p['user_id'] as String;
@@ -2030,10 +1969,15 @@ class SampleBackend {
         'attended_count': _int(person?['attended_count']),
         'recorded_count': _int(person?['joined_count']),
       },
-      'mutual_friends_count': userId == _meId ? 0 : _mutualFriendCount(userId),
+      'mutual_friends_count': userId == _meId
+          ? 0
+          : _mutualFriends(userId).length,
     };
   }
 
+  /// GET /sessions/{id}/participants (participation.md): {joined,
+  /// requests, invited, reserved_slots, max_participants, joined_count}.
+  /// Requests and invitations are only sent to the host.
   _Row _participantsJson(_Row row) {
     final id = row['id'] as String;
     final hostId = row['host_id'] as String;

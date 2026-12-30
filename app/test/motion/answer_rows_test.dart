@@ -148,7 +148,6 @@ Future<bool> _seenFolding(
   return false;
 }
 
-// Nadia's pending request.
 final _nadia = find.byKey(
   const ValueKey('friend-request-f-5'),
   skipOffstage: false,

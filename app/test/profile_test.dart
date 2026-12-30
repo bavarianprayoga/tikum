@@ -399,7 +399,7 @@ void main() {
     expect(_button(tester, 'Send report').onPressed, isNotNull);
   });
 
-  // Audit B7: the pending value was dropped when the PUT answered, while
+  // The pending value was dropped when the PUT answered, while
   // the list was still being reloaded with the old value.
   testWidgets('a push toggle keeps its new value while the list reloads', (
     tester,

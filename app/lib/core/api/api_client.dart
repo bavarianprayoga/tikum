@@ -220,7 +220,6 @@ class ApiClient implements ApiTransport {
                   '$part',
               ],
               code: issue['code'] as String? ?? 'invalid',
-              message: issue['message'] as String?,
             ),
       ],
       importantFields: [

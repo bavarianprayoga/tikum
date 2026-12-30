@@ -13,9 +13,9 @@ import '../../core/widgets/rows.dart';
 const String reportSentMessage =
     "Report sent. We'll review it within 24 hours.";
 
-/// What is reported: a session's host (9g), a session (9l), a chat message
-/// (12h) or a person from their profile.
-enum ReportKind { host, session, message, user }
+/// What is reported: a session (9l), a chat message (12h) or a person, from
+/// their profile or as a session's host (9g).
+enum ReportKind { session, message, user }
 
 /// What a block does, as the block dialogs and Report's "Also block" say it
 /// (social.md § Blocks apply everywhere): no direct messages from them, and
@@ -24,19 +24,42 @@ const String blockEffectMessage =
     "They can't message you, and you won't see each other's sessions. Group "
     'and session chats stay as they are.';
 
-/// The block dialogs' body.
 const String blockDialogMessage =
     '$blockEffectMessage You can unblock them in Settings.';
 
-/// The thing a report is about. [id] is the user id (host, user), the
-/// session id or the message id; [name] is the first name of the person
-/// behind it (host, sender, profile), used in the sheet texts.
-class ReportTarget {
-  const ReportTarget.host({required String userId, required this.name})
-    : kind = ReportKind.host,
-      id = userId,
-      senderId = null;
+/// "Block Bima?" over a chat that stays open. Without a [userId] (a deleted
+/// account) Block only closes the dialog.
+void confirmBlock(
+  BuildContext context,
+  WidgetRef ref,
+  String? userId,
+  String name,
+) {
+  showTikumDialog<void>(
+    context,
+    builder: (dialogContext) => TikumDialog(
+      title: 'Block $name?',
+      body: blockDialogMessage,
+      confirmLabel: 'Block',
+      onConfirm: () async {
+        Navigator.of(dialogContext).pop();
+        if (userId == null) return;
+        try {
+          await ref.read(socialActionsProvider).block(userId);
+        } on TikumApiException catch (e) {
+          if (context.mounted) showTikumToast(context, e.message);
+          return;
+        }
+        if (context.mounted) showTikumToast(context, '$name blocked');
+      },
+    ),
+  );
+}
 
+/// The thing a report is about. [id] is the user id, the session id or the
+/// message id; [name] is the first name of the person behind it (host,
+/// sender, profile), used in the sheet texts.
+class ReportTarget {
   const ReportTarget.session({required String sessionId, required this.name})
     : kind = ReportKind.session,
       id = sessionId,
@@ -202,9 +225,7 @@ class _ReportSheetState extends State<ReportSheet> {
         details: details.isEmpty ? null : details,
         messageId: _t.kind == ReportKind.message ? _t.id : null,
         sessionId: isSession ? _t.id : null,
-        userId: (_t.kind == ReportKind.host || _t.kind == ReportKind.user)
-            ? _t.id
-            : null,
+        userId: _t.kind == ReportKind.user ? _t.id : null,
         alsoBlock: !isSession && _toggle,
         blockUserId: _t.senderId,
         hideSession: isSession && _toggle,

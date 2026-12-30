@@ -13,11 +13,10 @@ const String genericErrorMessage = 'Something went wrong. Try again.';
 /// One invalid field of a `400 VALIDATION_FAILED` answer (conventions.md §
 /// Errors): `path` names the field, e.g. `['address']`.
 class ApiIssue {
-  const ApiIssue({required this.path, required this.code, this.message});
+  const ApiIssue({required this.path, required this.code});
 
   final List<String> path;
   final String code;
-  final String? message;
 
   @override
   String toString() => 'ApiIssue(${path.join('.')}: $code)';
