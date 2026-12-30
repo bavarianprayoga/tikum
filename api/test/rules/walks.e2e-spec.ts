@@ -65,6 +65,8 @@ interface Between {
   invitation: { id: string; status: string } | null;
   request: string | null;
   joined: boolean;
+  /** Whether the guest's report of the session, not looked at yet, hides it. */
+  reported: boolean | null;
   /** The session's confirmation deadline, until its job has decided it. */
   deadline: string | null;
   /** Each user's last message that isn't unsent; `marked` with a reaction or a pin. */
@@ -81,9 +83,8 @@ const AREAS = {
     'send',
     'accept chat',
     'decline chat',
-    'report session',
-    'hide session',
   ],
+  report: ['report session', 'hide session', 'join', 'leave'],
   'message request': [
     'open chat',
     'send',
@@ -138,6 +139,7 @@ interface Start {
 const TALKING = ['host open chat', 'host send', 'guest send'];
 const STARTS: Start[] = [
   { area: 'request', friends: false, privacy: 'open', after: [] },
+  { area: 'report', friends: false, privacy: 'open', after: [] },
   { area: 'message request', friends: false, privacy: 'open', after: [] },
   { area: 'chat', friends: true, privacy: 'open', after: TALKING },
   { area: 'block in a chat', friends: true, privacy: 'open', after: TALKING },
@@ -439,6 +441,7 @@ describe('Any sequence of steps between two people (e2e)', () => {
           (select to_jsonb(i) from invitations i where i.session_id = ${session} order by (i.status = 'pending') desc, i.sent_at desc limit 1) as invitation,
           (select jr.status from join_requests jr where jr.session_id = ${session} order by jr.requested_at desc limit 1) as request,
           exists (select 1 from participations p where p.session_id = ${session} and p.user_id = ${guest.id} and p.status = 'joined') as joined,
+          (select r.hide_session from reports r where r.session_id = ${session} and r.reporter_id = ${guest.id} and r.status = 'pending') as reported,
           (select s.confirmation_deadline from sessions s where s.id = ${session} and s.status in ('open', 'confirmed') and s.deadline_outcome is null) as deadline,
           coalesce((select jsonb_object_agg(sender_id, jsonb_build_object('id', id, 'withheld', withheld, 'marked', marked)) from (
             select distinct on (m.sender_id) m.sender_id, m.id, exists (select 1 from message_hides h where h.message_id = m.id) as withheld,
@@ -469,6 +472,7 @@ describe('Any sequence of steps between two people (e2e)', () => {
       invitation?.status,
       now.request,
       now.joined,
+      now.reported,
       now.deadline === null,
       walk.hidden,
     ].join();
