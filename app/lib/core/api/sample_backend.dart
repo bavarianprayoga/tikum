@@ -972,7 +972,7 @@ class SampleBackend {
           _sessionJson(row),
     ];
 
-    // Titles and subtitles are app copy (HomeSection.title).
+    // Titles are app copy (HomeSection.title).
     return {
       'happening_now': happening == null ? null : _sessionJson(happening),
       'near_district': switch (_districtByCode(_me['home_district_code'])) {

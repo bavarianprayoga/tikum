@@ -239,7 +239,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('Your tickets'), findsOneWidget);
     expect(transport.queriesOf('/home'), [isNot(contains('lat'))]);
 
     // Audit B3: the first feed stays on screen while it reloads.
@@ -248,49 +248,16 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(transport.queriesOf('/home'), hasLength(2));
-    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('Your tickets'), findsOneWidget);
 
     hold.complete();
     await tester.pumpAndSettle();
 
-    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('Your tickets'), findsOneWidget);
     final homes = transport.queriesOf('/home');
     expect(homes, hasLength(2));
     expect(homes.last, containsPair('lat', '-6.234000'));
   });
-
-  // With lat and lng the API measures popular_nearby from the device, not
-  // from the home district.
-  for (final (location, subtitle) in [
-    (_here, null),
-    (null, 'Sessions near Pondok Aren'),
-  ]) {
-    testWidgets('Popular near you says "$subtitle"', (tester) async {
-      await pumpTikumApp(tester, location: location);
-      await ProviderScope.containerOf(tester.element(find.byType(HomeScreen)))
-          .read(meProvider.notifier)
-          .setInterests(const []);
-      await tester.pumpAndSettle();
-      // Below Your tickets and the categories.
-      await tester.scrollUntilVisible(
-        find.text('Popular near you'),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(HomeScreen),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-
-      expect(find.text('Popular near you'), findsOneWidget);
-      if (subtitle == null) {
-        expect(find.text('Sessions near Pondok Aren'), findsNothing);
-      } else {
-        expect(find.text(subtitle), findsOneWidget);
-      }
-    });
-  }
 
   // Every launch loaded Home twice, without the location and then with it.
   testWidgets('with a last known position Home loads once, with it', (
@@ -306,7 +273,7 @@ void main() {
       ),
     );
     expect(transport.queriesOf('/home'), [containsPair('lat', '-6.234000')]);
-    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('Your tickets'), findsOneWidget);
   });
 
   testWidgets('without a location Home loads once', (tester) async {

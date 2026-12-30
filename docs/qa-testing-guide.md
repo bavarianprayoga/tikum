@@ -141,11 +141,12 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 2. Home and Discover
 
 - [ ] The first time Home opens, Android asks for your location. Allow it: distances are measured from where you are. Deny it: Home still loads, and distances are measured from your Home area.
-- [ ] Home shows only sections that have content ([app-structure § Home](frontend/app-structure.md#home)). With no interests, Recommended still shows popular sessions nearby.
-- [ ] Discover lists the categories with image, name and example activities. A category opens its list.
-- [ ] Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): category, date, time range, distance, area, fee, slots available. "Show sessions" applies them.
+- [ ] Home shows the sections of [app-structure § Home](frontend/app-structure.md#home) in that order, and hides those without sessions. An account without tickets, interests or friends gets a card with a button for each.
+- [ ] While a session you host or joined is on, it's the first row of Your tickets, with Ongoing on the stub.
+- [ ] Discover lists the categories with image, name and example activities. A category opens its page, with no filter on.
+- [ ] A category and a search show the same filter chips. Each filter changes the results as described in [app-structure § Discover](frontend/app-structure.md#discover): date, time range, distance, area, fee, spots available.
 - [ ] Search finds a session by part of its name.
-- [ ] Session cards show the cover (or the category image), status, fee, category, spots taken with reserved spots, and the venue, then distance · kecamatan ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
+- [ ] Session cards show the cover (or the category image), status, fee, category, spots taken with reserved spots, and the venue, then the kecamatan and the distance ([app-structure § Cards and rows](frontend/app-structure.md#cards-and-rows)).
 
 ### 3. Create a session (as the host account)
 
@@ -159,7 +160,7 @@ Work through the areas in order: later areas need the sessions and friends creat
 ### 4. Find and join (as the joiner account)
 
 - [ ] Join the Open session: the slot count goes up, the session appears in the Sessions tab and its chat appears in Social.
-- [ ] Request to join the Request session: it shows as pending. As the host, approve it in Who's going.
+- [ ] Request to join the Request session: its row in the Sessions tab shows REQUESTED, and on Home when it is one of the next two. As the host, approve it in Who's going.
 - [ ] The Friends only session doesn't show on Home or in search, and can't be joined, until the two accounts are friends (step 6).
 - [ ] Join and Request to join open a confirmation popup first, on free and paid sessions. Cancel joins nothing.
 - [ ] Leave asks for a reason and works until the session starts, after the deadline too. The host sees the reason in the notification. Once joined, Chat is always the main button, after the end too ([app-structure § Session page](frontend/app-structure.md#session-page)).

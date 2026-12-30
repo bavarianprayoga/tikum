@@ -553,10 +553,9 @@ final mySessionsProvider = _kept<List<Session>>(
 );
 
 /// Home's Your tickets: GET /me/sessions?scope=upcoming, a page at a time
-/// until 3 sessions that haven't ended turn up (Home shows 2 and leaves
-/// out the one under Happening now). Today's ended and cancelled sessions
-/// come first in that scope, so a page can hold fewer. Kept on the device;
-/// the copy leaves out the sessions that have ended since.
+/// until 2 sessions that haven't ended turn up. Today's ended and cancelled
+/// sessions come first in that scope, so a page can hold fewer. Kept on the
+/// device; the copy leaves out the sessions that have ended since.
 final yourTicketsProvider = _kept<List<Session>>(
   'your_tickets',
   (ref) async {
@@ -572,8 +571,8 @@ final yourTicketsProvider = _kept<List<Session>>(
         asItems(json).where((j) => _isTicket(Session.fromJson(j))),
       );
       cursor = nextCursorOf(json);
-    } while (tickets.length < 3 && cursor != null);
-    return tickets.take(3).toList();
+    } while (tickets.length < 2 && cursor != null);
+    return tickets.take(2).toList();
   },
   (json, _) => asJsonList(json).map(Session.fromJson).where(_isTicket).toList(),
 );

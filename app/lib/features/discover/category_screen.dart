@@ -1,20 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart' show SessionSearchResult;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/pull_to_refresh.dart';
-import '../../core/widgets/card_grid.dart';
-import '../../core/widgets/feedback.dart';
-import '../../core/widgets/icon.dart';
-import '../../core/widgets/illustration.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/motion_widgets.dart';
-import 'browse_session_card.dart';
-import 'discover_screen.dart' show KeepPreviousResults;
-import 'filter_bar.dart';
-import 'filter_sheet.dart';
+import 'discover_screen.dart' show SessionResults;
 
 /// 5b Category (one screen per category; the shell top bar shows its name
 /// with a back chevron).
@@ -32,9 +26,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   final _search = TextEditingController();
 
   /// The filters; the category is added from [_categoryId].
-  late SessionQuery _query = SessionQuery(
-    maxDistanceKm: defaultDistanceFor(ref),
-  );
+  SessionQuery _query = const SessionQuery();
 
   /// The results fade in on the first load only; new filters crossfade.
   final _reveal = FirstLoadReveal();
@@ -93,7 +85,6 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             categories.stackTrace ?? StackTrace.empty,
           )
         : const AsyncLoading<SessionSearchResult>();
-    final muted = TikumText.body13.copyWith(color: context.colors.inkMuted);
 
     // Pull to refresh (architecture.md § Data freshness).
     return TikumPullToRefresh(
@@ -113,65 +104,15 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             // GET /sessions takes q up to 100 characters (sessions.md).
             maxLength: 100,
           ),
-          FilterBar(
+          SessionResults(
+            surface: 'category',
             query: _query.copyWith(categoryId: categoryId),
-            onChanged: (query) => setState(() => _query = query),
-          ),
-          KeepPreviousResults(
-            // The count and the cards fade themselves in.
-            fadeFirst: false,
-            queryKey: _query.copyWith(categoryId: categoryId),
+            onFiltered: (query) => setState(() => _query = query),
             result: result,
-            error: (error) => TikumLoadError(
-              title: "Couldn't load sessions",
-              body: searchErrorBody(error),
-              centered: false,
-              retrying: (search == null ? categories : result).isLoading,
-              onRetry: () => ref.invalidate(search ?? categoriesProvider),
-            ),
-            data: (data) {
-              _reveal.shown();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: TikumSpace.sm,
-                children: [
-                  FirstLoadFadeIn.wrap(
-                    0,
-                    reveal: _reveal,
-                    child: Text(
-                      data.total == 1 ? '1 session' : '${data.total} sessions',
-                      style: muted,
-                    ),
-                  ),
-                  if (data.sessions.isEmpty)
-                    FirstLoadFadeIn.wrap(
-                      1,
-                      reveal: _reveal,
-                      child: const TikumEmptyState(
-                        icon: TikumIcons.search,
-                        illustration: TikumIllustration.search,
-                        title: 'No sessions found',
-                        body: 'Try a wider distance, another date, or fewer filters',
-                      ),
-                    )
-                  else
-                    TikumCardGrid(
-                      children: [
-                        // The count above fades in first.
-                        for (final (i, s) in data.sessions.indexed)
-                          FirstLoadFadeIn.wrap(
-                            i + 1,
-                            reveal: _reveal,
-                            child: BrowseSessionCard(
-                              s,
-                              heroTag: sessionHeroTag('category', s.id),
-                            ),
-                          ),
-                      ],
-                    ),
-                ],
-              );
-            },
+            retrying: (search == null ? categories : result).isLoading,
+            onRetry: () => ref.invalidate(search ?? categoriesProvider),
+            reveal: _reveal,
+            onBrowseCategories: () => context.go('/discover'),
           ),
         ],
       ),
