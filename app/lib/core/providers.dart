@@ -2774,7 +2774,7 @@ final userSearchProvider = FutureProvider.family<List<UserListEntry>, String>((
 
 /// GET /users/{id}/friends (every page): their friends, me first, then my
 /// friends, then the others, each by name. `403 FRIENDS_HIDDEN` when their
-/// `friends_visibility` shuts me out (profile's `canSeeFriends`).
+/// `friends_visibility` shuts me out.
 final userFriendsProvider = FutureProvider.autoDispose
     .family<List<UserListEntry>, String>((ref, id) async {
       final items = await _allPages(

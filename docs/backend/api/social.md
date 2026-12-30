@@ -57,7 +57,7 @@ Another user's profile with their attendance record (Fungsi 12, Tabel 3.38 "bese
 
 Added, not in the thesis: `mutual_friends` names up to 3 of the people behind `mutual_friends_count`, so the profile can say who ("Friends with Ana, Bo and 2 others"), as Instagram's "Followed by" does. They're the caller's own friends, so they show whatever the user's `friends_visibility`, which decides only who may open the full list ([below](#get-usersidfriends)).
 
-The profile's stats open the two lists below: `attended_count` and `hosted_count` open `GET /users/{id}/sessions`, and `friends_count` opens `GET /users/{id}/friends` when `can_see_friends` is `true`.
+The profile's stats open the two lists below: `attended_count` and `hosted_count` open `GET /users/{id}/sessions`, and `friends_count` opens `GET /users/{id}/friends`, which answers `403 FRIENDS_HIDDEN` when the list is private.
 
 ## `GET /users/{id}/friends`
 
@@ -70,7 +70,7 @@ Added, not in the thesis: the friends count on a profile opens the list behind i
 
 The user's accepted friends with a live profile, without users blocked either way with the caller, so the list can be shorter than `friends_count`. The caller comes first (when they're on the list), then the caller's own friends (mutual friends), then the others, each group by `name`, then id; the cursor carries the group. `mutual_friends_count` as on [`GET /users`](#get-users), `0` for the caller.
 
-Who may open it (`canSeeFriends` in `users/domain/profile.ts`): the owner always; anyone else by `friends_visibility`, the same table as `message_permission` ([chats.md § Message requests](chats.md#message-requests)), so never across a block. Profile's `can_see_friends` gives that answer, so the app knows whether the friends stat opens: `false` for a user the caller blocked, who lists nothing here, like their `hosting_soon` and `GET /users/{id}/sessions`.
+Who may open it (`canSeeFriends` in `users/domain/profile.ts`): the owner always; anyone else by `friends_visibility`, the same table as `message_permission` ([chats.md § Message requests](chats.md#message-requests)), so never across a block. Profile's `can_see_friends` gives that answer: `false` for a user the caller blocked, who lists nothing here, like their `hosting_soon` and `GET /users/{id}/sessions`.
 
 **Responses:** `200 { "items": (ProfileSummary & { "mutual_friends_count": integer })[], "next_cursor": … }`. `403 FRIENDS_HIDDEN` when `friends_visibility` shuts the caller out. `404 NOT_FOUND` as [`GET /users/{id}`](#get-usersid).
 

@@ -117,11 +117,25 @@ void main() {
     await tester.tap(find.text('Accept'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Add'), findsNothing);
+    expect(find.text('Add friend'), findsNothing);
     expect(find.text('Friends'), findsOneWidget);
     transport.hold!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Friends'), findsOneWidget);
+  });
+
+  // The same button as on a profile, so it asks here too.
+  testWidgets('Friends in the search asks before it unfriends', (tester) async {
+    await _open(tester, '/friends/add');
+    await tester.enterText(find.byType(EditableText), 'raka');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unfriend Raka?'), findsOneWidget);
+    await tester.tap(find.text('Unfriend'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add friend'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
   });
 
   // The search loads again before the profile opened from it does.
@@ -137,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
 
     transport.holdProfile = Completer();
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.text('Add friend'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hana'));
     await tester.pump();
@@ -162,7 +176,7 @@ void main() {
     transport.relationship = 'none';
     await _toForeground(tester);
     expect(find.text('Requested'), findsNothing);
-    expect(find.text('Add'), findsOneWidget);
+    expect(find.text('Add friend'), findsOneWidget);
   });
 
   // The search and the lists above it load apart.
@@ -172,7 +186,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), 'hana');
     await tester.pumpAndSettle();
     transport.hold = Completer();
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.text('Add friend'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));

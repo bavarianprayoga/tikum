@@ -89,10 +89,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> with UndoToasts {
 }
 
 /// Pending friend requests with Decline / Accept, the requests I sent with
-/// Cancel, then all friends with a chat button, all filtered by [query]
-/// (name or @username). From 2 characters, [_People] adds everyone else who
-/// matches; "All friends" then shows only when a friend matches. A row
-/// opens the person's profile. The rows there by the time the friends
+/// the [FriendButton], then all friends with a chat button, all filtered by
+/// [query] (name or @username). From 2 characters, [_People] adds everyone
+/// else who matches; "All friends" then shows only when a friend matches. A
+/// row opens the person's profile. The rows there by the time the friends
 /// first load fade in top down ([reveal]); People's search results don't.
 List<Widget> friendsListChildren(
   BuildContext context,
@@ -119,9 +119,6 @@ List<Widget> friendsListChildren(
     key: ('friendship', r.user.id),
     message: 'You and ${r.user.firstName} are now friends',
   );
-
-  Future<void> cancel(Friendship r) =>
-      cancelFriendRequest(context, ref, r.user, r.id);
 
   final friendsAsync = ref.watch(friendsListProvider);
   final requestsAsync = ref.watch(friendRequestsProvider);
@@ -215,11 +212,10 @@ List<Widget> friendsListChildren(
               avatarHero: avatarHeroTag('sent', r.user.id),
               name: r.user.name,
               subtitle: '@${r.user.username} · ${sentAgoLabel(r.createdAt)}',
-              trailing: RowButton(
-                label: 'Cancel',
-                variant: TikumButtonVariant.secondaryDestructive,
-                maxWidth: 90,
-                onPressed: () => cancel(r),
+              trailing: FriendButton(
+                r.user,
+                friendshipId: r.id,
+                list: outgoingFriendRequestsProvider,
               ),
             ),
           ),
@@ -314,9 +310,9 @@ List<Widget> friendsListChildren(
 }
 
 /// People: what GET /users?q= finds besides friends and people already under
-/// Friend requests, Sent requests or All friends ([listedIds]), each with
-/// Add / Accept ([PersonRow]). It searches once
-/// typing pauses, as Add friends does; the lists above filter at once.
+/// Friend requests, Sent requests or All friends ([listedIds]), as
+/// [PersonRow]s. It searches once typing pauses, as Add friends does; the
+/// lists above filter at once.
 class _People extends ConsumerStatefulWidget {
   const _People({
     super.key,

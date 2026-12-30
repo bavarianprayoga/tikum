@@ -255,12 +255,12 @@ Widget _statRow() => Row(
     Expanded(
       child: TikumStat(value: '12', label: 'hosted', card: true, onTap: () {}),
     ),
-    const Expanded(
+    Expanded(
       child: TikumStat(
         value: '148',
         label: 'friends',
         card: true,
-        locked: true,
+        onTap: () {},
       ),
     ),
   ],

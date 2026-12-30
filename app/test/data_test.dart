@@ -904,8 +904,6 @@ void main() {
     test('other profiles: stats, interests, hosting and friendship', () async {
       final raka = await profile('u-raka');
       expect(raka.name, 'Raka Pratama');
-      // Mutual friends by name replace the count after the username.
-      expect(raka.handleLine, '@raka');
       expect(raka.mutualFriendsCount, 2);
       expect(raka.mutualFriendsLine, 'Friends with Dimas and Tika');
       expect(raka.attendance.label, '18 of 18');
@@ -917,9 +915,8 @@ void main() {
       expect(raka.friendship?.id, 'f-1');
 
       final lina = await profile('u-lina');
-      expect(lina.handleLine, '@lina');
       expect(lina.mutualFriendsLine, 'Friends with Raka');
-      // Two names and the rest as a count once there are more than 3.
+      // Two names at most, and the rest as a count.
       final named = [...raka.mutualFriends, ...lina.mutualFriends];
       expect(
         UserProfile(
@@ -929,7 +926,7 @@ void main() {
           mutualFriendsCount: 3,
           mutualFriends: named,
         ).mutualFriendsLine,
-        'Friends with Dimas, Tika and Raka',
+        'Friends with Dimas, Tika and 1 other',
       );
       expect(
         UserProfile(
@@ -954,7 +951,6 @@ void main() {
       ]);
 
       final dita = await profile('u-dita');
-      expect(dita.handleLine, '@dita.w');
       expect(dita.friendship, isNull);
       expect(dita.user.relationship, Relationship.none);
 
@@ -1004,8 +1000,8 @@ void main() {
         'dita.w',
       ]);
       expect(suggestions.map((s) => s.subtitle).toList(), [
-        'Met at Coffee Cupping · 2 sessions together',
-        'Met at Coffee Cupping',
+        '2 sessions together\nCoffee Cupping',
+        '1 session together\nCoffee Cupping',
       ]);
 
       Future<List<UserListEntry>> search(String q) async =>

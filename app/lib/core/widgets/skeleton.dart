@@ -817,7 +817,7 @@ class TikumProfileSkeleton extends StatelessWidget {
             ),
             Padding(
               padding: TikumInsets.sectionHeader,
-              child: _Line(TikumText.title18, 96, onCard: false),
+              child: _Line(TikumText.title16Bold, 96, onCard: false),
             ),
             TikumRowSkeleton(),
           ],

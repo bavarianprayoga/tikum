@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
-import '../../core/format.dart';
+import '../../core/format.dart' show profileLink;
 import '../../core/haptics.dart';
 import '../../core/models/models.dart'
     show ProfileSummary, Relationship, SessionSummary;
@@ -16,12 +16,11 @@ import '../../core/providers.dart'
         sessionProvider,
         socialActionsProvider,
         userProfileProvider;
-import '../../core/theme.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/feedback.dart';
-import '../../core/widgets/ticket.dart';
+import '../../core/widgets/icon.dart';
 import '../../core/widgets/undo_toasts.dart' show UndoToasts;
-import '../sessions/my_sessions_screen.dart' show listNoteOf, listStatusOf;
+import '../sessions/my_sessions_screen.dart' show SessionRow;
 
 /// Runs [action]; shows [message] (with an optional Undo-style action) as a
 /// toast, or the API error. Returns true on success. [key] is [runOnce]'s:
@@ -223,15 +222,11 @@ class RowButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
-    this.variant = TikumButtonVariant.secondary,
-    this.maxWidth = 110,
     this.busy = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
-  final TikumButtonVariant variant;
-  final double maxWidth;
 
   /// Working: a spinner replaces the label ([TikumButton.busy]).
   final bool busy;
@@ -239,15 +234,103 @@ class RowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: tikumSlotWidth(context, maxWidth)),
+      constraints: BoxConstraints(maxWidth: tikumSlotWidth(context, 110)),
       child: TikumButton(
         label: label,
-        variant: variant,
+        variant: TikumButtonVariant.secondary,
         size: TikumButtonSize.small,
         expand: false,
         busy: busy,
         onPressed: onPressed,
       ),
+    );
+  }
+}
+
+/// The friend button of a profile and of person rows. How I relate to [user]
+/// sets its label and what a tap does, the same everywhere. It changes the
+/// moment it's tapped, and a refusal changes it back and says why (a toast).
+/// It is one button throughout, morphing in place from one answer to the
+/// next.
+class FriendButton extends ConsumerWidget {
+  const FriendButton(
+    this.user, {
+    super.key,
+    required this.friendshipId,
+    this.list,
+  });
+
+  final ProfileSummary user;
+
+  /// Our friendship or request, to accept, cancel or end it.
+  final String? friendshipId;
+
+  /// The list with this row. Null on the profile, where the button is
+  /// larger, has an icon, and is filled when it asks for a tap.
+  final Loaded? list;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = friendshipId;
+    final removed = ref.watch(removedProvider).contains(id);
+    final held = ref.watch(pendingRelationshipsProvider)[user.id];
+    final (label, icon, asks, action) = switch (removed
+        ? Relationship.none
+        : held ?? user.relationship) {
+      Relationship.none => (
+        'Add friend',
+        TikumIcons.userPlus,
+        true,
+        () => sendFriendRequest(context, ref, user, list: list),
+      ),
+      Relationship.requestSent => (
+        'Requested',
+        TikumIcons.clock,
+        false,
+        () => cancelFriendRequest(context, ref, user, id!),
+      ),
+      Relationship.requestReceived => (
+        'Accept',
+        null,
+        true,
+        () => acceptFriendRequest(context, ref, user, id!, list: list),
+      ),
+      Relationship.friends => (
+        'Friends',
+        TikumIcons.check,
+        false,
+        () => unfriend(context, ref, user, id!),
+      ),
+      Relationship.blocked => (
+        'Unblock',
+        null,
+        false,
+        () => changeRelationship(
+          context,
+          ref,
+          user,
+          Relationship.none,
+          (social) => social.unblock(user.id),
+          list: list,
+          message: '${user.firstName} unblocked',
+        ),
+      ),
+    };
+    // Off while a decline waits for Undo. Otherwise a tap during a change
+    // does nothing, so the button doesn't dim while it's sent.
+    final onPressed =
+        removed && user.relationship == Relationship.requestReceived
+        ? null
+        : removed || held != null
+        ? () {}
+        : action;
+    if (list != null) return RowButton(label: label, onPressed: onPressed);
+    return TikumButton(
+      label: label,
+      icon: icon,
+      variant: asks ? TikumButtonVariant.primary : TikumButtonVariant.secondary,
+      size: TikumButtonSize.medium,
+      onPressed: onPressed,
     );
   }
 }
@@ -268,10 +351,9 @@ class TappableRow extends StatelessWidget {
   }
 }
 
-/// A session someone hosts, as a TikumSessionListRow (profile "Hosting").
-/// Future days show the date ("Sat 15 Nov") under the start time. Profiles
-/// embed a SessionSummary, so the row reads the full Session (fee, spots)
-/// and shows once it has loaded.
+/// A session someone hosts next, on their profile. Profiles embed a
+/// SessionSummary, so the row shows once the full Session (fee, spots) has
+/// loaded.
 class HostedSessionRow extends ConsumerWidget {
   const HostedSessionRow({super.key, required this.session});
 
@@ -280,33 +362,7 @@ class HostedSessionRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(sessionProvider(session.id)).value;
-    if (s == null) return const SizedBox.shrink();
-    final status = listStatusOf(s);
-    final String until;
-    if (status == TikumListStatus.ended) {
-      until = timeRangeLabel(s.startTime, s.endTime);
-    } else if (daysFromToday(s.startTime) > 0) {
-      until = dayLabel(s.startTime);
-    } else {
-      until = 'to ${timeLabel(s.endTime)}';
-    }
-    return TikumSessionListRow(
-      status: status,
-      timeLabel: timeLabel(s.startTime),
-      untilLabel: until,
-      title: s.name,
-      isHost: s.isHost,
-      category: s.categoryLabel,
-      locationLine: '${s.placeName}, ${s.area.district}',
-      filled: s.takenCount,
-      max: s.maxParticipants,
-      reservedLabel: s.reservedSlots > 0 ? '${s.reservedSlots} reserved' : null,
-      feeLabel: feeShort(s),
-      note: listNoteOf(s),
-      imagePath: s.coverImage,
-      categoryColor: TikumColors.category(s.category.slug),
-      onTap: () => context.push('/session/${s.id}'),
-    );
+    return s == null ? const SizedBox.shrink() : SessionRow(s, withDay: true);
   }
 }
 

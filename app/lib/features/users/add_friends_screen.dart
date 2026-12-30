@@ -3,7 +3,7 @@ import 'dart:async' show Timer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/models/models.dart' show Relationship, UserListEntry;
+import '../../core/models/models.dart' show UserListEntry;
 import '../../core/motion.dart';
 import '../../core/pending.dart';
 import '../../core/providers.dart';
@@ -243,11 +243,8 @@ class _PeopleError extends StatelessWidget {
 }
 
 /// A person from GET /users or GET /users/suggestions, on Add friends and
-/// in the Friends search: Add, Requested (tap to cancel), Accept, or a
-/// disabled Friends. A tap opens the profile. The button changes the moment
-/// it's tapped, and back if the API refuses. It is one button throughout,
-/// morphing in place from one answer to the next.
-class PersonRow extends ConsumerWidget {
+/// in the Friends search, with the [FriendButton]. A tap opens the profile.
+class PersonRow extends StatelessWidget {
   PersonRow(this.entry, {required this.list})
     : super(key: ValueKey('person-${entry.id}'));
 
@@ -257,36 +254,8 @@ class PersonRow extends ConsumerWidget {
   final Loaded list;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final user = entry.user;
-    final id = entry.friendshipId;
-    final removed = ref.watch(removedProvider).contains(id);
-    final held = ref.watch(pendingRelationshipsProvider)[user.id];
-    // Not disabled, so the button doesn't dim while a change is sent.
-    VoidCallback idle(VoidCallback action) => held == null ? action : () {};
-    final (label, onPressed) = switch (removed
-        ? Relationship.none
-        : held ?? user.relationship) {
-      // Off while a decline waits for Undo.
-      Relationship.none when removed => (
-        'Add',
-        user.relationship == Relationship.requestReceived ? null : () {},
-      ),
-      Relationship.none => (
-        'Add',
-        idle(() => sendFriendRequest(context, ref, user, list: list)),
-      ),
-      Relationship.requestSent => (
-        'Requested',
-        idle(() => cancelFriendRequest(context, ref, user, id!)),
-      ),
-      Relationship.requestReceived => (
-        'Accept',
-        idle(() => acceptFriendRequest(context, ref, user, id!, list: list)),
-      ),
-      Relationship.friends => ('Friends', null),
-      Relationship.blocked => ('Blocked', null),
-    };
     return TappableRow(
       onTap: () => openUserProfile(
         context,
@@ -301,7 +270,12 @@ class PersonRow extends ConsumerWidget {
         avatarHero: avatarHeroTag('people', user.id),
         name: user.name,
         subtitle: entry.subtitle,
-        trailing: RowButton(label: label, onPressed: onPressed),
+        subtitleLines: 2,
+        trailing: FriendButton(
+          user,
+          friendshipId: entry.friendshipId,
+          list: list,
+        ),
       ),
     );
   }
