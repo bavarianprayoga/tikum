@@ -6,8 +6,8 @@
 // --bugs   the directory with bugs.jsonl and patches/ (default: this one)
 // --only   run only these package.json scripts
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 
@@ -53,19 +53,31 @@ function run(command, args) {
   });
 }
 
-/** Why a check failed: the failing tests, else its last lines. */
-function reason(script, output) {
-  const tests = [...output.matchAll(/^ (?:FAIL|×) +(.+)$/gm)].map((m) => m[1]);
-  const errors = output.split('\n').filter((line) => /error|×|✖|warning/i.test(line));
-  return [...new Set(tests.length ? tests : errors)].slice(0, 6).map((line) => `${script}: ${line.trim().slice(0, 220)}`);
+/** What failed: the full names of the failed tests, else the lines that name an error. */
+function reasons(script, output, report) {
+  if (report && existsSync(report)) {
+    const files = JSON.parse(readFileSync(report, 'utf8')).testResults;
+    const failed = files.flatMap((file) => file.assertionResults.filter((t) => t.status === 'failed').map((t) => `${basename(file.name)} > ${t.fullName}`));
+    // A file that didn't compile or boot has no test results.
+    const broken = files.filter((file) => file.status === 'failed' && !file.assertionResults.some((t) => t.status === 'failed'));
+    const names = [...failed, ...broken.map((file) => `${basename(file.name)}: ${file.message.split('\n')[0]}`)];
+    if (names.length) return names;
+  }
+  const lines = output.split('\n').filter((line) => /error|×|✖|warning/i.test(line));
+  return [...new Set(lines)].slice(0, 8).map((line) => `${script}: ${line.trim().slice(0, 220)}`);
 }
 
-/** Runs the checks at the same time and returns the reasons of those that failed. */
+/** Runs the checks at the same time and returns those that failed with what failed. */
 async function check(names) {
   const results = await Promise.all(
-    names.map(async (name) => ({ name, ...(await run('pnpm', ['run', name, ...(name.startsWith('test') ? ['--bail=1'] : [])])) })),
+    names.map(async (name) => {
+      const report = name.startsWith('test') ? join(API, 'dist', `${name.replace(':', '-')}.json`) : undefined;
+      if (report) rmSync(report, { force: true });
+      const result = await run('pnpm', ['run', name, ...(report ? ['--reporter=json', `--outputFile=${report}`] : [])]);
+      return result.failed ? reasons(name, result.output, report).map((reason) => ({ check: name, reason })) : [];
+    }),
   );
-  return results.filter((r) => r.failed).map((r) => ({ check: r.name, reasons: reason(r.name, r.output) }));
+  return results.flat();
 }
 
 /** Leaves the reference data. A failed test may have skipped its clean-up. */
@@ -87,18 +99,23 @@ async function migrate(file) {
 const resetDatabase = () =>
   execFileSync('pnpm', ['exec', 'supabase', 'db', 'reset', '--local', ...(process.env.REPLAY_SUPABASE_WORKDIR ? ['--workdir', process.env.REPLAY_SUPABASE_WORKDIR] : [])], { cwd: ROOT, stdio: 'pipe' });
 
-/** Runs CI's checks up to the first stage that fails, and returns the reasons. */
+/** Runs every check CI runs, also after one failed, and returns what failed. */
 async function runChecks() {
   const failures = [];
   const built = await run('pnpm', ['run', 'build']);
   // A stale generated document would go red whatever the bug is.
   if (!built.failed) await run('node', ['dist/openapi.js', '../docs/backend/api/openapi.json']);
-  else if (scripts.includes('build')) failures.push({ check: 'build', reasons: reason('build', built.output) });
+  else if (scripts.includes('build')) failures.push(...reasons('build', built.output).map((reason) => ({ check: 'build', reason })));
   failures.push(...(await check(scripts.filter((s) => s !== 'build' && !usesDatabase(s)))));
   for (const script of scripts.filter(usesDatabase)) {
-    if (failures.length) break;
-    // Twice, so a test that fails now and then isn't taken for a catch.
-    if ((await check([script])).length) failures.push(...(await check([script])));
+    let failed = await check([script]);
+    if (failed.length) {
+      // Only what fails twice counts: a test that fails now and then is no catch.
+      await emptyDatabase();
+      const again = new Set((await check([script])).map((f) => f.reason));
+      failed = failed.filter((f) => again.has(f.reason));
+    }
+    failures.push(...failed);
   }
   return failures;
 }
@@ -109,7 +126,7 @@ async function replay(id) {
     git('apply', '--index', '--3way', patch);
   } catch (error) {
     git('reset', '--hard', '--quiet');
-    return { id, result: 'stale', reasons: [String(error.stderr).trim().split('\n').slice(0, 3).join(' | ')] };
+    return { id, result: 'stale', failures: [String(error.stderr).trim().split('\n').slice(0, 3).join(' | ')].map((reason) => ({ check: 'git apply', reason })) };
   }
   const migrations = git('diff', '--cached', '--name-only', '--diff-filter=A').split('\n').filter((f) => f.startsWith('supabase/migrations/'));
   try {
@@ -118,9 +135,7 @@ async function replay(id) {
     if (migrations.length) await run('pnpm', ['run', 'db:types']);
 
     const failures = await runChecks();
-    return failures.length
-      ? { id, result: 'red', by: failures.map((f) => f.check), reasons: failures.flatMap((f) => f.reasons) }
-      : { id, result: 'green' };
+    return { id, result: failures.length ? 'red' : 'green', failures };
   } finally {
     git('reset', '--hard', '--quiet');
     if (migrations.length) resetDatabase();
@@ -142,6 +157,6 @@ if (clean.length) throw new Error(`The checkout is red without a bug: ${JSON.str
 for (const bug of chosen) {
   const started = Date.now();
   const result = { ...(await replay(bug.id)), seconds: Math.round((Date.now() - started) / 1000) };
-  console.log(`${result.id} ${result.result} ${result.by ?? ''} ${result.seconds}s`);
+  console.log(`${result.id} ${result.result} ${[...new Set((result.failures ?? []).map((f) => f.check))]} ${result.seconds}s`);
   if (options.out) appendFileSync(options.out, `${JSON.stringify(result)}\n`);
 }
