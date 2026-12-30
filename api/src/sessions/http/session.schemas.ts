@@ -122,7 +122,11 @@ export const searchSessionsQuerySchema = z
   .strictObject({
     q: z.string().trim().min(1).max(100).optional(),
     category_id: repeatable(integerParam(1)).optional(),
-    date: z.iso.date().optional(),
+    // Year 0 is a valid ISO 8601 date, but Postgres has none.
+    date: z.iso
+      .date()
+      .refine((date) => !date.startsWith('0000'))
+      .optional(),
     time_from: timeOfDay.optional(),
     time_to: timeOfDay.optional(),
     max_distance_km: queryNumber(z.number().positive()).optional(),
