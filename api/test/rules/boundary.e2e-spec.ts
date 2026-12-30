@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import { randomUUID } from 'node:crypto';
+import { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import { PushSender } from '../../src/notifications/domain/push.js';
 import { PlacesProvider } from '../../src/reference/domain/places-provider.js';
@@ -166,6 +167,8 @@ describe('Every route (e2e)', () => {
     `${route.verb} ${route.path} ${attack.field}=${JSON.stringify(attack.value)?.slice(0, 40)} → ${status}`;
 
   beforeAll(async () => {
+    // It would also run what the other files queue, and mix that in here.
+    vi.spyOn(PgBoss.prototype, 'work').mockResolvedValue('');
     await startApp(
       [
         PlacesProvider,
@@ -193,7 +196,10 @@ describe('Every route (e2e)', () => {
     queries.stop();
     sent = queries.sent;
   }, 60_000);
-  afterAll(stopApp);
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    await stopApp();
+  });
 
   /** Sends every attack on every route, and a valid request last. */
   async function sweep(): Promise<void> {
