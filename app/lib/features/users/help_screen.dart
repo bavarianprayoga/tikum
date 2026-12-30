@@ -111,7 +111,7 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
                 'Tikum 1.0.0',
                 textAlign: TextAlign.center,
                 style: TikumText.mono11.copyWith(
-                  color: context.colors.inkSubtle,
+                  color: context.colors.inkMuted,
                 ),
               ),
             ),

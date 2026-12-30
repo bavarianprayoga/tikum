@@ -612,12 +612,16 @@ class TikumTextButton extends StatelessWidget {
     required this.onPressed,
     this.tone = TikumTone.neutral,
     this.icon,
+    this.flush = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final TikumTone tone;
   final TikumIcons? icon;
+
+  /// No space before the label, so it lines up with the text above it.
+  final bool flush;
 
   @override
   Widget build(BuildContext context) {
@@ -633,7 +637,10 @@ class TikumTextButton extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: EdgeInsets.only(
+              left: flush ? 0 : TikumSpace.sm,
+              right: TikumSpace.sm,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,

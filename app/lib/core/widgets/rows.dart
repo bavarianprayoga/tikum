@@ -465,11 +465,10 @@ class _CircleAction extends StatelessWidget {
 // Stat
 // ---------------------------------------------------------------------------
 
-/// Profile number. Plain: Barlow Condensed 28 value over its label, both
-/// centred. Card: Surface muted box,
-/// PJS Bold 20 value, centred; with [onTap] a chevron after the label says
-/// it opens the list behind the number. The value's digits roll when it
-/// changes (a friend added, [TikumCountTicker]).
+/// Profile number over its label, both centred. Plain: Barlow Condensed 28.
+/// Card: PJS Bold 20 in a Surface muted box. With [onTap] a chevron after
+/// the label says it opens the list behind the number. The value's digits
+/// roll when it changes (a friend added, [TikumCountTicker]).
 class TikumStat extends StatelessWidget {
   const TikumStat({
     super.key,
@@ -483,73 +482,67 @@ class TikumStat extends StatelessWidget {
   final String label;
   final bool card;
 
-  /// Card only: opens the list behind the number.
+  /// Opens the list behind the number.
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final labelStyle = TikumText.body12.copyWith(
-      color: context.colors.inkMuted,
+    final colors = context.colors;
+    final stat = InkWell(
+      onTap: onTap,
+      borderRadius: card ? null : BorderRadius.circular(8),
+      child: Padding(
+        padding: card
+            ? const EdgeInsets.symmetric(horizontal: 8, vertical: 12)
+            : const EdgeInsets.symmetric(vertical: TikumSpace.xs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TikumCountTicker(
+              value,
+              textAlign: TextAlign.center,
+              style: card
+                  ? TikumText.title20.copyWith(fontWeight: FontWeight.w700)
+                  : TikumText.tag12.copyWith(fontSize: 28, letterSpacing: 0),
+            ),
+            // Shrinks rather than clips at large text sizes.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  Text(
+                    label,
+                    style: TikumText.body12.copyWith(color: colors.inkMuted),
+                  ),
+                  if (onTap != null)
+                    TikumIcon(
+                      TikumIcons.chevronRight,
+                      size: 13,
+                      color: colors.inkSubtle,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
-    if (!card) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TikumCountTicker(
-            value,
-            style: TikumText.tag12.copyWith(fontSize: 28, letterSpacing: 0),
-          ),
-          Text(label, style: labelStyle),
-        ],
-      );
-    }
-    final subtle = context.colors.inkSubtle;
     return Semantics(
       button: onTap != null,
       label: '$value $label',
       // excludeSemantics drops the InkWell's own tap action.
       onTap: onTap,
       excludeSemantics: true,
-      child: Material(
-        color: context.colors.surfaceMuted,
-        borderRadius: _cardRadius12,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TikumCountTicker(
-                  value,
-                  textAlign: TextAlign.center,
-                  style: TikumText.title20.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                // Shrinks rather than clips at large text sizes.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 2,
-                    children: [
-                      Text(label, style: labelStyle),
-                      if (onTap != null)
-                        TikumIcon(
-                          TikumIcons.chevronRight,
-                          size: 13,
-                          color: subtle,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      child: card
+          ? Material(
+              color: colors.surfaceMuted,
+              borderRadius: _cardRadius12,
+              clipBehavior: Clip.antiAlias,
+              child: stat,
+            )
+          : stat,
     );
   }
 }
@@ -883,7 +876,7 @@ class TikumRadioRow extends StatelessWidget {
   }
 }
 
-/// 66px bordered link card: icon, title + detail, optional Alert count, chevron.
+/// 66px bordered link card: icon, title + detail, optional count badge, chevron.
 class TikumNavCard extends StatelessWidget {
   const TikumNavCard({
     super.key,
@@ -959,7 +952,7 @@ class TikumNavCard extends StatelessWidget {
                 Semantics(
                   label: '$count new',
                   excludeSemantics: true,
-                  child: TikumTag('$count', style: TikumTagStyle.alert),
+                  child: TikumBadge(count),
                 ),
               ],
               const SizedBox(width: 12),
