@@ -38,6 +38,16 @@ Uri mapsUri(Session s) => Uri.https('www.google.com', '/maps/search/', {
   'query_place_id': ?s.placeId,
 });
 
+final _kecamatan = RegExp(r'^Kec(\.|amatan) ');
+
+/// The address up to its kecamatan, which the line below it names with the
+/// city: "Jl. Bintaro Utama 3A, Pondok Karya" of Google's "Jl. Bintaro Utama
+/// 3A, Pondok Karya, Kec. Pd. Aren, Kota Tangerang Selatan, Banten 15225".
+String _streetAddress(Session s) => s.address
+    .split(', ')
+    .takeWhile((p) => p != s.area.district && !_kecamatan.hasMatch(p))
+    .join(', ');
+
 /// The venue row of the session ticket: place, address, [areaLine] and the
 /// host's location note. Tapping it opens Google Maps
 /// (app-structure.md § Session details).
@@ -46,13 +56,14 @@ TikumInfoRow sessionLocationRow(
   required String areaLine,
   String? heroTag,
 }) {
+  final street = _streetAddress(s);
   final note = s.locationNote;
   return TikumInfoRow(
     heroTag: heroTag,
     icon: TikumIcons.pin,
     title: s.placeName,
     detail: [
-      if (s.address.isNotEmpty && s.address != s.placeName) s.address,
+      if (street.isNotEmpty && street != s.placeName) street,
       areaLine,
       if (note != null && note.isNotEmpty) note,
     ].join('\n'),
