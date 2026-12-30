@@ -3,6 +3,9 @@
 //
 //   node replay.mjs [--shard=0/8] [--bugs=dir] [--out=file] [--only=check,check] [id…]
 //
+// Fails when a patch no longer applies, or when a check that bugs.jsonl names
+// under `by` no longer goes red on its bug.
+//
 // --bugs   the directory with bugs.jsonl and patches/ (default: this one)
 // --only   run only these package.json scripts
 import { execFileSync, spawn } from 'node:child_process';
@@ -154,9 +157,17 @@ const clean = await runChecks();
 git('reset', '--hard', '--quiet');
 if (clean.length) throw new Error(`The checkout is red without a bug: ${JSON.stringify(clean)}`);
 
+/** What went red: the names of the spec files, or the script for the others. */
+const catchersOf = (failures) => [...new Set(failures.map(({ check, reason }) => (check.startsWith('test') ? reason.split(/[\s:]/)[0].replace(/\.ts$/, '') : check)))];
+
 for (const bug of chosen) {
   const started = Date.now();
-  const result = { ...(await replay(bug.id)), seconds: Math.round((Date.now() - started) / 1000) };
-  console.log(`${result.id} ${result.result} ${[...new Set((result.failures ?? []).map((f) => f.check))]} ${result.seconds}s`);
-  if (options.out) appendFileSync(options.out, `${JSON.stringify(result)}\n`);
+  const { result, failures } = await replay(bug.id);
+  const by = catchersOf(failures);
+  const lost = options.only ? [] : result === 'stale' ? ['the patch no longer applies'] : (bug.by ?? []).filter((name) => !by.includes(name)).map((name) => `${name} no longer catches it`);
+  const seconds = Math.round((Date.now() - started) / 1000);
+  console.log(`${bug.id} ${result} ${by} ${seconds}s`);
+  for (const what of lost) console.log(`::error::${bug.id} (${bug.what}): ${what}`);
+  if (lost.length) process.exitCode = 1;
+  if (options.out) appendFileSync(options.out, `${JSON.stringify({ id: bug.id, result, by, failures, seconds })}\n`);
 }

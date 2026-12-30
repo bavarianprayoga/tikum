@@ -39,27 +39,7 @@ jobs:
         with:
           # `git apply --3way` needs the blobs the patches were made against.
           fetch-depth: 0
-      - run: .github/docker-in-memory.sh
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: corepack enable pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Generate a throwaway ES256 signing key
-        run: |
-          echo '[]' > supabase/signing_keys.json
-          pnpm exec supabase gen signing-key --algorithm ES256 --append
-      - run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-      - name: Write api/.env from the local stack
-        run: |
-          eval "$(pnpm exec supabase status -o env)"
-          {
-            echo "DATABASE_URL=$DB_URL"
-            echo "SUPABASE_URL=$API_URL"
-            echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
-            echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
-            echo "FIREBASE_SERVICE_ACCOUNT=unused-in-ci"
-          } > api/.env
+      - uses: ./.github/actions/local-supabase
       - run: node api/replay/replay.mjs --shard=${{ strategy.job-index }}/${{ strategy.job-total }} --out=results.jsonl
       - uses: actions/upload-artifact@v7
         if: always()

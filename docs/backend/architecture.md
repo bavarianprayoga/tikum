@@ -361,6 +361,7 @@ The API is public through Tailscale Funnel on port 10000. Funnel forwards each r
 | Unit (`*.spec.ts` next to the code) | Domain classes: join checks, change classification, fee shares, deadline resolution, transitions, push messages | Nothing: plain objects, `vitest run` |
 | Integration (`test/integration/*.integration-spec.ts`, `pnpm --filter api test:integration`) | Repositories and services: SQL, locks, constraints, RLS, transactions, jobs enqueued | Local Supabase Postgres (`supabase db reset` before the run), connected through `DATABASE_URL` from `api/.env`. Each test runs in a transaction that's rolled back (`rolledBack` in `test/integration/database.ts`, a Kysely controlled transaction). The explicit `Executor` argument makes that possible. |
 | End-to-end (`test/*.e2e-spec.ts`) | HTTP contract: status codes, error codes, JSON shape | The Nest app via supertest, with tokens from local Auth (users created through the Auth admin API) ([NestJS: testing](https://docs.nestjs.com/fundamentals/testing)) |
+| Rules (`test/rules/*.e2e-spec.ts`) | What holds for every route, session state, job order or sequence of steps, such as: no value in any field gives a `500`, nothing of a blocked person is shown anywhere, a job that runs twice changes nothing. They find the routes, fields and queries themselves, so a new one is covered without a new test. | As end-to-end |
 
 Concurrency rules get explicit tests: two parallel joins for the last spot, a join racing the deadline job, two deadline jobs for the same session.
 
@@ -371,9 +372,12 @@ CI (`.github/workflows/ci.yml`):
 | `api` | Lint, unit tests, build, Prettier check (`format:check`), OpenAPI document check. On a pull request, reports breaking changes to the document against the base branch ([OpenAPI](#openapi)) |
 | `docker` | Builds the deployed image (`api/Dockerfile`) on an arm64 runner, like the server. On a push to `main`, pushes it to GHCR tagged with the commit, for the deploy ([README § API image (deployment)](../../README.md#api-image-deployment)) |
 | `db` | Reserves the local stack's ports, so that no outgoing connection takes one before Supabase starts, moves Docker's storage into memory (`.github/docker-in-memory.sh`), because unpacking the images waits for the runner's disk, generates a throwaway ES256 signing key, `supabase start` without the services the tests don't use (Realtime, imgproxy, PostgREST, Studio, …; Storage runs for the upload tests), writes `api/.env` from `supabase status -o env`, regenerates the database types and fails on a diff, runs integration and end-to-end tests. The CLI comes from the workspace's `supabase` dev dependency, so [supabase/setup-cli](https://github.com/supabase/setup-cli) isn't needed ([Supabase: managing environments](https://supabase.com/docs/guides/deployment/managing-environments)). |
+| `rules` | The rule tests, beside `db` with a local stack of its own |
 | `app` | Passes when `app-analyze` (`flutter analyze`, `dart format` check) and `app-test` (`flutter test`, the test files split over four runners, several to a process: `app/tool/test-shard.sh`) pass, on the pinned Flutter version (3.50.1). On a pull request that changes nothing in `app/`, `ci.yml` or `.github/actions/`, the first is skipped and the second stops after the checkout (`.github/app-changed.sh`) |
 
-A pull request that changes only `app/`, Markdown and `docs/` skips `api` and `docker`, and its `db` stops after the checkout (`.github/api-changed.sh`), unless the change is in `docs/backend/api`, which the unit tests read. A push to `main` runs every job.
+A pull request that changes only `app/`, Markdown and `docs/` skips `api` and `docker`, and its `db` and `rules` stop after the checkout (`.github/api-changed.sh`), unless the change is in `docs/backend/api`, which the unit tests read. A push to `main` runs every job.
+
+Every night `.github/workflows/replay.yml` puts each bug the API has fixed back into the code of `main`, one at a time, and fails when a check that caught it no longer does ([api/replay/README.md](../../api/replay/README.md)).
 
 ## OpenAPI
 
