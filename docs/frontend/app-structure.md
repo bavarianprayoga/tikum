@@ -135,7 +135,7 @@ Data: [chats.md](../backend/api/chats.md).
 - One list in one column, grouped by date, earliest first: Today, then the upcoming dates. A session that started yesterday and still runs is under Today. Past dates are hidden when the app opens. Past in the top bar shows them above Today, with a divider line in between, and tapping it again hides them.
 - Only dates with sessions have a header. With no sessions today, there is no Today header and the list starts at the next upcoming date. With only past sessions, the tab shows "No upcoming sessions" until Past shows them.
 - A row shows the status (start time, Ongoing or Ended), category · venue · kecamatan (the activity for Others), spots taken including reserved spots, and the fee. Rows show no distance.
-- A past session that didn't take place keeps its start time, and the row gives the reason: "Moved to a new session", "Cancelled · under minimum", "Cancelled · removed by Tikum".
+- A past session that didn't take place keeps its start time, and the row gives the reason: "Moved to a new session", "Cancelled, too few people joined", "Cancelled, removed by Tikum".
 
 Data and loading: [`GET /me/sessions`](../backend/api/me.md#get-mesessions).
 

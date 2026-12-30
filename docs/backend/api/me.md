@@ -289,4 +289,4 @@ Sessions they left, and those whose request was rejected or expired, are exclude
 
 **Responses:** `200 { "items": Session[], "next_cursor": string | null }`.
 
-The app loads every page of both scopes, `upcoming` and then `past`, into one list kept on the device (`mySessionsProvider`), and shows it in a `CustomScrollView` with a `center` key: it opens at the upcoming sessions, and the past ones are above them. Row notes like "Moved to a new session" and "Cancelled · under minimum" come from `status` and `cancel_reason`.
+The app loads every page of both scopes, `upcoming` and then `past`, into one list kept on the device (`mySessionsProvider`), and shows it in a `CustomScrollView` with a `center` key: it opens at the upcoming sessions, and the past ones are above them. Row notes like "Moved to a new session" and "Cancelled, too few people joined" come from `status` and `cancel_reason`.
