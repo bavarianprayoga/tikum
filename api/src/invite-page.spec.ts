@@ -9,6 +9,10 @@ describe('invite page', () => {
     expect(inviteDetail(new Date('2026-12-12T05:00:00Z'), 'hachi grill')).toBe(
       'Sat 12 Dec, 12:00 · hachi grill',
     );
+    // "Sep" as in the app, not the "Sept" of en-GB.
+    expect(inviteDetail(new Date('2026-09-11T17:05:00Z'), 'hachi grill')).toBe(
+      'Sat 12 Sep, 00:05 · hachi grill',
+    );
   });
 
   it('escapes the session text in tags and body', () => {

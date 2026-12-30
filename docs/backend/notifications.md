@@ -82,7 +82,7 @@ The actor is the host. The row opens the session (`session_id`). As for every ty
 
 `content` is an English sentence, written when the row is created. It names the event, whatever caused it, and the session page shows the rest. The session's name isn't in it, because the feed and the push show it as the title.
 
-`{when}` is "Sun 15 Nov at 19:00", and `{actor}` the actor's `profiles.name`:
+`{when}` is "Sun 15 Nov, 19:00", and `{actor}` the actor's `profiles.name`:
 
 | `type` | Template |
 | --- | --- |
@@ -115,7 +115,7 @@ Supabase Auth revokes the user's other sessions when the password changes ([`Use
 
 Dates carry no "today" or "tomorrow": the text isn't re-rendered, and a feed read days later would be wrong. The one later change is a deleted account's `{actor}`, which becomes `Deleted user` ([me.md § DELETE /me](api/me.md#delete-me)). A new template that starts with `{actor}` needs its next words in `AFTER_ACTOR` (`notification-factory.ts`), which also holds those of the longer invitations written before December 2026.
 
-Times in `content` are formatted in Asia/Jakarta with `Intl.DateTimeFormat` (`en-GB`, `timeZone: 'Asia/Jakarta'`) ([conventions.md § Time](api/conventions.md#time)).
+Times in `content` are formatted in Asia/Jakarta by `jakartaDateTime` (`common/time.ts`), which the invite page uses too, as the app writes them ([app-structure.md § Dates and fees](../frontend/app-structure.md#dates-and-fees)) ([conventions.md § Time](api/conventions.md#time)).
 
 ## Push (FCM)
 

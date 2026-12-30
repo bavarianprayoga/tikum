@@ -35,7 +35,7 @@ TikumChatRow chatRow(
         ? TikumChatRowType.session
         : TikumChatRowType.dm,
     title: c.title,
-    time: picking || at == null ? '' : chatAgoLabel(at),
+    time: picking || at == null ? '' : agoLabel(at),
     preview: c.preview,
     unreadCount: picking ? 0 : c.unreadCount,
     pinned: !picking && c.isPinned,

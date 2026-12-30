@@ -2757,7 +2757,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final id = _idOf(item)!;
       final newDay = i == 0 || !isSameJakartaDay(items[i - 1].$1, at);
       final unread = id == _unreadId;
-      final day = chatDayLabel(at);
+      final day = relativeDayTitle(at);
       _dayOf[id] = day;
       rows.add(
         _Placed(

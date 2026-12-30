@@ -374,10 +374,9 @@ class _PrintTicket extends ConsumerWidget {
 }
 
 /// A session as a ticket row. [standalone] rows have no day header above
-/// them (Home), so an upcoming one shows its day under the time, and the
-/// location line shows the distance instead of the category. [withDay]
-/// rows are a profile's sessions, with no day header either, so every one
-/// shows its day under the time.
+/// them (Home), so each shows its day under the time, and the location line
+/// shows the distance instead of the category. [withDay] rows are a profile's
+/// sessions, with no day header either, so they show their day too.
 class SessionRow extends StatelessWidget {
   const SessionRow(
     this.session, {
@@ -402,9 +401,8 @@ class SessionRow extends StatelessWidget {
       status: status,
       timeLabel: timeLabel(s.startTime),
       untilLabel: switch (status) {
-        _ when withDay => dayLabel(s.startTime),
+        _ when withDay || standalone => dayLabel(s.startTime),
         TikumListStatus.ended => timeRangeLabel(s.startTime, s.endTime),
-        TikumListStatus.upcoming when standalone => dayLabel(s.startTime),
         _ => 'to ${timeLabel(s.endTime)}',
       },
       title: s.name,

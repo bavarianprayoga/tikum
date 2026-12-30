@@ -407,27 +407,17 @@ void main() {
     test('under 2 minutes, or after now, is online', () {
       expect(label('2025-11-14T19:28:30+07:00'), 'online');
       expect(label('2025-11-14T19:31:00+07:00'), 'online');
-      expect(label('2025-11-14T19:28:00+07:00'), 'last seen today at 19:28');
     });
 
-    test('today and yesterday (Jakarta days)', () {
-      expect(label('2025-11-14T08:15:00+07:00'), 'last seen today at 08:15');
-      expect(
-        label('2025-11-13T21:03:00+07:00'),
-        'last seen yesterday at 21:03',
-      );
+    test('before that, the date and time in Jakarta', () {
+      expect(label('2025-11-14T19:28:00+07:00'), 'last seen Fri 14 Nov, 19:28');
       // 23:30 UTC on the 12th is 06:30 on the 13th in Jakarta.
-      expect(label('2025-11-12T23:30:00Z'), 'last seen yesterday at 06:30');
-    });
-
-    test('older: the date, with the year when it differs', () {
-      expect(label('2025-03-09T10:00:00+07:00'), 'last seen 9 Mar');
-      expect(label('2024-12-09T10:00:00+07:00'), 'last seen 9 Dec 2024');
+      expect(label('2025-11-12T23:30:00Z'), 'last seen Thu 13 Nov, 06:30');
     });
   });
 
   group('last seen in the header', () {
-    testWidgets('online, last seen today, or the username', (tester) async {
+    testWidgets('online, last seen, or the username', (tester) async {
       final backend = fileBackedBackend();
       final transport = _Transport(backend)
         ..overrideLastSeen = true
@@ -442,7 +432,7 @@ void main() {
       transport.lastSeen = '2025-11-14T08:15:00+07:00';
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
-      expect(find.text('last seen today at 08:15'), findsOneWidget);
+      expect(find.text('last seen Fri 14 Nov, 08:15'), findsOneWidget);
 
       transport.lastSeen = null;
       await tester.pump(const Duration(minutes: 1));
@@ -485,7 +475,7 @@ void main() {
       );
       await tester.pump(const Duration(minutes: 1));
       await tester.pumpAndSettle();
-      expect(find.text('last seen today at 08:15'), findsOneWidget);
+      expect(find.text('last seen Fri 14 Nov, 08:15'), findsOneWidget);
 
       // Raka reads the chat: the room reloads with Raka online.
       await tester.pump(const Duration(seconds: 30));

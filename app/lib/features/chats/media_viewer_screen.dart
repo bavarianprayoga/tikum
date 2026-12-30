@@ -397,9 +397,7 @@ class _MediaViewerScreenState extends ConsumerState<MediaViewerScreen>
                 title: message == null
                     ? ''
                     : (message.isMine ? 'You' : message.sender.name),
-                subtitle: message == null
-                    ? null
-                    : chatMediaTimeLabel(message.sentAt),
+                subtitle: message == null ? null : dayTimeLabel(message.sentAt),
                 onShare: shown == null ? null : () => _save(shown),
                 showMore: shown != null && !shown.isMine,
                 onMore: shown == null ? null : () => _options(shown),

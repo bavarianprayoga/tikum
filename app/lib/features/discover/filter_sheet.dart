@@ -79,15 +79,13 @@ const int _feeFloor = 1000;
 const int _feeCeiling = 200000;
 const int _feeStep = 1000;
 
-/// The fee filter of [query] in words ("Free", "Rp25k–Rp100k", "Rp200k+"), or
-/// null when it has none.
+/// The fee filter of [query] in words ("Free", "Rp200k+", "Rp25k–100k"), or
+/// null when it has none. Only Free has a maximum without a minimum.
 String? feeLabel(SessionQuery query) {
   final min = query.feeMin;
   final max = query.feeMax;
-  if (min == null && max == null) return null;
-  if (min == null) return 'Free';
-  if (max == null) return '${formatRupiahShort(min)}+';
-  return '${formatRupiahShort(min)}–${formatRupiahShort(max)}';
+  if (min == null) return max == null ? null : 'Free';
+  return max == null ? '${formatRupiahShort(min)}+' : feeRangeShort((min, max));
 }
 
 /// A filter the sheet can show on its own ([showFilterSheet] `only`).
@@ -557,7 +555,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
           Text(switch (label) {
             null => 'Any fee',
             'Free' => 'Free',
-            _ => '$label per person',
+            _ => '$label / person',
           }, style: TikumText.body14SemiBold),
           Semantics(
             label: 'Fee range',

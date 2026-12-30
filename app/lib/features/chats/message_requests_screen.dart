@@ -112,7 +112,7 @@ class MessageRequestsScreen extends ConsumerWidget {
                   initials: c.otherUser!.initials,
                   avatarColor: avatarColorFor(c.otherUser!.id),
                   photoUrl: c.otherUser!.photoUrl,
-                  time: chatAgoLabel(c.lastMessageAt ?? c.createdAt),
+                  time: agoLabel(c.lastMessageAt ?? c.createdAt),
                   message: c.preview,
                   onBlock: () => _confirmBlock(context, ref, c),
                   onDelete: () => _delete(context, ref, c),
