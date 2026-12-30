@@ -13,6 +13,7 @@ on:
       - 'supabase/**'
       - '.github/workflows/perf.yml'
       - '.github/docker-in-memory.sh'
+      - '.github/supabase-images-key.sh'
   workflow_dispatch:
     inputs:
       base:
@@ -73,14 +74,27 @@ jobs:
         with:
           # api.sh builds each side from `git archive <sha>`.
           fetch-depth: 0
-      # Not for the load: api/perf/ci-noise.json was measured with Docker on disk.
-      - if: matrix.part == 'contract'
-        run: .github/docker-in-memory.sh
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: corepack enable pnpm
-      - run: pnpm install --frozen-lockfile
+      # The packages install while Docker's images arrive.
+      - background: true
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+      # Supabase's images, unpacked, from supabase-images.yml. Not for the load:
+      # api/perf/ci-noise.json was measured with Docker on disk.
+      - if: matrix.part == 'contract'
+        id: images
+        run: .github/supabase-images-key.sh >>"$GITHUB_OUTPUT"
+      - if: matrix.part == 'contract'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/supabase-images.tar.zst
+          key: ${{ steps.images.outputs.key }}
+      - if: matrix.part == 'contract'
+        run: .github/docker-in-memory.sh ~/supabase-images.tar.zst
+      - wait-all:
 
       - name: Base and head commits
         id: refs
@@ -128,8 +142,11 @@ jobs:
       - name: Tools (pinned k6 and toxiproxy)
         run: api/perf/tools.sh
       - parallel:
+          # The contract lock's rows load while the image builds.
           - name: Perf stack
-            run: api/perf/stack.sh up
+            run: |
+              api/perf/stack.sh up
+              if [ "$PART" = contract ]; then api/perf/seed.sh --quiet; fi
           - name: Build the images (the base only for the load)
             env:
               BASE: ${{ steps.refs.outputs.base }}
@@ -144,7 +161,7 @@ jobs:
           HEAD: ${{ steps.refs.outputs.head }}
         run: |
           api/perf/api.sh up "$HEAD"
-          api/perf/contract.sh check
+          api/perf/contract.sh check --no-seed
 
       # README § CI: one pass is a mixed run and an isolated run of the heavy
       # endpoints. Both sides run once on each runner, so a slow runner weighs
