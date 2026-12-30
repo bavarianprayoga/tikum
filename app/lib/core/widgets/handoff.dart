@@ -250,15 +250,16 @@ class _RenderSweep extends RenderProxyBox {
   }
 }
 
+const _handoffHead = 24;
+
 /// The children of a list that loads, for a lazy [ListView]: the first
-/// [head] turn from [skeleton] together ([TikumHandoff]), the rest build as
-/// they scroll in. [children] is null while the list loads. [fadeChild]
-/// false when the children fade themselves in (FirstLoadFadeIn).
+/// [_handoffHead] turn from [skeleton] together ([TikumHandoff]), the rest
+/// build as they scroll in. [children] is null while the list loads.
+/// [fadeChild] false when the children fade themselves in (FirstLoadFadeIn).
 List<Widget> handoffChildren({
   Key? key,
   required Widget skeleton,
   required List<Widget>? children,
-  int head = 24,
   bool fadeChild = true,
 }) => [
   TikumHandoff(
@@ -270,10 +271,10 @@ List<Widget> handoffChildren({
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children.take(head).toList(),
+            children: children.take(_handoffHead).toList(),
           ),
   ),
-  ...?children?.skip(head),
+  ...?children?.skip(_handoffHead),
 ];
 
 /// [handoffChildren] of the list under a segmented control: when [tab]
