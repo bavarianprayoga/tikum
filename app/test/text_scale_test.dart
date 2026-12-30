@@ -17,6 +17,7 @@ import 'package:tikum/core/widgets/feedback.dart';
 import 'package:tikum/core/widgets/icon.dart';
 import 'package:tikum/core/widgets/inputs.dart';
 import 'package:tikum/core/widgets/labels.dart';
+import 'package:tikum/core/widgets/motion_widgets.dart' show TikumCountTicker;
 import 'package:tikum/core/widgets/profile_widgets.dart';
 import 'package:tikum/core/widgets/rows.dart';
 import 'package:tikum/core/widgets/ticket.dart';
@@ -479,6 +480,23 @@ void main() {
 
   // Extra large on a phone at its largest font size: their fixed heights cut
   // the text off.
+  testWidgets('ticket rows keep the spots taken at full size', (tester) async {
+    await _pumpScaled(tester, 1, _page(_tickets()));
+    final counts = find.descendant(
+      of: find.byType(TikumSessionListRow),
+      matching: find.byType(TikumCountTicker),
+    );
+    expect(counts, findsWidgets);
+    for (final count in counts.evaluate()) {
+      final finder = find.byWidget(count.widget);
+      // The rect on screen has any shrinking in it, the box's size doesn't.
+      expect(
+        tester.getRect(finder).height,
+        moreOrLessEquals(tester.renderObject<RenderBox>(finder).size.height),
+      );
+    }
+  });
+
   testWidgets('the search field and the segments grow at 2.6x', (tester) async {
     final text = TextEditingController(text: 'futsal');
     addTearDown(text.dispose);

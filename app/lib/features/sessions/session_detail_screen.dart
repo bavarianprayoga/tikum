@@ -447,6 +447,7 @@ class _SessionDetailBody extends ConsumerWidget {
             child: TikumTextButton(
               label: 'Report host',
               icon: TikumIcons.flag,
+              flush: true,
               tone: TikumTone.alert,
               onPressed: () => showReportSheet(
                 context,

@@ -147,8 +147,7 @@ class _PerforationPainter extends CustomPainter {
 }
 
 /// One hole per slot (max 10 holes; above 10 slots the holes fill
-/// proportionally). [minLabel] ("min 4") or else [reservedLabel]
-/// ("1 reserved") is shown after a " · ".
+/// proportionally).
 ///
 /// When [filled] grows by one (same [max]), the newly filled hole is
 /// "punched": it shrinks to half and springs back over
@@ -162,15 +161,11 @@ class TikumSlotMeter extends StatefulWidget {
     required this.filled,
     required this.max,
     this.small = false,
-    this.minLabel,
-    this.reservedLabel,
   });
 
   final int filled;
   final int max;
   final bool small;
-  final String? minLabel;
-  final String? reservedLabel;
 
   @override
   State<TikumSlotMeter> createState() => _TikumSlotMeterState();
@@ -236,108 +231,64 @@ class _TikumSlotMeterState extends State<TikumSlotMeter>
   Widget build(BuildContext context) {
     final filled = widget.filled;
     final max = widget.max;
-    final minLabel = widget.minLabel;
-    final reservedLabel = widget.reservedLabel;
     final holes = _holeCount(max);
     final filledHoles = _filledHoles(filled, max);
     final holeSize = widget.small ? 8.0 : 10.0;
     final stroke = widget.small ? 1.0 : 1.2;
     final fill = TikumMotion.of(context, TikumMotion.short);
-    final muted = TikumText.mono11.copyWith(color: context.colors.inkMuted);
-
-    final semantic = StringBuffer('$filled of $max spots taken');
-    if (minLabel != null) semantic.write(', $minLabel');
-    if (reservedLabel != null) semantic.write(', $reservedLabel');
-
-    final hasRest = minLabel != null || reservedLabel != null;
-    Widget count({required bool bounded}) {
-      final rest = Text.rich(
-        TextSpan(
-          children: [
-            if (minLabel ?? reservedLabel case final label?)
-              TextSpan(text: ' · $label', style: muted),
-          ],
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-      final ticker = TikumCountTicker(
-        '$filled/$max',
-        style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
-      );
-      if (!bounded) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [ticker, if (hasRest) rest],
-        );
-      }
-      // The count takes the room first, and only text too large for even
-      // the count shrinks it to fit.
-      return LayoutBuilder(
-        builder: (context, box) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: box.maxWidth),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: ticker,
-              ),
-            ),
-            if (hasRest) Flexible(child: rest),
-          ],
-        ),
-      );
-    }
+    final count = TikumCountTicker(
+      '$filled/$max',
+      style: TikumText.mono11.copyWith(fontWeight: FontWeight.w500),
+    );
 
     return Semantics(
-      label: semantic.toString(),
+      label: '$filled of $max spots taken',
       excludeSemantics: true,
-      // The count may only flex when the width is bounded (inside a Row as a
-      // non-flex child the width is unbounded).
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const TikumIcon(TikumIcons.user, size: 14),
-                const SizedBox(width: 6),
-                _piece(
-                  context,
-                  widget.heroTag,
-                  'slots',
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < holes; i++) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        ScaleTransition(
-                          key: ValueKey('slot-hole-$i'),
-                          scale: i == _punched ? _scale : _whole,
-                          child: _Hole(
-                            size: holeSize,
-                            stroke: stroke,
-                            filled: i < filledHoles,
-                            duration: fill,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                if (constraints.hasBoundedWidth)
-                  Flexible(child: count(bounded: true))
-                else
-                  count(bounded: false),
-              ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const TikumIcon(TikumIcons.user, size: 14),
+            const SizedBox(width: TikumSpace.xs),
+            _piece(
+              context,
+              widget.heroTag,
+              'slots',
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < holes; i++) ...[
+                    if (i > 0) const SizedBox(width: 2),
+                    ScaleTransition(
+                      key: ValueKey('slot-hole-$i'),
+                      scale: i == _punched ? _scale : _whole,
+                      child: _Hole(
+                        size: holeSize,
+                        stroke: stroke,
+                        filled: i < filledHoles,
+                        duration: fill,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            // Text too large for the room left shrinks to fit. The count may
+            // only flex when the width is bounded (as a Row's non-flex child
+            // it isn't).
+            if (constraints.hasBoundedWidth)
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: count,
+                ),
+              )
+            else
+              count,
+          ],
+        ),
       ),
     );
   }
@@ -726,7 +677,7 @@ class _IconText extends StatelessWidget {
             color: venue ? context.colors.inkMuted : context.colors.ink,
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: TikumSpace.xs),
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
@@ -837,9 +788,7 @@ class TikumSessionCard extends StatelessWidget {
                     // Under the venue's text. A long area is cut short, the
                     // distance never.
                     Padding(
-                      padding: const EdgeInsets.only(
-                        left: TikumSpace.lg + TikumSpace.xs,
-                      ),
+                      padding: const EdgeInsets.only(left: 14 + TikumSpace.xs),
                       child: Row(
                         children: [
                           Flexible(
@@ -1472,73 +1421,77 @@ class TikumSessionListRow extends StatelessWidget {
 
     final children = <Widget>[];
     if (showMeter) {
-      // Scales down instead of overflowing when the reserved label and fee
-      // do not fit next to the holes (narrow screens, large text).
+      // Scales down only when the row is too narrow for the meter alone.
       children.add(
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: TikumSlotMeter(
-              heroTag: heroTag,
-              filled: filled,
-              max: max,
-              small: true,
-              reservedLabel: reservedLabel,
-            ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: TikumSlotMeter(
+            heroTag: heroTag,
+            filled: filled,
+            max: max,
+            small: true,
           ),
         ),
       );
+      if (reservedLabel case final reserved?) {
+        children.add(
+          Text(
+            reserved,
+            style: TikumText.mono11.copyWith(color: context.colors.inkMuted),
+          ),
+        );
+      }
     }
     if (showFee) {
-      if (children.isNotEmpty) children.add(const SizedBox(width: 10));
       children.add(
-        Flexible(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Opacity(
-                opacity: 0.7,
-                child: TikumIcon(TikumIcons.coins, size: 14),
-              ),
-              const SizedBox(width: 4),
-              // A price too wide for large text shrinks to fit.
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: _piece(
-                    context,
-                    heroTag,
-                    'price',
-                    Text(
-                      feeLabel!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TikumText.body12Medium,
-                    ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Opacity(
+              opacity: 0.7,
+              child: TikumIcon(TikumIcons.coins, size: 14),
+            ),
+            const SizedBox(width: TikumSpace.xs),
+            // A price too wide for large text shrinks to fit.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: _piece(
+                  context,
+                  heroTag,
+                  'price',
+                  Text(
+                    feeLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TikumText.body12Medium,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }
     if (note != null) {
-      if (children.isNotEmpty) children.add(const SizedBox(width: 10));
       children.add(
-        Flexible(
-          child: Text(
-            note!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: noteStyle,
-          ),
+        Text(
+          note!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: noteStyle,
         ),
       );
     }
-    return Row(children: children);
+    // What doesn't fit beside the spots goes on the next line at full size.
+    return Wrap(
+      spacing: TikumSpace.md,
+      runSpacing: TikumSpace.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: children,
+    );
   }
 
   @override

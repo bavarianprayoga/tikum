@@ -890,22 +890,7 @@ class TikumProfilePass extends StatelessWidget {
     final handler = onStatTap;
     final VoidCallback? tap = handler == null ? null : () => handler(index);
     return Expanded(
-      child: Semantics(
-        button: tap != null,
-        label: '$value $label',
-        onTap: tap,
-        excludeSemantics: true,
-        child: InkWell(
-          onTap: tap,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Center(
-              child: TikumStat(value: value, label: label),
-            ),
-          ),
-        ),
-      ),
+      child: TikumStat(value: value, label: label, onTap: tap),
     );
   }
 

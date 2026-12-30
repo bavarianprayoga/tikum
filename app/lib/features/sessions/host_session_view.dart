@@ -347,6 +347,7 @@ Widget? earlierSessionLink(BuildContext context, Session s) {
     alignment: Alignment.centerLeft,
     child: TikumTextButton(
       label: 'Moved from an earlier session  ›',
+      flush: true,
       onPressed: () => context.push('/session/${from.id}'),
     ),
   );

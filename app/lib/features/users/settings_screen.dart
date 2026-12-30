@@ -136,7 +136,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (picked == null || picked == me.homeDistrict?.code || !mounted) return;
     await _save(
       'home',
-      area!.nameWithCity,
+      area!.district,
       () => _actions.updateProfile(homeDistrictCode: picked),
     );
   }
@@ -355,10 +355,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 TikumSettingsRow(
                   icon: TikumIcons.pin,
                   label: 'Home area',
-                  description:
-                      'We use your home area for distances when '
-                      'location is off',
-                  value: _picked['home'] ?? me.homeDistrict?.nameWithCity,
+                  description: 'Used when location is off',
+                  value: _picked['home'] ?? me.homeDistrict?.name,
                   onTap: () => _pickHomeArea(me),
                 ),
               ],

@@ -590,16 +590,11 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _caption('slot meter (regular, small)'),
       const Align(
         alignment: Alignment.centerLeft,
-        child: TikumSlotMeter(filled: 6, max: 10, minLabel: 'min 4'),
+        child: TikumSlotMeter(filled: 6, max: 10),
       ),
       const Align(
         alignment: Alignment.centerLeft,
-        child: TikumSlotMeter(
-          filled: 7,
-          max: 20,
-          small: true,
-          reservedLabel: '1 reserved',
-        ),
+        child: TikumSlotMeter(filled: 7, max: 20, small: true),
       ),
       _caption('session card (240, horizontal list)'),
       SingleChildScrollView(
