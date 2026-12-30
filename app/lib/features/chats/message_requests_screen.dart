@@ -71,7 +71,8 @@ class MessageRequestsScreen extends ConsumerWidget {
   }
 
   void _confirmBlock(BuildContext context, WidgetRef ref, ChatRoom c) {
-    final name = c.request?.sender.firstName ?? c.title;
+    final sender = c.otherUser!;
+    final name = sender.firstName;
     showTikumDialog<void>(
       context,
       builder: (dialogContext) => TikumDialog(
@@ -80,10 +81,8 @@ class MessageRequestsScreen extends ConsumerWidget {
         confirmLabel: 'Block',
         onConfirm: () async {
           Navigator.of(dialogContext).pop();
-          final userId = c.request?.sender.id ?? c.otherUser?.id;
-          if (userId == null) return;
           try {
-            await ref.read(socialActionsProvider).block(userId);
+            await ref.read(socialActionsProvider).block(sender.id);
           } on TikumApiException catch (e) {
             if (context.mounted) showTikumToast(context, e.message);
             return;
@@ -109,14 +108,12 @@ class MessageRequestsScreen extends ConsumerWidget {
                 key: ValueKey('request-${c.id}'),
                 padding: const EdgeInsets.only(bottom: TikumSpace.sm),
                 child: TikumRequestCard(
-                  name: c.request?.sender.name ?? c.title,
-                  initials: c.request?.sender.initials ?? initialsOf(c.title),
-                  avatarColor: avatarColorFor(c.request?.sender.id ?? c.id),
-                  photoUrl: c.request?.sender.photoUrl,
-                  attendedText: c.request?.attendedText ?? '',
+                  name: c.otherUser!.name,
+                  initials: c.otherUser!.initials,
+                  avatarColor: avatarColorFor(c.otherUser!.id),
+                  photoUrl: c.otherUser!.photoUrl,
                   time: agoLabel(c.lastMessageAt ?? c.createdAt),
-                  message: c.request?.message ?? c.preview,
-                  contextLine: c.request?.context,
+                  message: c.preview,
                   onBlock: () => _confirmBlock(context, ref, c),
                   onDelete: () => _delete(context, ref, c),
                   onAccept: () => _accept(context, ref, c),
@@ -141,7 +138,7 @@ class MessageRequestsScreen extends ConsumerWidget {
 
     final children = <Widget>[
       Text(
-        "People won't know you've read their message until you reply",
+        "They won't know you've read it until you accept",
         style: TikumText.body13.copyWith(color: context.colors.inkMuted),
       ),
       const SizedBox(height: TikumSpace.lg),

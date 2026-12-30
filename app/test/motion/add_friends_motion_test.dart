@@ -118,7 +118,7 @@ void main() {
       await tester.enterText(find.byType(EditableText), 'raka');
       await tester.pumpAndSettle(peopleSearchWait);
 
-      await tester.tap(find.text('Add'));
+      await tester.tap(find.text('Add friend'));
       await tester.pump();
       // Before the API answers.
       expect(find.text('Requested'), findsOneWidget);
@@ -134,7 +134,7 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       expect(find.text('Requested'), findsOneWidget);
-      expect(find.text('Add'), findsNothing);
+      expect(find.text('Add friend'), findsNothing);
       expect(find.text('Friend request sent'), findsOneWidget);
       await _dismissToast(tester);
     });
@@ -155,7 +155,7 @@ void main() {
         await tester.tap(
           find.descendant(
             of: find.byKey(ValueKey('person-${person.id}')),
-            matching: find.text('Add'),
+            matching: find.text('Add friend'),
           ),
         );
         await tester.pump();
@@ -210,14 +210,14 @@ void main() {
         search: (_) => const [],
       );
 
-      await tester.tap(find.text('Add'));
+      await tester.tap(find.text('Add friend'));
       await tester.pump();
       expect(find.text('Requested'), findsOneWidget);
 
       social.gate.complete();
       await tester.pump();
       await tester.pumpAndSettle();
-      expect(find.text('Add'), findsOneWidget);
+      expect(find.text('Add friend'), findsOneWidget);
       expect(find.text('Requested'), findsNothing);
       expect(find.text('Could not send the request'), findsOneWidget);
       await _dismissToast(tester);

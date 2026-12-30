@@ -468,9 +468,8 @@ class _CircleAction extends StatelessWidget {
 /// Profile number. Plain: Barlow Condensed 28 value over its label, both
 /// centred. Card: Surface muted box,
 /// PJS Bold 20 value, centred; with [onTap] a chevron after the label says
-/// it opens the list behind the number; [locked] puts a lock before the
-/// label instead, for a list that won't open. The value's digits roll when
-/// it changes (a friend added, [TikumCountTicker]).
+/// it opens the list behind the number. The value's digits roll when it
+/// changes (a friend added, [TikumCountTicker]).
 class TikumStat extends StatelessWidget {
   const TikumStat({
     super.key,
@@ -478,19 +477,14 @@ class TikumStat extends StatelessWidget {
     required this.label,
     this.card = false,
     this.onTap,
-    this.locked = false,
   });
 
   final String value;
   final String label;
   final bool card;
 
-  /// Card only: opens the list behind the number, or says why it's hidden
-  /// when [locked].
+  /// Card only: opens the list behind the number.
   final VoidCallback? onTap;
-
-  /// Card only: the list is hidden from me (a friends list its owner hid).
-  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +506,7 @@ class TikumStat extends StatelessWidget {
     final subtle = context.colors.inkSubtle;
     return Semantics(
       button: onTap != null,
-      label: locked ? '$value $label, hidden' : '$value $label',
+      label: '$value $label',
       // excludeSemantics drops the InkWell's own tap action.
       onTap: onTap,
       excludeSemantics: true,
@@ -541,10 +535,8 @@ class TikumStat extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 2,
                     children: [
-                      if (locked)
-                        TikumIcon(TikumIcons.lock, size: 12, color: subtle),
                       Text(label, style: labelStyle),
-                      if (onTap != null && !locked)
+                      if (onTap != null)
                         TikumIcon(
                           TikumIcons.chevronRight,
                           size: 13,

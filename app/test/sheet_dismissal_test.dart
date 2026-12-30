@@ -55,10 +55,7 @@ void main() {
                                 showReportSheet(
                                   context,
                                   ref,
-                                  target: ReportTarget.session(
-                                    sessionId: s.id,
-                                    name: s.name,
-                                  ),
+                                  target: ReportTarget.session(sessionId: s.id),
                                 );
                               case 'reschedule':
                                 showRescheduleSheet(context, s);
@@ -87,7 +84,6 @@ void main() {
                                 showFilterSheet(
                                   context,
                                   initial: const SessionQuery(),
-                                  showCategory: true,
                                   only: sheet == 'filters'
                                       ? null
                                       : FilterSection.values.byName(sheet),

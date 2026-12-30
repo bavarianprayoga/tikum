@@ -130,7 +130,7 @@ Postgres Changes doesn't replay missed events. The chat screen runs the same rel
 
 ## Typing
 
-"typing…" in a direct chat, "Bima is typing…" in a group or session chat, as in WhatsApp, where "people online in a chat with you can see when you're typing" ([WhatsApp: About last seen and online](https://faq.whatsapp.com/419827870318306)). It goes from app to app as a Realtime **Broadcast** event on the chat's private channel: nothing passes through the API and nothing is stored ([Supabase: Broadcast](https://supabase.com/docs/guides/realtime/broadcast)).
+"Bima is typing…" in every chat, as in WhatsApp, where "people online in a chat with you can see when you're typing" ([WhatsApp: About last seen and online](https://faq.whatsapp.com/419827870318306)). It goes from app to app as a Realtime **Broadcast** event on the chat's private channel: nothing passes through the API and nothing is stored ([Supabase: Broadcast](https://supabase.com/docs/guides/realtime/broadcast)).
 
 | Step | |
 | --- | --- |

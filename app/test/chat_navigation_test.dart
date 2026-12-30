@@ -12,18 +12,17 @@ import 'package:tikum/core/auth/auth_state.dart' show sampleUserId;
 import 'package:tikum/core/local_store.dart';
 import 'package:tikum/core/models/models.dart' show asJson, asJsonList;
 import 'package:tikum/core/providers.dart';
+import 'package:tikum/core/widgets/buttons.dart' show TikumButton;
 import 'package:tikum/features/chats/chat_screen.dart';
 
 import 'test_app.dart';
 
 /// Answers from the sample backend after 200 ms and records the requests.
-/// Home's sessions come without their chat while [hidesChats].
 class _Network implements ApiTransport {
   _Network(this._backend);
 
   final SampleBackend _backend;
   final requests = <String>[];
-  bool hidesChats = false;
 
   @override
   Future<Object?> request(
@@ -34,15 +33,7 @@ class _Network implements ApiTransport {
   }) async {
     requests.add('$method $path');
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    final json = await _backend.handle(method, path, query: query, body: body);
-    if (path != '/home' || !hidesChats) return json;
-    return {
-      ...asJson(json),
-      'happening_now': {
-        ...asJson(asJson(json)['happening_now']),
-        'chat_room_id': null,
-      },
-    };
+    return _backend.handle(method, path, query: query, body: body);
   }
 }
 
@@ -63,10 +54,9 @@ Future<_Network> _pump(
   WidgetTester tester, {
   List<String> locations = const [],
   bool withoutSari = false,
-  bool hidesChats = false,
 }) async {
   final backend = _backend(withoutSari: withoutSari);
-  final network = _Network(backend)..hidesChats = hidesChats;
+  final network = _Network(backend);
   await pumpTikumApp(
     tester,
     api: TikumApi(backend: backend, live: network),
@@ -118,28 +108,20 @@ Iterable<String> _chats(WidgetTester tester) => tester
     .map((c) => c.chatId);
 
 void main() {
-  group('Happening now', () {
-    final openChat = find.text('Open chat');
+  group("a session's Chat", () {
+    final chat = find.widgetWithText(TikumButton, 'Chat');
 
-    testWidgets('opens its chat without asking', (tester) async {
-      final network = await _pump(tester);
-      final (asked, waited) = await _tap(tester, network, openChat);
+    testWidgets('opens it without asking', (tester) async {
+      final network = await _pump(tester, locations: ['/session/s1']);
+      final (asked, waited) = await _tap(tester, network, chat);
       expect(asked, isEmpty);
       expect(waited, 0);
       expect(_chats(tester), hasLength(1));
     });
 
-    testWidgets('asks for a chat it does not know', (tester) async {
-      final network = await _pump(tester, hidesChats: true);
-      final (asked, waited) = await _tap(tester, network, openChat);
-      expect(asked, [startsWith('GET /sessions/')]);
-      expect(waited, 200);
-      expect(_chats(tester), hasLength(1));
-    });
-
     testWidgets('opens one chat for two quick taps', (tester) async {
-      final network = await _pump(tester);
-      await _tap(tester, network, openChat, taps: 2);
+      final network = await _pump(tester, locations: ['/session/s1']);
+      await _tap(tester, network, chat, taps: 2);
       expect(_chats(tester), hasLength(1));
     });
   });

@@ -397,7 +397,7 @@ List<TikumMenuAction> _optionItems(
       value: () => showReportSheet(
         context,
         ref,
-        target: ReportTarget.session(sessionId: s.id, name: s.host.firstName),
+        target: ReportTarget.session(sessionId: s.id),
       ),
     ),
 ];
@@ -479,10 +479,7 @@ class _SessionDetailBody extends ConsumerWidget {
               onPressed: () => showReportSheet(
                 context,
                 ref,
-                target: ReportTarget.host(
-                  userId: s.host.id,
-                  name: s.host.firstName,
-                ),
+                target: ReportTarget.user(s.host),
               ),
             ),
           ),

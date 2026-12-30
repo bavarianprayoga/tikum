@@ -19,7 +19,6 @@ class UserProfile {
     this.mutualFriendsCount = 0,
     this.mutualFriends = const [],
     this.friendsCount = 0,
-    this.canSeeFriends = true,
   });
 
   /// The JSON is flat: ProfileSummary fields (with the flat
@@ -41,7 +40,6 @@ class UserProfile {
         .map(ProfileSummary.fromJson)
         .toList(),
     friendsCount: intOrNull(json['friends_count']) ?? 0,
-    canSeeFriends: json['can_see_friends'] as bool? ?? true,
   );
 
   final ProfileSummary user;
@@ -64,38 +62,20 @@ class UserProfile {
   final List<ProfileSummary> mutualFriends;
   final int friendsCount;
 
-  /// Their `friends_visibility` lets me open their friends list (always
-  /// on my own profile). The count shows either way.
-  final bool canSeeFriends;
-
   String get id => user.id;
   String get name => user.name;
   String get firstName => user.firstName;
 
   bool get isBlocked => user.isBlocked;
 
-  /// "@raka · 2 mutual friends", or "@dita.w" without mutual friends or
-  /// when [mutualFriendsLine] names them.
-  String get handleLine {
-    final mutual = mutualFriends.isEmpty
-        ? mutualFriendsLabel(mutualFriendsCount)
-        : null;
-    return mutual == null ? '@${user.username}' : '@${user.username} · $mutual';
-  }
-
   /// "Friends with Dimas and Tika", "Friends with Dimas, Tika and 3
-  /// others", or null when [mutualFriends] is empty.
+  /// others": two names at most. Null when [mutualFriends] is empty.
   String? get mutualFriendsLine {
     if (mutualFriends.isEmpty) return null;
-    final names = [for (final f in mutualFriends) f.firstName];
-    if (names.length >= mutualFriendsCount) {
-      final last = names.removeLast();
-      return names.isEmpty
-          ? 'Friends with $last'
-          : 'Friends with ${names.join(', ')} and $last';
-    }
-    final others = mutualFriendsCount - 2;
-    return 'Friends with ${names.take(2).join(', ')} and '
+    final names = [for (final f in mutualFriends.take(2)) f.firstName];
+    final others = mutualFriendsCount - names.length;
+    if (others <= 0) return 'Friends with ${names.join(' and ')}';
+    return 'Friends with ${names.join(', ')} and '
         '$others ${others == 1 ? 'other' : 'others'}';
   }
 
@@ -114,7 +94,6 @@ class UserProfile {
     'mutual_friends_count': mutualFriendsCount,
     'mutual_friends': mutualFriends.map((f) => f.toJson()).toList(),
     'friendship': friendship?.toJson(),
-    'can_see_friends': canSeeFriends,
     'hosting_soon': hostingSoon.map((s) => s.toJson()).toList(),
   };
 }
@@ -164,15 +143,14 @@ class UserListEntry {
   String get id => user.id;
   bool get isFriend => user.isFriend;
 
-  /// Suggestions: "Met at Coffee Cupping" ("· 2 sessions together" when
-  /// there were more). Search: "@raka · 2 mutual friends", or "@raka".
+  /// Suggestions: "2 sessions together" and under it the latest of them,
+  /// "Coffee Cupping". Otherwise "@raka · 2 mutual friends", or "@raka".
   String get subtitle {
     final shared = lastSharedSession;
     if (shared != null) {
       final n = sharedSessionCount;
-      return n > 1
-          ? 'Met at ${shared.name} · $n sessions together'
-          : 'Met at ${shared.name}';
+      return '$n ${n == 1 ? 'session' : 'sessions'} together\n'
+          '${shared.name}';
     }
     final n = mutualFriendsCount;
     return n > 0

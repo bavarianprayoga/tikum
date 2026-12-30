@@ -23,6 +23,23 @@ String mediaSummary(List<String> mediaTypes) {
 String endedMessageLine({required bool isRemoved}) =>
     isRemoved ? 'Message removed by Tikum' : 'Message unsent';
 
+/// The sentence of a system message's [event] (chats.md § System messages),
+/// the same in the chat and in Messages. [who] caused it: "You" or a first
+/// name. [added] is the person of `member_added`. Empty for an event this
+/// app doesn't know yet.
+String eventLine(String event, {required String who, String? added}) =>
+    switch (event) {
+      'group_created' => '$who created the group',
+      'member_added' => '$who added ${added ?? 'someone'} to the group',
+      'left_group' => '$who left the group',
+      'joined_session' => '$who joined the session',
+      'left_session' => '$who left the session',
+      'rescheduled' => '$who moved this to a new session',
+      'cancelled' => '$who cancelled the session',
+      'message_pinned' => '$who pinned a message',
+      _ => '',
+    };
+
 /// A shared point on the map, not live (chats.md § Share a location).
 class ChatLocation {
   const ChatLocation({
@@ -51,10 +68,10 @@ class ChatLocation {
   /// Usually from GET /places/reverse-geocode; optional.
   final String? address;
 
-  /// "📍 GOR Bintaro", or "Location" without a name.
+  /// "📍 GOR Bintaro", or "📍 Location" without a name.
   String get label {
     final n = name?.trim() ?? '';
-    return n.isEmpty ? 'Location' : '📍 $n';
+    return '📍 ${n.isEmpty ? 'Location' : n}';
   }
 
   /// The body's `location`: `name` and `address` only when set.
@@ -313,25 +330,15 @@ class ChatMessage {
   String? reactionOf(String userId) =>
       reactions.where((r) => r.hasUser(userId)).firstOrNull?.emoji;
 
-  /// The centred line of a system message (chats.md § System messages).
-  String get systemLine {
-    final who = sender.firstName;
-    return switch (event) {
-      'group_created' => '$who created the group',
-      'member_added' =>
-        '$who added ${subject?.firstName ?? 'someone'} to the group',
-      'left_group' => '$who left the group',
-      'joined_session' => '$who joined the session',
-      'left_session' => '$who left the session',
-      'rescheduled' => '$who moved this to a new session',
-      'cancelled' => '$who cancelled the session',
-      'message_pinned' => '$who pinned a message',
-      _ => content ?? '',
-    };
-  }
+  /// The centred line of a system message, as [meId] reads it.
+  String systemLine(String meId) => eventLine(
+    event!,
+    who: sender.id == meId ? 'You' : sender.firstName,
+    added: subject?.firstName,
+  );
 
-  /// [content] (or the system line), or an empty string.
-  String get text => isSystem ? systemLine : content ?? '';
+  /// [content], or an empty string.
+  String get text => content ?? '';
   bool get hasText => text.trim().isNotEmpty;
   bool get hasMedia => attachments.isNotEmpty;
 

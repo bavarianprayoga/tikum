@@ -1,8 +1,7 @@
 import 'chat_message.dart'
-    show ChatLocation, MessageQuote, endedMessageLine, mediaSummary;
+    show ChatLocation, MessageQuote, endedMessageLine, eventLine, mediaSummary;
 import 'json.dart';
 import 'profile_summary.dart';
-import 'session.dart' show movedLabel;
 import 'session_summary.dart';
 
 /// `last_message` of a ChatRoom (objects.md § ChatRoom, MessagePreview).
@@ -62,47 +61,22 @@ class MessagePreview {
   /// A shared location: "📍 GOR Bintaro" without a caption.
   final ChatLocation? location;
 
-  /// "See you at 7!", "Photo", "3 photos", "📍 GOR Bintaro", "Bima joined the session",
-  /// "Moved to a new session". "Someone" stands in for a missing name.
-  String get text {
+  /// "See you at 7!", "Photo", "3 photos", "📍 GOR Bintaro", "Bima joined the
+  /// session"; [mine], one I sent: "You: See you at 7!", "You joined the
+  /// session". "Someone" stands in for a missing name.
+  String text({required bool mine}) {
     if (unsentAt != null) return endedMessageLine(isRemoved: isRemoved);
-    final who = _firstName(senderName) ?? 'Someone';
-    switch (event) {
-      case 'group_created':
-        return '$who created the group';
-      case 'member_added':
-        final added = _firstName(subjectName);
-        return added == null
-            ? '$who added someone'
-            : '$who added $added to the group';
-      case 'left_group':
-        return '$who left the group';
-      case 'joined_session':
-        return '$who joined the session';
-      case 'left_session':
-        return '$who left the session';
-      case 'rescheduled':
-        return movedLabel;
-      case 'cancelled':
-        return 'Session cancelled';
-      case 'message_pinned':
-        return '$who pinned a message';
+    if (event case final event?) {
+      return eventLine(
+        event,
+        who: mine ? 'You' : _firstName(senderName) ?? 'Someone',
+        added: _firstName(subjectName),
+      );
     }
     final c = content?.trim() ?? '';
-    return c.isNotEmpty ? c : location?.label ?? mediaSummary(mediaTypes);
+    final said = c.isNotEmpty ? c : location?.label ?? mediaSummary(mediaTypes);
+    return mine ? 'You: $said' : said;
   }
-
-  /// [text] of a system message I sent: "You joined the session".
-  String? get myEventText => switch (event) {
-    'group_created' => 'You created the group',
-    'member_added' => 'You added ${_firstName(subjectName) ?? 'someone'}',
-    'left_group' => 'You left the group',
-    'joined_session' => 'You joined the session',
-    'left_session' => 'You left the session',
-    'cancelled' => 'You cancelled the session',
-    'message_pinned' => 'You pinned a message',
-    _ => null,
-  };
 
   static String? _firstName(String? name) {
     final first = firstNameOf(name ?? '');
@@ -137,25 +111,6 @@ class ChatMember {
 
   /// Drives read receipts; null for the recipient of a pending request.
   final DateTime? lastReadAt;
-}
-
-/// The RequestCard data of a message request to me.
-class ChatRequest {
-  const ChatRequest({
-    required this.sender,
-    required this.attendedText,
-    required this.message,
-    this.context,
-  });
-
-  final ProfileSummary sender;
-
-  /// "Attended 12 of 13" (empty: the API's ChatRoom carries no record).
-  final String attendedText;
-
-  /// The latest message.
-  final String message;
-  final String? context;
 }
 
 /// ChatRoom (objects.md § ChatRoom): the room and the caller's
@@ -333,35 +288,13 @@ class ChatRoom {
   /// Session name, group name or the other person's name.
   String get title => session?.name ?? name ?? otherUser?.name ?? 'Chat';
 
-  /// Chat header status beside the session time: "5 people",
-  /// "archived", "6 members", "Friend",
-  /// "Message request".
-  String get subtitle {
-    final s = session;
-    switch (type) {
-      case 'session':
-        if (s == null) return '';
-        if (isArchived) return 'archived';
-        final noun = memberCount == 1 ? 'person' : 'people';
-        return '$memberCount $noun';
-      case 'group':
-        return '$memberCount ${memberCount == 1 ? 'member' : 'members'}';
-      default:
-        if (otherUser?.isFriend ?? false) return 'Friend';
-        if (isPendingRequest) return 'Message request';
-        return 'Not friends';
-    }
-  }
-
-  /// The archived chat's row and banner: "Session cancelled" or
-  /// "Moved to a new session".
-  String? get archivedNote {
-    if (!isArchived) return null;
-    return switch (session?.status) {
-      'rescheduled' => movedLabel,
-      'cancelled' => 'Session cancelled',
-      _ => 'Chat archived',
-    };
+  /// The chat header's second line while nobody types and no last seen
+  /// shows: "5 people", or in a direct chat "Message request" until it's
+  /// accepted and "@bima" after that; nothing for a deleted account.
+  String? get subtitle {
+    if (!isDirect) return memberCount == 1 ? '1 person' : '$memberCount people';
+    if (isPendingRequest) return 'Message request';
+    return otherUser!.handle;
   }
 
   /// "You: See you at 7!", "See you at 7!", "Photo", "You joined the
@@ -369,21 +302,7 @@ class ChatRoom {
   String get preview {
     final m = lastMessage;
     if (m == null) return '';
-    final mine = meId != null && m.senderId == meId && m.unsentAt == null;
-    if (!mine) return m.text;
-    if (m.event == null) return 'You: ${m.text}';
-    return m.myEventText ?? m.text;
-  }
-
-  /// The RequestCard of a message request to me.
-  ChatRequest? get request {
-    final other = otherUser;
-    if (!isIncomingRequest || other == null) return null;
-    return ChatRequest(
-      sender: other,
-      attendedText: '',
-      message: lastMessage?.text ?? '',
-    );
+    return m.text(mine: meId != null && m.senderId == meId);
   }
 
   /// Members' read positions: has someone else read up to [sentAt]?

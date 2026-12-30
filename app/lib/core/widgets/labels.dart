@@ -250,28 +250,17 @@ class TikumDivider extends StatelessWidget {
 
 /// Section heading with its surrounding page spacing.
 class TikumSectionHeader extends StatelessWidget {
-  const TikumSectionHeader(this.title, {super.key, this.subtitle});
+  const TikumSectionHeader(this.title, {super.key});
 
   final String title;
-  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: TikumInsets.sectionHeader,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(header: true, child: Text(title, style: TikumText.title18)),
-          if (subtitle != null) ...[
-            const SizedBox(height: TikumSpace.xs),
-            Text(
-              subtitle!,
-              style: TikumText.body12.copyWith(color: context.colors.inkMuted),
-            ),
-          ],
-        ],
+      child: Semantics(
+        header: true,
+        child: Text(title, style: TikumText.title18),
       ),
     );
   }

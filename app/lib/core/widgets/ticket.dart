@@ -869,23 +869,30 @@ class TikumSessionCard extends StatelessWidget {
                     _IconText(
                       heroTag: heroTag,
                       icon: TikumIcons.pin,
-                      text: distance == null ? venue : '$venue, $area',
+                      text: venue,
                       style: muted13,
                     ),
-                    if (distance case final km?)
-                      TikumMetaRow(TikumIcons.locate, Text(km, style: muted12))
-                    else
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          left: TikumSpace.lg + TikumSpace.xs,
-                        ),
-                        child: Text(
-                          area,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: muted12,
-                        ),
+                    // Under the venue's text. A long area is cut short, the
+                    // distance never.
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: TikumSpace.lg + TikumSpace.xs,
                       ),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              area,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: muted12,
+                            ),
+                          ),
+                          if (distance case final km?)
+                            Text(', $km', style: muted12),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
                 _IconText(
@@ -1325,6 +1332,75 @@ class TikumPhotoStub extends StatelessWidget {
   }
 }
 
+/// A session as a ticket in a list: its cover with the [day] and [month] on
+/// it, a tear line, and [child]. [faded] steps back behind the others: a
+/// washed out photo.
+class TikumDateTicket extends StatelessWidget {
+  const TikumDateTicket({
+    super.key,
+    required this.day,
+    required this.month,
+    required this.imagePath,
+    required this.categoryColor,
+    this.faded = false,
+    required this.child,
+  });
+
+  final String day;
+  final String month;
+  final String imagePath;
+  final Color categoryColor;
+  final bool faded;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // The photo washed out with light mode's surface needs dark text.
+    final onStub = faded ? colors.ink : TikumColors.onColor;
+    final dayStyle = TikumText.tag12.copyWith(
+      fontSize: 24,
+      letterSpacing: 0,
+      height: 1.1,
+      color: onStub,
+    );
+    final monthStyle = TikumText.tag12.copyWith(
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+      color: onStub,
+    );
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: TikumPhotoStub.width,
+            child: TikumPhotoStub(
+              imagePath: imagePath,
+              scrims: [
+                if (faded)
+                  colors.surface.withValues(alpha: .65)
+                else
+                  TikumPhotoStub.scrim,
+              ],
+              bandColor: faded
+                  ? Color.lerp(colors.surface, categoryColor, .55)!
+                  : categoryColor,
+              lines: [
+                Text(day, maxLines: 1, style: dayStyle),
+                Text(month, maxLines: 1, style: monthStyle),
+              ],
+            ),
+          ),
+          const TikumPerforation(vertical: true),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
 /// 84px row: photo stub with the time or status, vertical perforation, info.
 /// [untilLabel] is the small stub line: under a day header "to 21:00", or
 /// "19:00–21:00" when ended; elsewhere the day, "Sat 15 Nov".
@@ -1337,6 +1413,7 @@ class TikumSessionListRow extends StatelessWidget {
     this.untilLabel,
     required this.title,
     this.isHost = false,
+    this.isRequested = false,
     required this.locationLine,
     this.distance,
     this.category,
@@ -1356,6 +1433,9 @@ class TikumSessionListRow extends StatelessWidget {
   final String? untilLabel;
   final String title;
   final bool isHost;
+
+  /// My request to join still waits for the host's answer.
+  final bool isRequested;
   final String locationLine;
   final String? distance;
   final String? category;
@@ -1547,9 +1627,12 @@ class TikumSessionListRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isHost) ...[
+                if (isHost || isRequested) ...[
                   const SizedBox(width: 6),
-                  const TikumTag('HOST', style: TikumTagStyle.outline),
+                  TikumTag(
+                    isHost ? 'HOST' : 'REQUESTED',
+                    style: TikumTagStyle.outline,
+                  ),
                 ],
               ],
             ),
@@ -1622,182 +1705,6 @@ class TikumSessionListRow extends StatelessWidget {
         child: onTap == null
             ? content
             : InkWell(borderRadius: _cardRadius, onTap: onTap, child: content),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Hero ticket (Home "Happening now")
-// ---------------------------------------------------------------------------
-
-/// Full-width ticket for the ongoing session on Home, with an Accent action pill.
-class TikumHeroTicket extends StatelessWidget {
-  const TikumHeroTicket({
-    super.key,
-    required this.categoryName,
-    required this.categoryColor,
-    required this.whenLabel,
-    required this.title,
-    required this.imagePath,
-    required this.locationLine,
-    this.distance,
-    required this.feeLabel,
-    required this.filled,
-    required this.max,
-    required this.hostLabel,
-    required this.actionLabel,
-    this.onAction,
-    this.onTap,
-    this.heroTag,
-  });
-
-  final String categoryName;
-  final Color categoryColor;
-  final String whenLabel;
-  final String title;
-  final String imagePath;
-  final String locationLine;
-  final String? distance;
-  final String feeLabel;
-  final int filled;
-  final int max;
-  final String hostLabel;
-  final String actionLabel;
-  final VoidCallback? onAction;
-  final VoidCallback? onTap;
-
-  /// Ticket [Hero] tag prefix, unique on the screen; null = no Hero.
-  final String? heroTag;
-
-  static const _pillRadius = BorderRadius.all(Radius.circular(16));
-
-  @override
-  Widget build(BuildContext context) {
-    // The pill is painted with Ink so the ripple shows on top of the Accent
-    // fill; the InkWell covers the whole 48px box round the 30px pill.
-    final pill = Ink(
-      decoration: BoxDecoration(
-        color: context.colors.accent,
-        borderRadius: _pillRadius,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        child: Text(
-          actionLabel,
-          maxLines: 1,
-          style: TikumText.body13SemiBold.copyWith(
-            fontWeight: FontWeight.w700,
-            color: context.colors.onAccent,
-          ),
-        ),
-      ),
-    );
-
-    final action = TikumPressable(
-      scale: 0.96,
-      enabled: onAction != null,
-      child: Semantics(
-        button: true,
-        enabled: onAction != null,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onAction,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Center(child: pill),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return _TicketShell(
-      heroTag: heroTag,
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Stub(
-            heroTag: heroTag,
-            color: categoryColor,
-            category: categoryName,
-            when: whenLabel,
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            categoryStyle: _stubCategory13,
-            whenStyle: _stubWhen13,
-          ),
-          _Cover(
-            imagePath: imagePath,
-            height: 140,
-            title: title,
-            titleStyle: TikumText.title16.copyWith(fontSize: 17),
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-            heroTag: heroTag,
-          ),
-          const TikumPerforation(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      _IconText(
-                        heroTag: heroTag,
-                        icon: TikumIcons.pin,
-                        text: locationLine,
-                        style: TikumText.body13,
-                      ),
-                      if (distance case final km?)
-                        TikumMetaRow(
-                          TikumIcons.locate,
-                          Text(km, style: TikumText.body13),
-                        ),
-                      _IconText(
-                        heroTag: heroTag,
-                        icon: TikumIcons.coins,
-                        text: feeLabel,
-                        style: TikumText.body13Medium,
-                        iconColor: context.colors.ink,
-                        iconOpacity: 0.7,
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        // As in [TikumSessionCard].
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: TikumSlotMeter(
-                            heroTag: heroTag,
-                            filled: filled,
-                            max: max,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        hostLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body12.copyWith(
-                          color: context.colors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                action,
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

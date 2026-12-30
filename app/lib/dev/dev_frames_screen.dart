@@ -394,12 +394,12 @@ const _groups = <(String, List<_Frame>)>[
       _Frame.session(
         '9a Report sent',
         's11',
-        hint: 'Tap "Report host", pick a reason, then "Submit report"',
+        hint: 'Tap "Report host", pick a reason, then "Send report"',
       ),
       _Frame.push(
         '12a Report sent',
         '/chat/c-s1',
-        hint: 'Report a message from Raka, pick a reason, then "Submit report"',
+        hint: 'Report a message from Raka, pick a reason, then "Send report"',
       ),
     ],
   ),

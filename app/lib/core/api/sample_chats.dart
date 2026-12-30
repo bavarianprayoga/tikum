@@ -17,9 +17,6 @@ const String tooManyAttachmentsMessage = 'You can send up to 10 items at once';
 ///   real `messages` table has no such column yet.
 /// - `message_attachments.duration_seconds`: video length ("0:12"). In sample
 ///   mode a video's `file_path` is a bundled poster image.
-/// - `chat_rooms.request_context`: the line under a message request
-///   ("Requested Board Game Night"). The real API would derive it from the
-///   sessions both people share.
 /// - `chat_rooms.hidden_from_list`: a Figma state whose messages are dated
 ///   after the sample clock (archived Karaoke Night). It is left out of
 ///   GET /chats but opens through GET /chats/for-session/s5 and /chats/{id}.
@@ -84,6 +81,8 @@ class _ChatStore {
         return _patch(id, body);
       case ('POST', ['chats', final id, 'members']):
         return _addMembers(id, body);
+      case ('POST', ['chats', final id, 'leave']):
+        return _leave(id);
       case ('GET', ['chats', final id, 'messages']):
         return params['q'] == null
             ? _messagesPage(id, params)
@@ -191,7 +190,7 @@ class _ChatStore {
     if (m == null) {
       throw TikumApiException(
         404,
-        'Not found: /chats/$roomId/messages/$messageId',
+        "This isn't available anymore",
         code: 'NOT_FOUND',
       );
     }
@@ -202,7 +201,7 @@ class _ChatStore {
     if (_archived(room)) {
       throw const TikumApiException(
         409,
-        'This chat is archived and read-only.',
+        "This chat is archived, so you can't send messages",
         code: 'CHAT_ARCHIVED',
       );
     }
@@ -217,7 +216,7 @@ class _ChatStore {
     if (otherId != null && _b._social.isBlocked(otherId)) {
       throw const TikumApiException(
         403,
-        "You can't message this person.",
+        "You can't message this person",
         code: 'MESSAGE_NOT_ALLOWED',
       );
     }
@@ -647,6 +646,19 @@ class _ChatStore {
     return roomId;
   }
 
+  /// The line the API writes in [session]'s chat when its host cancels or
+  /// moves it: `cancelled` or `rescheduled` (chats.md § System messages).
+  void addEndedLine(_Row session, String event) => messages.add({
+    'id': 'm-new-${_b._nextId++}',
+    'chat_room_id': roomIdForSession(session),
+    'sender_id': _me,
+    'content': null,
+    'event': event,
+    'sent_at': _nowIso(),
+    'unsent_at': null,
+    'kind': 'system',
+  });
+
   _Row _newMember(String roomId, String userId) => {
     'chat_room_id': roomId,
     'user_id': userId,
@@ -697,7 +709,7 @@ class _ChatStore {
     if (permission == 'nobody' || (permission == 'friends' && !friend)) {
       throw const TikumApiException(
         403,
-        "This person doesn't accept messages from you.",
+        "You can't message this person",
         code: 'MESSAGE_NOT_ALLOWED',
       );
     }
@@ -773,6 +785,21 @@ class _ChatStore {
 
   /// POST /chats/{id}/members {user_ids}: friends join a group, one
   /// member_added line each.
+  /// POST /chats/{id}/leave. Nobody here reads the `left_group` line it adds
+  /// for the others.
+  Object? _leave(String id) {
+    final room = _room(id);
+    if (room['type'] != 'group') {
+      throw const TikumApiException(
+        400,
+        'Check your details and try again',
+        code: 'VALIDATION_FAILED',
+      );
+    }
+    members.remove(_myMember(room));
+    return null; // 204
+  }
+
   _Row _addMembers(String id, _Row body) {
     final room = _room(id);
     final rawIds = body['user_ids'];
@@ -1164,7 +1191,7 @@ class _ChatStore {
     if (_archived(room)) {
       throw const TikumApiException(
         409,
-        'This chat is archived and read-only.',
+        "This chat is archived, so you can't send messages",
         code: 'CHAT_ARCHIVED',
       );
     }
@@ -1172,7 +1199,7 @@ class _ChatStore {
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,
-        'This message request was declined.',
+        'This person declined your message request',
         code: 'MESSAGE_REQUEST_DECLINED',
       );
     }
@@ -1248,14 +1275,14 @@ class _ChatStore {
     if (m == null) {
       throw TikumApiException(
         404,
-        'Not found: /chats/$id/messages/$messageId',
+        "This isn't available anymore",
         code: 'NOT_FOUND',
       );
     }
     if (_archived(room)) {
       throw const TikumApiException(
         409,
-        'This chat is archived and read-only.',
+        "This chat is archived, so you can't send messages",
         code: 'CHAT_ARCHIVED',
       );
     }
@@ -1319,7 +1346,7 @@ class _ChatStore {
     if (m == null) {
       throw TikumApiException(
         404,
-        'Not found: /chats/$id/messages/$messageId',
+        "This isn't available anymore",
         code: 'NOT_FOUND',
       );
     }
@@ -1328,7 +1355,7 @@ class _ChatStore {
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,
-        'This message request was declined.',
+        'This person declined your message request',
         code: 'MESSAGE_REQUEST_DECLINED',
       );
     }
@@ -1336,7 +1363,7 @@ class _ChatStore {
     if (!tikumNow().isBefore(closes)) {
       throw const TikumApiException(
         409,
-        'You can only edit a message for 15 minutes.',
+        'You can only edit a message for 15 minutes',
         code: 'EDIT_WINDOW_CLOSED',
       );
     }
@@ -1366,7 +1393,7 @@ class _ChatStore {
     if (_session(room)?['host_id'] != _me) {
       throw const TikumApiException(
         403,
-        'Only the host can pin messages in a session chat.',
+        'Only the host can do this',
         code: 'NOT_HOST',
       );
     }
@@ -1391,7 +1418,7 @@ class _ChatStore {
     if (m == null) {
       throw TikumApiException(
         404,
-        'Not found: /chats/$id/messages/$messageId',
+        "This isn't available anymore",
         code: 'NOT_FOUND',
       );
     }
@@ -1400,7 +1427,7 @@ class _ChatStore {
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,
-        'This message request was declined.',
+        'This person declined your message request',
         code: 'MESSAGE_REQUEST_DECLINED',
       );
     }
@@ -1445,7 +1472,7 @@ class _ChatStore {
     if (m['unsent_at'] != null) {
       throw TikumApiException(
         404,
-        'Not found: /chats/$id/messages/$messageId',
+        "This isn't available anymore",
         code: 'NOT_FOUND',
       );
     }
@@ -1454,7 +1481,7 @@ class _ChatStore {
     if (room['request_status'] == 'declined') {
       throw const TikumApiException(
         403,
-        'This message request was declined.',
+        'This person declined your message request',
         code: 'MESSAGE_REQUEST_DECLINED',
       );
     }

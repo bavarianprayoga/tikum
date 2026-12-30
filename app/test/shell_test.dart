@@ -26,8 +26,6 @@ import 'package:tikum/features/users/settings_screen.dart';
 
 import 'test_app.dart';
 
-const _greeting = 'Good evening, Alvin';
-
 Finder _inTabBar(String label) {
   return find.descendant(
     of: find.byType(TikumTabBar),
@@ -273,8 +271,9 @@ void main() {
       tester.element(find.byType(TikumTabBar)),
     ).read(meProvider.future);
 
+    // The last: Home's title is above its tab.
     String valueOf(String label) =>
-        tester.getSemantics(find.bySemanticsLabel(label)).value;
+        tester.getSemantics(find.bySemanticsLabel(label).last).value;
     expect(valueOf('Notifications'), '${me.unreadNotificationCount} unread');
     expect(valueOf('Home'), 'unread notifications');
     expect(
@@ -527,7 +526,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.byType(NotificationsScreen), findsNothing);
-    expect(_inTopBar(_greeting), findsOneWidget);
+    expect(_inTopBar('Home'), findsOneWidget);
   });
 
   // The Past pill is a toggle: a screen reader hears whether it's on.

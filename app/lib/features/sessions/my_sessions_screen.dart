@@ -375,8 +375,8 @@ class _PrintTicket extends ConsumerWidget {
 
 /// A session as a ticket row. [standalone] rows have no day header above
 /// them (Home), so each shows its day under the time, and the location line
-/// shows the distance instead of the category. [withDay] rows sit under a
-/// month header (a profile's past sessions), so they show their day too.
+/// shows the distance instead of the category. [withDay] rows are a profile's
+/// sessions, with no day header either, so they show their day too.
 class SessionRow extends StatelessWidget {
   const SessionRow(
     this.session, {
@@ -407,6 +407,7 @@ class SessionRow extends StatelessWidget {
       },
       title: s.name,
       isHost: s.isHost,
+      isRequested: s.isPending,
       category: standalone ? null : s.categoryLabel,
       locationLine: sessionPlaceLabel(s),
       distance: standalone && s.distanceKm != null

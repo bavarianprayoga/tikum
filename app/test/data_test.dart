@@ -76,7 +76,7 @@ void main() {
       );
     });
 
-    test('date labels and greeting use the sample clock', () async {
+    test('date labels use the sample clock', () async {
       final s = await getSession('s11');
       expect(dayLabel(s.startTime), 'Sat 15 Nov');
       expect(dayTimeLabel(s.startTime), 'Sat 15 Nov, 19:00');
@@ -92,20 +92,6 @@ void main() {
         relativeDayTitle((await getSession('s13')).startTime),
         'Sun 16 Nov',
       );
-      expect(greeting('Alvin'), 'Good evening, Alvin');
-      // Jakarta is UTC+7; afternoon starts at 11:00, as "siang" does.
-      for (final (hour, minute, part) in [
-        (4, 59, 'evening'),
-        (5, 0, 'morning'),
-        (10, 59, 'morning'),
-        (11, 0, 'afternoon'),
-        (11, 54, 'afternoon'),
-        (17, 59, 'afternoon'),
-        (18, 0, 'evening'),
-      ]) {
-        final now = DateTime.utc(2026, 12, 15, hour - 7, minute);
-        expect(greeting('Alvin', now: now), 'Good $part, Alvin');
-      }
       expect(hostedByLabel(s), 'Hosted by Raka');
       expect(hostStatsLabel(s), 'Attended 18 of 18, hosted 6');
     });
@@ -526,7 +512,7 @@ void main() {
       expect(after.isJoined, isTrue);
     });
 
-    test('meProvider.setInterests switches Home to popular near you', () async {
+    test('meProvider.setInterests switches Home to popular sessions', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       final me = await container.read(meProvider.future);
@@ -534,11 +520,7 @@ void main() {
       await container.read(meProvider.notifier).setInterests(const []);
       final feed = await container.read(homeFeedProvider.future);
       expect(feed.sections.first.key, 'popular_nearby');
-      expect(feed.sections.first.title, 'Popular near you');
-      expect(
-        feed.sections.first.subtitle(feed.nearDistrict),
-        'Sessions near Pondok Aren',
-      );
+      expect(feed.sections.first.title, 'Popular sessions');
     });
 
     test('HostActions.deleteDraft refreshes drafts', () async {
@@ -747,36 +729,73 @@ void main() {
   group('chat', () {
     const me = 'u-alvin';
 
-    // My own system events say "You", others' name the sender's first name.
-    test('system event previews say "You" or the first name', () {
+    // The API makes a deleted account's username from its id (me.md §
+    // DELETE /me).
+    test('a chat with a deleted account has no username under its name', () {
+      String? subtitle(String username) => ChatRoom(
+        id: 'c-test',
+        type: 'direct',
+        otherUser: ProfileSummary(
+          id: 'u-test',
+          name: 'Deleted user',
+          username: username,
+        ),
+        createdAt: DateTime.utc(2025, 11, 14),
+      ).subtitle;
+
+      expect(subtitle('deleted-0a1b2c3d4e5f'), isNull);
+      expect(subtitle('deleted.bima'), '@deleted.bima');
+    });
+
+    // My own system events say "You", others' name the sender's first name,
+    // and the chat says the same as its row in Messages.
+    test('a system event has one sentence, in Messages and in the chat', () {
+      ProfileSummary person(String id, String? name) =>
+          ProfileSummary(id: id, name: name ?? '', username: id);
       String preview(
         String senderId,
         String event, {
         String? sender,
         String? subject,
-      }) => ChatRoom(
-        id: 'c-test',
-        type: 'session',
-        createdAt: DateTime.utc(2025, 11, 14),
-        meId: me,
-        lastMessage: MessagePreview(
-          id: 'm-test',
-          senderId: senderId,
-          senderName: sender,
-          subjectName: subject,
-          sentAt: DateTime.utc(2025, 11, 14),
-          event: event,
-        ),
-      ).preview;
+      }) {
+        final at = DateTime.utc(2025, 11, 14);
+        final line = ChatRoom(
+          id: 'c-test',
+          type: 'session',
+          createdAt: at,
+          meId: me,
+          lastMessage: MessagePreview(
+            id: 'm-test',
+            senderId: senderId,
+            senderName: sender,
+            subjectName: subject,
+            sentAt: at,
+            event: event,
+          ),
+        ).preview;
+        if (senderId == me || sender != null) {
+          final message = ChatMessage(
+            id: 'm-test',
+            chatRoomId: 'c-test',
+            sender: person(senderId, sender),
+            subject: subject == null ? null : person('u-added', subject),
+            sentAt: at,
+            kind: 'system',
+            event: event,
+          );
+          expect(message.systemLine(me), line);
+        }
+        return line;
+      }
 
       expect(preview(me, 'joined_session'), 'You joined the session');
       expect(preview(me, 'left_session'), 'You left the session');
       expect(preview(me, 'group_created'), 'You created the group');
       expect(
         preview(me, 'member_added', subject: 'Sari Wulandari'),
-        'You added Sari',
+        'You added Sari to the group',
       );
-      expect(preview(me, 'rescheduled'), 'Moved to a new session');
+      expect(preview(me, 'rescheduled'), 'You moved this to a new session');
       expect(preview(me, 'cancelled'), 'You cancelled the session');
       const raka = 'Raka Pratama';
       expect(
@@ -795,7 +814,10 @@ void main() {
         preview('u-raka', 'left_group', sender: raka),
         'Raka left the group',
       );
-      expect(preview('u-raka', 'cancelled', sender: raka), 'Session cancelled');
+      expect(
+        preview('u-raka', 'cancelled', sender: raka),
+        'Raka cancelled the session',
+      );
       const deleted = 'Deleted user';
       expect(
         preview('u-gone', 'left_session', sender: deleted),
@@ -879,8 +901,6 @@ void main() {
     test('other profiles: stats, interests, hosting and friendship', () async {
       final raka = await profile('u-raka');
       expect(raka.name, 'Raka Pratama');
-      // Mutual friends by name replace the count after the username.
-      expect(raka.handleLine, '@raka');
       expect(raka.mutualFriendsCount, 2);
       expect(raka.mutualFriendsLine, 'Friends with Dimas and Tika');
       expect(raka.attendance.label, '18 of 18');
@@ -892,9 +912,8 @@ void main() {
       expect(raka.friendship?.id, 'f-1');
 
       final lina = await profile('u-lina');
-      expect(lina.handleLine, '@lina');
       expect(lina.mutualFriendsLine, 'Friends with Raka');
-      // Two names and the rest as a count once there are more than 3.
+      // Two names at most, and the rest as a count.
       final named = [...raka.mutualFriends, ...lina.mutualFriends];
       expect(
         UserProfile(
@@ -904,7 +923,7 @@ void main() {
           mutualFriendsCount: 3,
           mutualFriends: named,
         ).mutualFriendsLine,
-        'Friends with Dimas, Tika and Raka',
+        'Friends with Dimas, Tika and 1 other',
       );
       expect(
         UserProfile(
@@ -929,7 +948,6 @@ void main() {
       ]);
 
       final dita = await profile('u-dita');
-      expect(dita.handleLine, '@dita.w');
       expect(dita.friendship, isNull);
       expect(dita.user.relationship, Relationship.none);
 
@@ -979,8 +997,8 @@ void main() {
         'dita.w',
       ]);
       expect(suggestions.map((s) => s.subtitle).toList(), [
-        'Met at Coffee Cupping · 2 sessions together',
-        'Met at Coffee Cupping',
+        '2 sessions together\nCoffee Cupping',
+        '1 session together\nCoffee Cupping',
       ]);
 
       Future<List<UserListEntry>> search(String q) async =>
