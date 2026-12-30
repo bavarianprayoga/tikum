@@ -1,0 +1,21 @@
+diff --git a/api/src/chats/data/chat.query.ts b/api/src/chats/data/chat.query.ts
+index 9faa8716..5905ea8f 100644
+--- a/api/src/chats/data/chat.query.ts
++++ b/api/src/chats/data/chat.query.ts
+@@ -456,15 +456,7 @@ export class ChatQuery {
+             'q.unsent_at',
+             'q.is_removed',
+           ])
+-          .whereRef('q.id', '=', 'msg.reply_to_id')
+-          .where(
+-            sql<boolean>`not exists (
+-              select 1 from message_hides h
+-              where h.message_id = q.id
+-                and h.user_id = ${viewerId}::uuid
+-                and h.hidden_at <= q.sent_at
+-            )`,
+-          ),
++          .whereRef('q.id', '=', 'msg.reply_to_id'),
+       ).as('reply_to'),
+       // Each member's reaction, oldest first; the presenter groups them.
+       jsonArrayFrom(

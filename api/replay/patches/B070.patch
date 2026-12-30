@@ -1,0 +1,12 @@
+diff --git a/api/src/chats/chats.service.ts b/api/src/chats/chats.service.ts
+index 34723bd2..ecc4093e 100644
+--- a/api/src/chats/chats.service.ts
++++ b/api/src/chats/chats.service.ts
+@@ -512,7 +512,6 @@ export class ChatsService implements OnApplicationBootstrap {
+       message.checkLive();
+       room.checkSend(blocking);
+       if (!room.pin(messageId)) return;
+-      room.acceptOnReply(callerId);
+       await this.rooms.update(trx, room);
+       if (room.type === 'direct') await this.rooms.touch(trx, roomId);
+       else await insertSystemMessage(trx, roomId, callerId, 'message_pinned');

@@ -1,0 +1,20 @@
+diff --git a/api/src/friends/data/friendship.query.ts b/api/src/friends/data/friendship.query.ts
+index c1d5a438..e58e082a 100644
+--- a/api/src/friends/data/friendship.query.ts
++++ b/api/src/friends/data/friendship.query.ts
+@@ -7,7 +7,6 @@ import { escapeLike } from '../../database/like.js';
+ import {
+   blockedEitherWay,
+   hiddenByBlock,
+-  hiddenByPrivacy,
+   isPairOf,
+   relationshipOf,
+ } from '../../read-models/visibility.js';
+@@ -69,7 +68,6 @@ export class FriendshipQuery {
+                 ),
+               )
+               .where((w) => w.not(hiddenByBlock(viewerId)))
+-              .where((w) => w.not(hiddenByPrivacy(viewerId)))
+               .orderBy('s.start_time')
+               .orderBy('s.id')
+               .limit(1),

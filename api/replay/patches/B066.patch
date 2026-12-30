@@ -1,0 +1,17 @@
+diff --git a/api/src/friends/friends.service.ts b/api/src/friends/friends.service.ts
+index 4dc0970e..5304e0c3 100644
+--- a/api/src/friends/friends.service.ts
++++ b/api/src/friends/friends.service.ts
+@@ -81,10 +81,10 @@ export class FriendsService {
+           userId,
+         );
+         if (created) {
+-          await this.notifications.notifyOncePerDay(
++          await this.notifications.notify(
+             trx,
+             { type: 'friend_request', actorId: callerId },
+-            userId,
++            [userId],
+           );
+           return {
+             friendship: await this.find(trx, callerId, created.id),

@@ -1,0 +1,31 @@
+diff --git a/api/src/users/data/profile.repository.ts b/api/src/users/data/profile.repository.ts
+index c364f5b3..9722a64e 100644
+--- a/api/src/users/data/profile.repository.ts
++++ b/api/src/users/data/profile.repository.ts
+@@ -47,14 +47,6 @@ export class ProfileRepository {
+    * from before a concurrent `PATCH /me`.
+    */
+   async findForUpdate(db: Executor, id: string): Promise<Profile | null> {
+-    const locked = await db
+-      .selectFrom('profiles')
+-      .select('id')
+-      .where('id', '=', id)
+-      .where('deleted_at', 'is', null)
+-      .forUpdate()
+-      .executeTakeFirst();
+-    if (!locked) return null;
+     const row = await db
+       .selectFrom('profiles as p')
+       .select([
+@@ -73,7 +65,10 @@ export class ProfileRepository {
+         ),
+       ])
+       .where('p.id', '=', id)
+-      .executeTakeFirstOrThrow();
++      .where('p.deleted_at', 'is', null)
++      .forUpdate('p')
++      .executeTakeFirst();
++    if (!row) return null;
+     return Profile.fromPersistence({
+       id: row.id,
+       username: row.username,

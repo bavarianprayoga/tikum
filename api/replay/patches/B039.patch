@@ -1,0 +1,17 @@
+diff --git a/api/src/common/validation.ts b/api/src/common/validation.ts
+index 5cc67f36..7528cddd 100644
+--- a/api/src/common/validation.ts
++++ b/api/src/common/validation.ts
+@@ -51,10 +51,10 @@ export const validationPipe = new ValidationPipe({
+  * Storage paths). Every request schema takes UUIDs through this
+  * (docs/backend/api/conventions.md § Identifiers).
+  */
+-export const uuidSchema = z.uuid().toLowerCase();
++export const uuidSchema = z.uuid();
+ 
+ /** A client-generated UUID v4 (a message or session id), lowercased as `uuidSchema`. */
+-export const uuidV4Schema = z.uuidv4().toLowerCase();
++export const uuidV4Schema = z.uuidv4();
+ 
+ /**
+  * A name others see in lists, 1 to `max` characters. `trim` keeps zero-width

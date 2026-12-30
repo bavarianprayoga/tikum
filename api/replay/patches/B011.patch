@@ -1,0 +1,13 @@
+diff --git a/api/src/safety/http/safety.schemas.ts b/api/src/safety/http/safety.schemas.ts
+index 8bddd035..cd95fc00 100644
+--- a/api/src/safety/http/safety.schemas.ts
++++ b/api/src/safety/http/safety.schemas.ts
+@@ -33,7 +33,7 @@ export const createReportSchema = z
+     session_id: uuidSchema.optional(),
+     user_id: uuidSchema.optional(),
+     reason: z.string(),
+-    details: z.string().trim().min(1).max(500).optional(),
++    details: z.string().max(500).optional(),
+     hide_session: z.boolean().default(false),
+     block_user: z.boolean().default(false),
+   })

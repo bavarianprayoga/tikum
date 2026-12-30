@@ -1,0 +1,13 @@
+diff --git a/api/src/invite-page.ts b/api/src/invite-page.ts
+index 10ad9d33..c185c851 100644
+--- a/api/src/invite-page.ts
++++ b/api/src/invite-page.ts
+@@ -75,7 +75,7 @@ export function renderInvitePage(
+     ? `<img src="${image}" alt="">
+ <h1>${title}</h1>
+ <p>${detail}</p>`
+-    : '<h1>Someone shared a Tikum session with you</h1>';
++    : '<h1>You’re invited to a Tikum session</h1>';
+   return renderPage({
+     path: 's',
+     id,

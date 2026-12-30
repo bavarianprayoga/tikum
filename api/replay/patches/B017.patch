@@ -1,0 +1,13 @@
+diff --git a/api/src/chats/data/chat-room.repository.ts b/api/src/chats/data/chat-room.repository.ts
+index 062b1d8b..ba4b0f8e 100644
+--- a/api/src/chats/data/chat-room.repository.ts
++++ b/api/src/chats/data/chat-room.repository.ts
+@@ -361,7 +361,7 @@ export class ChatRoomRepository {
+       )
+       .select(['r.request_status', 'r.created_by'])
+       .where('r.id', '=', roomId)
+-      .forKeyShare('r')
++      .forUpdate('m')
+       .executeTakeFirst();
+     if (!member) return null;
+     // A statement of its own after the lock: its snapshot has what a send

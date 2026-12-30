@@ -1,0 +1,14 @@
+diff --git a/api/src/auth/jwt-auth.guard.ts b/api/src/auth/jwt-auth.guard.ts
+index cd65393c..7b7880f7 100644
+--- a/api/src/auth/jwt-auth.guard.ts
++++ b/api/src/auth/jwt-auth.guard.ts
+@@ -63,8 +63,7 @@ export class JwtAuthGuard implements CanActivate {
+         issuer: this.issuer,
+         audience: 'authenticated',
+       }));
+-    } catch (error) {
+-      if (error instanceof UpstreamUnavailable) throw error;
++    } catch {
+       throw new Unauthenticated();
+     }
+     if (claims.role !== 'authenticated') throw new Unauthenticated();

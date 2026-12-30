@@ -1,0 +1,14 @@
+diff --git a/api/src/sessions/domain/session.ts b/api/src/sessions/domain/session.ts
+index 5b2faa56..69723de0 100644
+--- a/api/src/sessions/domain/session.ts
++++ b/api/src/sessions/domain/session.ts
+@@ -771,8 +771,7 @@ export class Session {
+     if (expectedAt.getTime() !== this.state.confirmationDeadline!.getTime())
+       return null;
+     if (this.state.status === 'confirmed') return 'already_confirmed';
+-    if (this.state.status !== 'open' || this.state.deadlineOutcome !== null)
+-      return null;
++    if (this.state.status !== 'open') return null;
+     if (this.decideDeadline() === 'met') return 'confirmed';
+     if (!this.state.autoCancel) return 'under_minimum';
+     this.cancelUnderMinimum();

@@ -1,0 +1,35 @@
+diff --git a/api/src/reference/infra/google-places-provider.ts b/api/src/reference/infra/google-places-provider.ts
+index 73ea3d23..3b46f591 100644
+--- a/api/src/reference/infra/google-places-provider.ts
++++ b/api/src/reference/infra/google-places-provider.ts
+@@ -53,14 +53,6 @@ interface GeocodeResponse {
+   results: { formatted_address: string }[];
+ }
+ 
+-/**
+- * google.rpc.Status, the error body of Places API (New)
+- * (https://google.aip.dev/193).
+- */
+-interface ErrorResponse {
+-  error: { message: string };
+-}
+-
+ interface UpstreamResponse {
+   ok: boolean;
+   status: number;
+@@ -143,14 +135,7 @@ export class GooglePlacesProvider extends PlacesProvider {
+     // 400: an id Google never issued (observed 29 Nov 2026). That body carries
+     // no ErrorInfo, so its message is matched. Every other 400, such as an
+     // invalid key, is a provider failure.
+-    if (
+-      response.status === 400 &&
+-      (JSON.parse(response.body) as ErrorResponse).error.message.startsWith(
+-        'The provided Place ID: ',
+-      )
+-    ) {
+-      throw new PlaceNotFound();
+-    }
++    if (response.status === 400) throw new PlaceNotFound();
+     if (!response.ok) this.failure('Place Details', response);
+     const place = JSON.parse(response.body) as PlaceResponse;
+     return {

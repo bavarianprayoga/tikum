@@ -1,0 +1,13 @@
+diff --git a/api/src/notifications/domain/push.ts b/api/src/notifications/domain/push.ts
+index 047df07d..2155b6e0 100644
+--- a/api/src/notifications/domain/push.ts
++++ b/api/src/notifications/domain/push.ts
+@@ -232,7 +232,7 @@ export function chatMessages(
+   return tokens.map((token) => ({
+     token,
+     title: roomType === 'direct' ? senderName : roomName!,
+-    body: clipBody(body),
++    body,
+     data: { type: 'message', chat_room_id: roomId, message_id: id },
+     channelId: 'messages',
+     tag: `chat:${roomId}`,

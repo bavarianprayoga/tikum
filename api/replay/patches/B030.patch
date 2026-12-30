@@ -1,0 +1,17 @@
+diff --git a/api/src/read-models/visibility.ts b/api/src/read-models/visibility.ts
+index b973ee6f..07b038fa 100644
+--- a/api/src/read-models/visibility.ts
++++ b/api/src/read-models/visibility.ts
+@@ -81,11 +81,7 @@ export function blocksViewer(userRef: string, viewerId: string) {
+  * the viewer has no `joined` participation in it.
+  */
+ export function hiddenByBlock(viewerId: string) {
+-  return sql<boolean>`(${blockedEitherWay('s.host_id', viewerId)} and not exists (
+-    select 1 from participations vp
+-    where vp.session_id = s.id and vp.user_id = ${viewerId}::uuid
+-      and vp.status = 'joined'
+-  ))`;
++  return blockedEitherWay('s.host_id', viewerId);
+ }
+ 
+ /**

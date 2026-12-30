@@ -1,0 +1,12 @@
+diff --git a/api/src/app.service.ts b/api/src/app.service.ts
+index 3d2fcbbb..a18f598d 100644
+--- a/api/src/app.service.ts
++++ b/api/src/app.service.ts
+@@ -57,7 +57,6 @@ export class AppService {
+       ])
+       .where('s.id', '=', id)
+       .where('s.status', '<>', 'draft')
+-      .where('s.privacy', '<>', 'friend_only')
+       .where('h.deleted_at', 'is', null)
+       .where((eb) =>
+         eb.or([

@@ -1,0 +1,12 @@
+diff --git a/api/src/users/data/profile.repository.ts b/api/src/users/data/profile.repository.ts
+index c364f5b3..569bc371 100644
+--- a/api/src/users/data/profile.repository.ts
++++ b/api/src/users/data/profile.repository.ts
+@@ -51,7 +51,6 @@ export class ProfileRepository {
+       .selectFrom('profiles')
+       .select('id')
+       .where('id', '=', id)
+-      .where('deleted_at', 'is', null)
+       .forUpdate()
+       .executeTakeFirst();
+     if (!locked) return null;

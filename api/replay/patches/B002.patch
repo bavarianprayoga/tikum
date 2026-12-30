@@ -1,0 +1,26 @@
+diff --git a/api/src/participants/data/participation.repository.ts b/api/src/participants/data/participation.repository.ts
+index ca54deee..8729d0c4 100644
+--- a/api/src/participants/data/participation.repository.ts
++++ b/api/src/participants/data/participation.repository.ts
+@@ -181,13 +181,12 @@ export class ParticipationRepository {
+     await insertSystemMessage(db, room, userId, 'left_session');
+   }
+ 
+-  /** Locks the session chat's row: messages are inserted under it (chats.md § GET /chats/{id}/messages). */
++  /** The session chat's id. */
+   private async sessionRoom(db: Executor, sessionId: string): Promise<string> {
+     const { id } = await db
+       .selectFrom('chat_rooms')
+       .select('id')
+       .where('session_id', '=', sessionId)
+-      .forUpdate()
+       .executeTakeFirstOrThrow();
+     return id;
+   }
+diff --git a/supabase/migrations/99990101000000_replay.sql b/supabase/migrations/99990101000000_replay.sql
+new file mode 100644
+index 00000000..5592fd56
+--- /dev/null
++++ b/supabase/migrations/99990101000000_replay.sql
+@@ -0,0 +1 @@
++alter table public.messages alter column sent_at set default now();

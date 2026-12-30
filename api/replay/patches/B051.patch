@@ -1,0 +1,13 @@
+diff --git a/api/src/jobs/jobs.service.ts b/api/src/jobs/jobs.service.ts
+index 525c4f0a..c10ee267 100644
+--- a/api/src/jobs/jobs.service.ts
++++ b/api/src/jobs/jobs.service.ts
+@@ -34,7 +34,7 @@ const DELIVERY_QUEUE_OPTIONS = {
+   retryLimit: 3,
+   retryDelay: 10,
+   retryBackoff: true,
+-  expireInSeconds: 360,
++  expireInSeconds: 60,
+   notify: true,
+ };
+ /** About 12 h of retries, so a Supabase Auth outage of hours is ridden out. */

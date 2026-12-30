@@ -1,0 +1,13 @@
+diff --git a/api/src/notifications/domain/push.ts b/api/src/notifications/domain/push.ts
+index 047df07d..6721f627 100644
+--- a/api/src/notifications/domain/push.ts
++++ b/api/src/notifications/domain/push.ts
+@@ -58,8 +58,6 @@ const TRANSIENT = new Set([
+   'messaging/server-unavailable',
+   'messaging/message-rate-exceeded',
+   'messaging/device-message-rate-exceeded',
+-  'app/network-error',
+-  'app/network-timeout',
+   'app/invalid-credential',
+   'messaging/unknown-error',
+ ]);

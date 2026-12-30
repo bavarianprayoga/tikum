@@ -1,0 +1,64 @@
+diff --git a/api/src/users/users.service.ts b/api/src/users/users.service.ts
+index df16e737..a6e67ffb 100644
+--- a/api/src/users/users.service.ts
++++ b/api/src/users/users.service.ts
+@@ -1,12 +1,9 @@
+-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
++import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+ import { Kysely } from 'kysely';
+ import { Unauthenticated } from '../auth/jwt-auth.guard.js';
+ import { paginate } from '../common/pagination.js';
+ import type { Database, Executor } from '../database/executor.js';
+-import {
+-  JobScheduler,
+-  type AuthUserDeleteData,
+-} from '../jobs/job-scheduler.js';
++import type { AuthUserDeleteData } from '../jobs/job-scheduler.js';
+ import { JobsService } from '../jobs/jobs.service.js';
+ import { NotificationsService } from '../notifications/notifications.service.js';
+ import { ParticipantsService } from '../participants/participants.service.js';
+@@ -56,6 +53,8 @@ import {
+  */
+ @Injectable()
+ export class UsersService implements OnApplicationBootstrap {
++  private readonly logger = new Logger(UsersService.name);
++
+   constructor(
+     private readonly db: Kysely<Database>,
+     private readonly profiles: ProfileRepository,
+@@ -69,7 +68,6 @@ export class UsersService implements OnApplicationBootstrap {
+     private readonly notifications: NotificationsService,
+     private readonly accounts: AccountQuery,
+     private readonly sessions: SessionQuery,
+-    private readonly scheduler: JobScheduler,
+     private readonly jobs: JobsService,
+   ) {}
+ 
+@@ -145,16 +143,18 @@ export class UsersService implements OnApplicationBootstrap {
+    * and left to `storage-orphans`.
+    */
+   async deleteAccount(userId: string): Promise<void> {
+-    const photo = await this.db.transaction().execute(async (trx) => {
+-      const photo = await this.deleteProfile(
+-        trx,
+-        userId,
+-        ACCOUNT_DELETED,
+-        new Date(),
++    const photo = await this.db
++      .transaction()
++      .execute((trx) =>
++        this.deleteProfile(trx, userId, ACCOUNT_DELETED, new Date()),
+       );
+-      await this.scheduler.deleteAuthUser(trx, userId);
+-      return photo;
+-    });
++    try {
++      await this.authAdmin.softDeleteUser(userId);
++    } catch (error) {
++      this.logger.error(
++        `Soft-deleting Auth user ${userId} failed: ${String(error)}`,
++      );
++    }
+ 
+     if (photo) await this.uploads.removeAvatar(photo);
+   }

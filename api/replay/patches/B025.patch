@@ -1,0 +1,15 @@
+diff --git a/api/src/notifications/domain/push.ts b/api/src/notifications/domain/push.ts
+index 047df07d..ca9bfab6 100644
+--- a/api/src/notifications/domain/push.ts
++++ b/api/src/notifications/domain/push.ts
+@@ -203,10 +203,7 @@ export interface PushedChatMessage {
+ function mediaSummary(mediaTypes: readonly string[]): string {
+   if (mediaTypes.length === 0) return '';
+   const photos = mediaTypes.filter((type) => type === 'photo').length;
+-  const videos = mediaTypes.length - photos;
+   if (mediaTypes.length === 1) return photos === 1 ? 'Photo' : 'Video';
+-  if (videos === 0) return `${photos} photos`;
+-  if (photos === 0) return `${videos} videos`;
+   return `${mediaTypes.length} items`;
+ }
+ 

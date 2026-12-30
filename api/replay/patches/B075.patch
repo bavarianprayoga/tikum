@@ -1,0 +1,85 @@
+diff --git a/api/src/friends/friends.service.ts b/api/src/friends/friends.service.ts
+index 4dc0970e..c8f7a1a2 100644
+--- a/api/src/friends/friends.service.ts
++++ b/api/src/friends/friends.service.ts
+@@ -14,11 +14,7 @@ import {
+   type SuggestionView,
+ } from './data/friendship.query.js';
+ import { FriendshipRepository } from './data/friendship.repository.js';
+-import {
+-  FriendshipNotFound,
+-  RequestNotPending,
+-  type Friendship,
+-} from './domain/friendship.js';
++import { FriendshipNotFound, type Friendship } from './domain/friendship.js';
+ 
+ /**
+  * Friendship use cases: docs/backend/api/social.md (Fungsi 12).
+@@ -131,7 +127,7 @@ export class FriendsService {
+    * sessions, the order `DELETE /me` takes sessions and friendships in, so
+    * the two can't deadlock.
+    */
+-  remove(callerId: string, id: string, only?: 'pending'): Promise<void> {
++  remove(callerId: string, id: string): Promise<void> {
+     return this.db.transaction().execute(async (trx) => {
+       const { requesterId, addresseeId } = await this.lockPairOf(
+         trx,
+@@ -145,7 +141,6 @@ export class FriendsService {
+       );
+       const friendship = await this.friendships.findForUpdate(trx, id);
+       if (!friendship) throw new FriendshipNotFound();
+-      if (only && friendship.status !== only) throw new RequestNotPending();
+       await this.friendships.delete(trx, friendship);
+     });
+   }
+diff --git a/api/src/friends/http/friend.schemas.ts b/api/src/friends/http/friend.schemas.ts
+index 862e5c75..471a6ca8 100644
+--- a/api/src/friends/http/friend.schemas.ts
++++ b/api/src/friends/http/friend.schemas.ts
+@@ -51,11 +51,6 @@ export const acceptFriendRequestSchema = z.strictObject({
+   status: z.literal('accepted'),
+ });
+ 
+-/** `DELETE /friends/{id}`: `status=pending` ends a request only. */
+-export const removeFriendQuerySchema = z.strictObject({
+-  status: z.literal('pending').optional(),
+-});
+-
+ /** `GET /friends`. */
+ export const listFriendsResponseSchema = cursorPageSchema(
+   friendsListItemSchema,
+@@ -67,6 +62,5 @@ export const suggestionsResponseSchema = z.strictObject({
+ });
+ 
+ export type ListFriendsQuery = z.infer<typeof listFriendsQuerySchema>;
+-export type RemoveFriendQuery = z.infer<typeof removeFriendQuerySchema>;
+ export type SuggestionsQuery = z.infer<typeof suggestionsQuerySchema>;
+ export type SendFriendRequestBody = z.infer<typeof sendFriendRequestSchema>;
+diff --git a/api/src/friends/http/friends.controller.ts b/api/src/friends/http/friends.controller.ts
+index 222ee2ec..8ef64f5a 100644
+--- a/api/src/friends/http/friends.controller.ts
++++ b/api/src/friends/http/friends.controller.ts
+@@ -27,12 +27,10 @@ import {
+   acceptFriendRequestSchema,
+   listFriendsQuerySchema,
+   listFriendsResponseSchema,
+-  removeFriendQuerySchema,
+   sendFriendRequestSchema,
+   suggestionsQuerySchema,
+   suggestionsResponseSchema,
+   type ListFriendsQuery,
+-  type RemoveFriendQuery,
+   type SendFriendRequestBody,
+   type SuggestionsQuery,
+ } from './friend.schemas.js';
+@@ -97,9 +95,8 @@ export class FriendsController {
+   async remove(
+     @CurrentUser() user: AuthUser,
+     @Param('id', { schema: uuidSchema }) id: string,
+-    @Query({ schema: removeFriendQuerySchema }) query: RemoveFriendQuery,
+   ): Promise<void> {
+-    await this.friends.remove(user.id, id, query.status);
++    await this.friends.remove(user.id, id);
+   }
+ }
+ 

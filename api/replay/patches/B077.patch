@@ -1,0 +1,26 @@
+diff --git a/api/src/sessions/http/session.schemas.ts b/api/src/sessions/http/session.schemas.ts
+index da3f6fbd..48d3a566 100644
+--- a/api/src/sessions/http/session.schemas.ts
++++ b/api/src/sessions/http/session.schemas.ts
+@@ -17,7 +17,6 @@ import {
+   origin,
+   placeIdParamSchema,
+ } from '../../reference/http/reference.schemas.js';
+-import { RESERVED_CANCEL_REASONS } from '../domain/session.js';
+ import { sessionSchema } from './session.presenter.js';
+ 
+ // docs/backend/api/sessions.md. These schemas check the per-field formats
+@@ -89,12 +88,7 @@ export const updateSessionSchema = z.strictObject({
+ export const rescheduleSessionSchema = z.strictObject(sessionFields);
+ 
+ export const cancelSessionSchema = z.strictObject({
+-  reason: text(300).refine(
+-    (reason) => !RESERVED_CANCEL_REASONS.includes(reason),
+-    {
+-      error: 'This reason is reserved, describe it in your own words',
+-    },
+-  ),
++  reason: text(300),
+ });
+ 
+ /** `GET /me/sessions` (me.md). */

@@ -1,0 +1,13 @@
+diff --git a/api/src/sessions/domain/session.ts b/api/src/sessions/domain/session.ts
+index 5b2faa56..0775d583 100644
+--- a/api/src/sessions/domain/session.ts
++++ b/api/src/sessions/domain/session.ts
+@@ -792,8 +792,6 @@ export class Session {
+       expectedAt.getTime() !== this.state.startTime!.getTime()
+     )
+       return null;
+-    if (this.state.deadlineOutcome === null && this.decideDeadline() === 'met')
+-      return 'confirmed';
+     this.cancelUnderMinimum();
+     return 'cancelled';
+   }

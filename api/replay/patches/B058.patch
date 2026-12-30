@@ -1,0 +1,35 @@
+diff --git a/api/src/chats/chats.service.ts b/api/src/chats/chats.service.ts
+index 34723bd2..cb26dd23 100644
+--- a/api/src/chats/chats.service.ts
++++ b/api/src/chats/chats.service.ts
+@@ -39,7 +39,7 @@ import { MessageRepository } from './data/message.repository.js';
+ import {
+   ChatNotFound,
+   ChatRoom,
+-  hidesReads,
++  isIncomingRequest,
+   MessageNotAllowed,
+ } from './domain/chat-room.js';
+ import {
+@@ -585,7 +585,7 @@ export class ChatsService implements OnApplicationBootstrap {
+       if (!read) throw new ChatNotFound();
+       if (
+         read.readNew &&
+-        !hidesReads(read.requestStatus, read.createdBy, callerId)
++        !isIncomingRequest(read.requestStatus, read.createdBy, callerId)
+       )
+         await this.rooms.touch(trx, roomId);
+     });
+diff --git a/api/src/chats/data/chat.query.ts b/api/src/chats/data/chat.query.ts
+index 9faa8716..0cde7c8a 100644
+--- a/api/src/chats/data/chat.query.ts
++++ b/api/src/chats/data/chat.query.ts
+@@ -133,7 +133,7 @@ export class ChatQuery {
+               sql<Date | null>`case
+                 when cm.user_id <> ${viewerId}::uuid
+                   and (
+-                    (r.request_status in ('pending', 'declined') and r.created_by = ${viewerId}::uuid)
++                    (r.request_status = 'pending' and r.created_by = ${viewerId}::uuid)
+                     or (r.type = 'direct' and ${blockedEitherWay('cm.user_id', viewerId)})
+                   )
+                 then null

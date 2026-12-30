@@ -1,0 +1,13 @@
+diff --git a/api/src/users/http/me.schemas.ts b/api/src/users/http/me.schemas.ts
+index f00ca019..d711aa73 100644
+--- a/api/src/users/http/me.schemas.ts
++++ b/api/src/users/http/me.schemas.ts
+@@ -42,7 +42,7 @@ export const updateMeSchema = z.strictObject({
+ });
+ 
+ /** 800 always fit the unique index's 2704-byte row, even at 3 bytes a character. */
+-const deviceToken = z.string().trim().min(1).max(800);
++const deviceToken = z.string().trim().min(1);
+ 
+ export const deviceTokenSchema = z.strictObject({ token: deviceToken });
+ 

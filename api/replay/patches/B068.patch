@@ -1,0 +1,15 @@
+diff --git a/api/src/sessions/http/session.schemas.ts b/api/src/sessions/http/session.schemas.ts
+index da3f6fbd..97bff563 100644
+--- a/api/src/sessions/http/session.schemas.ts
++++ b/api/src/sessions/http/session.schemas.ts
+@@ -44,8 +44,8 @@ const sessionFields = {
+   end_time: instant.nullable().optional(),
+   confirmation_deadline: instant.nullable().optional(),
+   place_id: placeIdParamSchema.nullable().optional(),
+-  place_name: text(200).nullable().optional(),
+-  address: text(500).nullable().optional(),
++  place_name: z.string().trim().min(1).nullable().optional(),
++  address: z.string().trim().min(1).nullable().optional(),
+   location: z
+     .strictObject({
+       lat: z.number().min(-90).max(90),
