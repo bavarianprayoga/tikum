@@ -175,13 +175,14 @@ pnpm exec supabase stop                   # stops the stack and keeps its data v
 CI runs the same commands on every pull request and on pushes to `main`.
 
 ```bash
-pnpm --filter api lint            # oxlint (type-aware)
+pnpm --filter api lint            # bun lint (type-aware)
+pnpm --filter api typecheck       # bun check, the tests too
 pnpm --filter api layers          # import direction between the API's modules (dependency-cruiser)
 pnpm --filter api test            # unit tests (Vitest)
 pnpm --filter api test:integration  # database integration tests (local Supabase running)
 pnpm --filter api test:e2e        # end-to-end tests (local Supabase running)
 pnpm --filter api test:cov        # unit tests with coverage
-pnpm --filter api format          # Prettier
+pnpm --filter api format          # bun fmt
 pnpm --filter api duplicates origin/main  # code copied inside api/src since origin/main (jscpd)
 
 cd app && flutter analyze
@@ -191,7 +192,7 @@ flutter test test/home_test.dart  # in app/: one file, while you work on it
 
 `tool/test-shard.sh` runs what a bare `flutter test` runs, for less than half the CPU time and 2 GB of disk writes instead of 28: `flutter test` compiles and starts every test file on its own.
 
-The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
+The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, types, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
 
 Every `flutter test` run also writes its failures, in full, to `app/build/test-failures.txt`. Read that file instead of running the tests again to see them.
 

@@ -51,6 +51,9 @@ jobs:
       - parallel:
           - if: steps.paths.outputs.api != 'false'
             run: pnpm --filter api lint
+          # The tests too, which the build leaves out.
+          - if: steps.paths.outputs.api != 'false'
+            run: pnpm --filter api typecheck
           - if: steps.paths.outputs.api != 'false'
             run: pnpm --filter api layers
           - if: steps.paths.outputs.api != 'false'

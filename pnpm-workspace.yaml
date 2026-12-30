@@ -10,3 +10,4 @@ allowBuilds:
   '@scarf/scarf': false
   '@firebase/util': false
   protobufjs: false
+  bun: true
