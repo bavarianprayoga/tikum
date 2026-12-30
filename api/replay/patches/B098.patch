@@ -1,0 +1,32 @@
+diff --git a/api/src/jobs/jobs.service.ts b/api/src/jobs/jobs.service.ts
+index 525c4f0a..10dd2822 100644
+--- a/api/src/jobs/jobs.service.ts
++++ b/api/src/jobs/jobs.service.ts
+@@ -6,7 +6,6 @@ import {
+ } from '@nestjs/common';
+ import { captureException } from '@sentry/nestjs';
+ import { PgBoss } from 'pg-boss';
+-import { captureOncePerMinute } from '../common/error-tracking.js';
+ import {
+   DELIVERY_QUEUES,
+   MAINTENANCE_QUEUES,
+@@ -139,9 +138,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
+   /**
+    * Runs `handler` for each job of `queue`, one job per fetch. A throw fails
+    * the attempt and pg-boss retries it by the queue's policy; it's logged
+-   * first, since pg-boss only records it in `pgboss.job.output`. With Firebase
+-   * down every push fails the same way, so Sentry gets each message at most
+-   * once a minute.
++   * first, since pg-boss only records it in `pgboss.job.output`.
+    *
+    * After a job a worker fetches again at once instead of at its next poll,
+    * until a fetch finds nothing (jobs.md § Setup). `notifyWorker` wakes one
+@@ -170,7 +167,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
+             this.logger.warn(
+               `${queue} job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
+             );
+-            captureOncePerMinute(error, { queue, job_id: job.id });
++            captureException(error, { tags: { queue, job_id: job.id } });
+             throw error;
+           } finally {
+             this.boss.notifyWorker(workerId);

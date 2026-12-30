@@ -1,0 +1,47 @@
+diff --git a/api/src/chats/chats.service.ts b/api/src/chats/chats.service.ts
+index 34723bd2..60f670ff 100644
+--- a/api/src/chats/chats.service.ts
++++ b/api/src/chats/chats.service.ts
+@@ -433,17 +433,11 @@ export class ChatsService implements OnApplicationBootstrap {
+     messageId: string,
+     at: Date,
+   ): Promise<string[]> {
+-    const { chatRoomId } = (await this.messages.find(
+-      trx,
+-      messageId,
+-    ))!.toState();
+-    await this.rooms.lock(trx, chatRoomId);
+-    // After the lock: its sender may have unsent it meanwhile.
+     const message = (await this.messages.find(trx, messageId))!;
+     const paths = message.mediaPaths;
+     if (!message.remove(at)) return [];
+     await this.messages.end(trx, message);
+-    await this.rooms.clearPin(trx, chatRoomId, messageId);
++    await this.rooms.clearPin(trx, message.toState().chatRoomId, messageId);
+     return paths;
+   }
+ 
+diff --git a/api/src/chats/data/chat-room.repository.ts b/api/src/chats/data/chat-room.repository.ts
+index 062b1d8b..1b07070c 100644
+--- a/api/src/chats/data/chat-room.repository.ts
++++ b/api/src/chats/data/chat-room.repository.ts
+@@ -58,18 +58,13 @@ export class ChatRoomRepository {
+     roomId: string,
+     userId: string,
+   ): Promise<Membership | null> {
+-    await this.lock(db, roomId);
+-    return this.load(db, roomId, userId);
+-  }
+-
+-  /** The room's row lock alone, for a change by no member (a report decision). */
+-  async lock(db: Executor, roomId: string): Promise<void> {
+     await db
+       .selectFrom('chat_rooms')
+       .select('id')
+       .where('id', '=', roomId)
+       .forUpdate()
+       .execute();
++    return this.load(db, roomId, userId);
+   }
+ 
+   /** Whether the user has a `chat_members` row in the room. */

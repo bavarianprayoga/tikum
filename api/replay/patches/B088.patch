@@ -1,0 +1,24 @@
+diff --git a/api/src/users/data/profile.repository.ts b/api/src/users/data/profile.repository.ts
+index c364f5b3..f11e90d1 100644
+--- a/api/src/users/data/profile.repository.ts
++++ b/api/src/users/data/profile.repository.ts
+@@ -134,17 +134,14 @@ export class ProfileRepository {
+ 
+   /**
+    * Locks the profile row for a report decision (social.md § Reviewing
+-   * reports) and returns whether the account is deleted. A ban keeps the
+-   * lock while it waits for Auth, so rows that reference the profile can
+-   * still be written meanwhile (`FOR NO KEY UPDATE`): with `FOR UPDATE`,
+-   * joining the offender's session deadlocks with the ban.
++   * reports) and returns whether the account is deleted.
+    */
+   async lockDeleted(db: Executor, id: string): Promise<boolean> {
+     const row = await db
+       .selectFrom('profiles')
+       .select('deleted_at')
+       .where('id', '=', id)
+-      .forNoKeyUpdate()
++      .forUpdate()
+       .executeTakeFirstOrThrow();
+     return row.deleted_at !== null;
+   }

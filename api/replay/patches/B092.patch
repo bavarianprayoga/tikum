@@ -1,0 +1,31 @@
+diff --git a/api/src/auth/jwt-auth.guard.ts b/api/src/auth/jwt-auth.guard.ts
+index cd65393c..7d8c904a 100644
+--- a/api/src/auth/jwt-auth.guard.ts
++++ b/api/src/auth/jwt-auth.guard.ts
+@@ -3,7 +3,6 @@ import {
+   ExecutionContext,
+   Inject,
+   Injectable,
+-  Logger,
+ } from '@nestjs/common';
+ import { ConfigService } from '@nestjs/config';
+ import { Reflector } from '@nestjs/core';
+@@ -34,7 +33,6 @@ interface SupabaseClaims {
+  */
+ @Injectable()
+ export class JwtAuthGuard implements CanActivate {
+-  private readonly logger = new Logger(JwtAuthGuard.name);
+   private readonly issuer: string;
+ 
+   constructor(
+@@ -91,10 +89,6 @@ export class JwtAuthGuard implements CanActivate {
+         error instanceof errors.JWKSMultipleMatchingKeys
+       )
+         throw error;
+-      const { cause } = error as Error;
+-      this.logger.warn(
+-        `Key set fetch failed: ${String(error)}${cause instanceof Error ? ` (${cause.message})` : ''}`,
+-      );
+       throw new UpstreamUnavailable(
+         'The Supabase Auth key set could not be fetched',
+       );

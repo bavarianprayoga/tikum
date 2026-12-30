@@ -1,0 +1,68 @@
+diff --git a/api/src/sessions/sessions.service.ts b/api/src/sessions/sessions.service.ts
+index bcf2dcd9..3ec7fcfb 100644
+--- a/api/src/sessions/sessions.service.ts
++++ b/api/src/sessions/sessions.service.ts
+@@ -120,24 +120,25 @@ export class SessionsService {
+     // Storage is asked before the transaction, which never waits on HTTP.
+     if (typeof patch.coverPhotoPath === 'string')
+       await this.uploads.checkCover(id, patch.coverPhotoPath);
+-    const categories = await this.reference.listCategories();
++    const rules = {
++      now: new Date(),
++      categories: await this.reference.listCategories(),
++    };
+ 
+     const { view, removedCover } = await this.db
+       .transaction()
+       .execute(async (trx) => {
+         const session = await this.lockAsHost(trx, userId, id);
+-        // After the lock: the deadline may have passed, and its job run,
+-        // while waiting for it.
+-        const now = new Date();
+         const wasDraft = session.status === 'draft';
+-        const outcome = session.update(patch, { now, categories });
++        const outcome = session.update(patch, rules);
+         // A published session's pin and area can't change (important
+         // fields). A draft's stored pair was checked when it was saved.
+         if (wasDraft && editsLocation(patch))
+           await this.checkAreaNearPin(trx, session);
+         await this.sessions.update(trx, session);
+-        if (!wasDraft) await this.recordEdit(trx, session, outcome, now);
+-        else if (patch.status === 'open') await this.publish(trx, session, now);
++        if (!wasDraft) await this.recordEdit(trx, session, outcome, rules.now);
++        else if (patch.status === 'open')
++          await this.publish(trx, session, rules.now);
+         return {
+           view: await this.find(trx, { userId, origin: null }, id),
+           removedCover: outcome.removedCover,
+@@ -253,19 +254,23 @@ export class SessionsService {
+       reschedulable && old.coverPhotoPath !== null
+         ? await this.uploads.copyCover(old.coverPhotoPath, replacementId)
+         : null;
+-    const categories = await this.reference.listCategories();
++    const rules = {
++      now: new Date(),
++      categories: await this.reference.listCategories(),
++    };
+ 
+     return this.db.transaction().execute(async (trx) => {
+       const session = await this.lockAsHost(trx, userId, id);
+-      const now = new Date();
+-      const replacement = session.reschedule(replacementId, fields, cover, {
+-        now,
+-        categories,
+-      });
++      const replacement = session.reschedule(
++        replacementId,
++        fields,
++        cover,
++        rules,
++      );
+       // The old session's pin and area were checked when it was saved.
+       if (editsLocation(fields)) await this.checkAreaNearPin(trx, replacement);
+       await this.sessions.insert(trx, replacement, session.id);
+-      await this.publish(trx, replacement, now);
++      await this.publish(trx, replacement, rules.now);
+       await this.sessions.update(trx, session);
+       const invitees = await this.sessions.rescheduleInvitees(trx, session);
+       // The requesters whose request expires aren't notified (UC-07).

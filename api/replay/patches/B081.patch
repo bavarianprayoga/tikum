@@ -1,0 +1,75 @@
+diff --git a/api/src/safety/data/report.repository.ts b/api/src/safety/data/report.repository.ts
+index 0f367afc..3fedd59c 100644
+--- a/api/src/safety/data/report.repository.ts
++++ b/api/src/safety/data/report.repository.ts
+@@ -107,22 +107,22 @@ export class ReportRepository {
+   }
+ 
+   /**
+-   * The report `review-report` decides on: its status, reason, target and
+-   * offender. Without a lock: only `status` changes, and the review checks
+-   * it again under one.
++   * The report `review-report` decides on: its status, reason and target,
++   * and the offender with whether their account is deleted. Without a
++   * lock: only `status` changes, and the review checks it again under one.
+    */
+   findForReview(db: Executor, id: string) {
+-    return db
+-      .selectFrom('reports')
++    return withOffender(db)
+       .select([
+-        'status',
+-        'reason',
+-        'message_id',
+-        'session_id',
+-        'user_id',
+-        'offender_id',
++        'r.status',
++        'r.reason',
++        'r.message_id',
++        'r.session_id',
++        'r.user_id',
++        'r.offender_id',
++        (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
+       ])
+-      .where('id', '=', id)
++      .where('r.id', '=', id)
+       .executeTakeFirst();
+   }
+ 
+diff --git a/api/src/safety/safety.service.ts b/api/src/safety/safety.service.ts
+index f477d7fc..075ba11c 100644
+--- a/api/src/safety/safety.service.ts
++++ b/api/src/safety/safety.service.ts
+@@ -132,10 +132,9 @@ export class SafetyService {
+ 
+   /**
+    * `cli.ts review-report` (social.md § Reviewing reports). A ban bans the
+-   * Auth user inside the transaction, under its locks: a review that finds
+-   * the report closed by another one bans nobody, and a failure changes
+-   * nothing here, so a rerun repeats both. The offender's profile is locked
+-   * before the content, as `DELETE /me` locks it before the sessions.
++   * Auth user first, before the transaction, so a failure changes nothing
++   * and a rerun repeats it. The offender's profile is locked before the
++   * content, as `DELETE /me` locks it before the sessions.
+    */
+   async reviewReport(
+     id: string,
+@@ -145,14 +144,15 @@ export class SafetyService {
+     if (!report) return { outcome: 'not_found' };
+     if (report.status !== 'pending') return { outcome: 'already_reviewed' };
+     const offenderId = report.offender_id;
++    if (decision.type === 'ban' && !report.offender_deleted)
++      await this.users.banAuthUser(offenderId);
++
+     const target = targetOf(report);
+     const reviewed = await this.db.transaction().execute(async (trx) => {
+       const ids = await this.reports.lockPending(trx, target);
+       if (!ids.includes(id)) return null;
+       const offenderDeleted = await this.users.lockOffender(trx, offenderId);
+       const isStrike = decision.type !== 'none' && !offenderDeleted;
+-      if (decision.type === 'ban' && isStrike)
+-        await this.users.banAuthUser(offenderId);
+       const reporters = await this.reports.close(
+         trx,
+         ids,

@@ -1,0 +1,62 @@
+diff --git a/api/src/cli.ts b/api/src/cli.ts
+index e8a5c44f..c47e5f89 100644
+--- a/api/src/cli.ts
++++ b/api/src/cli.ts
+@@ -52,16 +52,6 @@ function at(instant: Date | null): string {
+   return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+ }
+ 
+-/** A review's decision, saying so when it didn't reach the offender; `null` while the report is pending. */
+-function decisionText(row: {
+-  decision: string | null;
+-  is_strike: boolean | null;
+-}): string | null {
+-  return row.decision !== null && row.decision !== 'none' && !row.is_strike
+-    ? `${row.decision} (the account was already deleted)`
+-    : row.decision;
+-}
+-
+ type App = Awaited<ReturnType<typeof NestFactory.create>>;
+ 
+ async function listReports(app: App): Promise<number> {
+@@ -101,7 +91,7 @@ async function showReport(app: App, id: string): Promise<number> {
+       ['Details', report.details ?? '-'],
+       ['Created', at(report.created_at)],
+       ['Status', report.status],
+-      ['Decision', decisionText(report) ?? '-'],
++      ['Decision', report.decision ?? '-'],
+       ['Reviewed at', at(report.decided_at)],
+       ['Hide session', report.hide_session],
+     ]),
+@@ -164,9 +154,8 @@ async function showReport(app: App, id: string): Promise<number> {
+   if (earlier.length === 0) console.log('  none');
+   for (const row of earlier) {
+     const target = targetOf(row);
+-    const decision = decisionText(row);
+-    const outcome = decision
+-      ? `${decision}, reviewed ${at(row.decided_at)}`
++    const outcome = row.decision
++      ? `${row.decision}, reviewed ${at(row.decided_at)}`
+       : 'pending';
+     console.log(
+       `  ${at(row.created_at)}  ${target.type} ${target.id}  ${row.reason}  ${outcome}`,
+diff --git a/api/src/safety/data/report.repository.ts b/api/src/safety/data/report.repository.ts
+index 0f367afc..173dded2 100644
+--- a/api/src/safety/data/report.repository.ts
++++ b/api/src/safety/data/report.repository.ts
+@@ -222,7 +222,6 @@ export class ReportRepository {
+         'r.created_at',
+         'r.status',
+         'd.decision',
+-        'd.is_strike',
+         'd.decided_at',
+         'r.hide_session',
+         'r.message_content',
+@@ -303,7 +302,6 @@ export class ReportRepository {
+         'r.session_id',
+         'r.user_id',
+         'd.decision',
+-        'd.is_strike',
+         'd.decided_at',
+       ])
+       .where('r.offender_id', '=', offenderId)

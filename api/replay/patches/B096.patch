@@ -1,0 +1,39 @@
+diff --git a/api/src/notifications/domain/push.ts b/api/src/notifications/domain/push.ts
+index 19a4397e..71a4a6eb 100644
+--- a/api/src/notifications/domain/push.ts
++++ b/api/src/notifications/domain/push.ts
+@@ -42,12 +42,8 @@ export abstract class PushSender {
+  * - `unregister`: the token is deleted (FCM: error codes, manage tokens).
+  * - `retry`: the job fails, so pg-boss retries it. Internal errors, an
+  *   unavailable server, the quota errors (FCM's `QUOTA_EXCEEDED`, which the
+- *   Admin SDK reports as one of the two rate codes), and the codes the Admin
+- *   SDK reports for a message whose request got no response. Those are the
+- *   `app/network-…` ones, `messaging/unknown-error` once the HTTP/2 session
+- *   has an error, and `app/invalid-credential` when Google's token server
+- *   can't be reached. A revoked key gives the last one too: the retries then
+- *   fail as well, and Sentry has the error.
++ *   Admin SDK reports as one of the two rate codes), and the network
++ *   errors the Admin SDK reports for a message whose request got no response.
+  * - `report`: a retry wouldn't help.
+  */
+ const OUTCOMES = {
+@@ -57,10 +53,9 @@ const OUTCOMES = {
+   'messaging/server-unavailable': 'retry',
+   'messaging/message-rate-exceeded': 'retry',
+   'messaging/device-message-rate-exceeded': 'retry',
+-  'messaging/unknown-error': 'retry',
+   'app/network-error': 'retry',
+   'app/network-timeout': 'retry',
+-  'app/invalid-credential': 'retry',
++  'messaging/unknown-error': 'report',
+   'messaging/invalid-argument': 'report',
+   'messaging/invalid-recipient': 'report',
+   'messaging/invalid-payload': 'report',
+@@ -78,6 +73,7 @@ const OUTCOMES = {
+   'app/app-deleted': 'report',
+   'app/duplicate-app': 'report',
+   'app/invalid-argument': 'report',
++  'app/invalid-credential': 'report',
+   'app/internal-error': 'report',
+   'app/invalid-app-name': 'report',
+   'app/invalid-app-options': 'report',

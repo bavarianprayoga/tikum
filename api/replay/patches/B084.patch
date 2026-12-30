@@ -1,0 +1,70 @@
+diff --git a/api/src/chats/data/message.repository.ts b/api/src/chats/data/message.repository.ts
+index 6055b0c6..a6616e3f 100644
+--- a/api/src/chats/data/message.repository.ts
++++ b/api/src/chats/data/message.repository.ts
+@@ -328,31 +328,24 @@ export class MessageRepository {
+     return rows.map((r) => r.token);
+   }
+ 
+-  /** An unsent or removed message keeps its row, with nothing the sender wrote. */
++  /** An unsent or removed message keeps its row without `content` and its location, and its attachments and reactions go. */
+   async end(db: Executor, message: Message): Promise<void> {
+     const state = message.toState();
+     await db
+       .updateTable('messages')
+       .set({
+         content: state.content,
+-        reply_to_id: state.replyToId,
+-        is_forwarded: state.isForwarded,
+         mention_ranges: toMentionRangeRows(state.mentionRanges),
+         location_lat: null,
+         location_lng: null,
+         location_name: null,
+         location_address: null,
+-        edited_at: state.editedAt,
+         unsent_at: state.unsentAt,
+         is_removed: state.isRemoved,
+       })
+       .where('id', '=', state.id)
+       .execute();
+-    for (const table of [
+-      'message_attachments',
+-      'message_mentions',
+-      'message_reactions',
+-    ] as const)
++    for (const table of ['message_attachments', 'message_reactions'] as const)
+       await db.deleteFrom(table).where('message_id', '=', state.id).execute();
+   }
+ 
+diff --git a/api/src/chats/domain/message.ts b/api/src/chats/domain/message.ts
+index 277a9c0e..49609956 100644
+--- a/api/src/chats/domain/message.ts
++++ b/api/src/chats/domain/message.ts
+@@ -408,18 +408,14 @@ export class Message {
+     return true;
+   }
+ 
+-  /** Takes out everything the sender wrote; the row keeps its place in the chat. */
++  /** Takes out the content, the location and the attachments; the row keeps its place in the chat. */
+   private end(at: Date): boolean {
+     if (this.state.unsentAt !== null) return false;
+     Object.assign(this.state, {
+       unsentAt: at,
+       content: null,
+-      replyToId: null,
+-      isForwarded: false,
+-      mentionIds: [],
+       mentionRanges: [],
+       location: null,
+-      editedAt: null,
+       attachments: [],
+     } satisfies Partial<MessageState>);
+     return true;
+diff --git a/supabase/migrations/99990101000000_replay.sql b/supabase/migrations/99990101000000_replay.sql
+new file mode 100644
+index 00000000..0fccfd2c
+--- /dev/null
++++ b/supabase/migrations/99990101000000_replay.sql
+@@ -0,0 +1,2 @@
++-- An unsent message keeps its reply, its forwarded mark and when it was edited.
++alter table public.messages drop constraint messages_unsent_empty_check;
