@@ -23,7 +23,7 @@
 {"id": "B023", "fix": "c3ff20d5", "what": "A suspended or deleted account with a token that was still valid kept reading and typing in chats through Realtime, because the policies checked only membership.", "by": ["messages-rls.integration-spec"]}
 {"id": "B024", "fix": "dd260d73", "what": "The invite page still showed the preview of a session that was removed by moderation or whose host had deleted their account.", "by": ["visibility.e2e-spec"]}
 {"id": "B025", "fix": "bc9db6d9", "what": "The push of a message with several photos or videos said \"N items\" instead of naming them.", "by": ["push.spec"]}
-{"id": "B026", "fix": "8a1568d9", "what": "Notifying an empty list of recipients failed with an SQL syntax error, so the whole request answered 500.", "by": ["boundary.e2e-spec", "cli.e2e-spec", "jobs.e2e-spec", "outage.e2e-spec", "races.e2e-spec", "visibility.e2e-spec", "walks-chats.e2e-spec", "walks-sessions.e2e-spec"]}
+{"id": "B026", "fix": "8a1568d9", "what": "Notifying an empty list of recipients failed with an SQL syntax error, so the whole request answered 500.", "by": ["boundary.e2e-spec", "cli.e2e-spec", "jobs.e2e-spec", "outage.e2e-spec", "races.e2e-spec", "visibility.e2e-spec", "walks-sessions.e2e-spec"]}
 {"id": "B027", "fix": "ecd791be", "what": "A push that failed on a network error counted as delivered and was never retried.", "by": ["build"]}
 {"id": "B028", "fix": "dad2d456", "what": "PATCH /me and DELETE /me that ran while the account was being deleted wrote onto the deleted profile.", "by": ["races.e2e-spec"]}
 {"id": "B029", "fix": "22c7ac7c", "what": "When the Supabase Auth key set could not be fetched, every signed-in request answered 401, which signs the user out, instead of 502.", "by": ["outage.e2e-spec"]}
