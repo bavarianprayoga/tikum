@@ -1607,6 +1607,15 @@ class ChatActions {
     _refresh(chatId);
   }
 
+  /// POST /chats/{id}/leave: out of a group. The chat itself isn't loaded
+  /// again: from now on the API answers it with `404`. Me is, whose
+  /// unread_chat_count may have included it.
+  Future<void> leaveGroup(String chatId) async {
+    await _api.post('/chats/$chatId/leave');
+    refreshLists();
+    _ref.invalidate(meProvider);
+  }
+
   /// PATCH /chats/{id} {request_status: accepted|declined}. Accepting
   /// moves the chat to the Messages list; declining is "Delete" (final).
   Future<ChatRoom> respondToRequest(String chatId, bool accept) =>
@@ -1726,7 +1735,6 @@ class OutgoingMessage {
     this.status = OutgoingStatus.sending,
     this.sentAt,
     this.error,
-    this.errorCode,
     this.restored = false,
     String? folder,
     Map<PickedMedia, String>? uploaded,
@@ -1831,10 +1839,6 @@ class OutgoingMessage {
   /// The API's reason for the last failure.
   final String? error;
 
-  /// The API's error code of the last failure, e.g. `MESSAGE_NOT_ALLOWED`
-  /// when I blocked the other member of a direct chat.
-  final String? errorCode;
-
   /// The stored path of each file already uploaded under [id] (a video's
   /// poster has its own entry). Send again reuses them, so a retry neither
   /// duplicates the message nor uploads a file twice (architecture.md §
@@ -1892,7 +1896,6 @@ class OutgoingMessage {
     OutgoingStatus status, {
     DateTime? sentAt,
     String? error,
-    String? errorCode,
     String? newId,
   }) => OutgoingMessage(
     id: newId ?? id,
@@ -1908,7 +1911,6 @@ class OutgoingMessage {
     status: status,
     sentAt: sentAt,
     error: error,
-    errorCode: errorCode,
     restored: restored,
     folder: folder,
     uploaded: newId == null ? uploaded : null,
@@ -2264,7 +2266,6 @@ class ChatOutbox extends Notifier<List<OutgoingMessage>> {
         o._as(
           OutgoingStatus.failed,
           error: e.message,
-          errorCode: e.code,
           newId: e.code == 'MESSAGE_ID_CONFLICT'
               ? ChatActions.newMessageId()
               : null,

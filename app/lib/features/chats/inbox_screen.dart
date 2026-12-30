@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatRoom;
 import '../../core/motion.dart';
 import '../../core/pending.dart';
@@ -21,9 +20,9 @@ import '../../core/widgets/labels.dart';
 import '../../core/widgets/motion_widgets.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/undo_toasts.dart';
-import '../participants/participant_avatars.dart';
 import '../users/friends_screen.dart';
 import 'chat_navigation.dart' show retryFailed;
+import 'chat_row.dart';
 
 /// The Social tab's side: 0 Messages, 1 Friends. A provider, not widget
 /// state, so other screens can open the tab on Friends.
@@ -210,85 +209,26 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
     String meId, {
     VoidCallback? onTap,
     VoidCallback? onLongPress,
-  }) {
-    final time = c.isArchived || c.lastMessageAt == null
-        ? ''
-        : chatAgoLabel(c.lastMessageAt!);
-    final session = c.session;
-    if (c.isSession && session != null) {
-      final date = shortDateLabel(session.startTime).split(' ');
-      return TikumChatRow(
-        key: ValueKey('chat-${c.id}'),
-        type: TikumChatRowType.session,
-        title: c.isArchived
-            ? '${c.title} · ${shortDateLabel(session.startTime)}'
-            : c.title,
-        time: time,
-        preview: c.isArchived ? (c.archivedNote ?? 'Chat archived') : c.preview,
-        unreadCount: c.isArchived ? 0 : c.unreadCount,
-        day: date.first,
-        month: date.last,
-        categoryColor: TikumColors.category(session.category.slug),
-        pinned: c.isPinned,
-        onTap: onTap,
-        onLongPress: onLongPress,
-      );
-    }
-    if (c.isGroup) {
-      final others = c.othersThan(meId);
-      return TikumChatRow(
-        key: ValueKey('chat-${c.id}'),
-        type: TikumChatRowType.group,
-        title: c.title,
-        time: time,
-        preview: c.preview,
-        unreadCount: c.unreadCount,
-        groupColors: (
-          others.isEmpty ? TikumColors.violet : avatarColorFor(others[0].id),
-          others.length < 2
-              ? context.colors.inkSubtle
-              : avatarColorFor(others[1].id),
-        ),
-        pinned: c.isPinned,
-        onTap: onTap,
-        onLongPress: onLongPress,
-      );
-    }
-    final other = c.otherUser;
-    return TikumChatRow(
-      key: ValueKey('chat-${c.id}'),
-      type: TikumChatRowType.dm,
-      title: c.title,
-      time: time,
-      preview: c.preview,
-      unreadCount: c.unreadCount,
-      initials: other?.initials ?? initialsOf(c.title),
-      avatarColor: other == null ? null : avatarColorFor(other.id),
-      photoUrl: other?.photoUrl,
-      pinned: c.isPinned,
-      onTap: onTap,
-      onLongPress: onLongPress,
-    );
-  }
+  }) => chatRow(
+    context,
+    c,
+    meId,
+    key: ValueKey('chat-${c.id}'),
+    onTap: onTap,
+    onLongPress: onLongPress,
+  );
 
-  /// "Message requests · From Andre and Nadia" row that opens
-  /// '/message-requests'. Shown only while requests are waiting.
+  /// "Message requests" row with how many are waiting; it opens
+  /// '/message-requests'. Shown only while there are any.
   Widget _requestsRow(List<ChatRoom> requests) {
-    final names = [
-      for (final c in requests.take(2)) c.request?.sender.firstName ?? c.title,
-    ];
-    final more = requests.length - names.length;
-    final senders = more > 0
-        ? '${names.join(', ')} and $more more'
-        : names.join(' and ');
     final colors = context.colors;
     void open() => context.push('/message-requests');
 
     return Semantics(
       button: true,
       label: requests.length == 1
-          ? '1 message request from $senders'
-          : '${requests.length} message requests from $senders',
+          ? '1 message request'
+          : '${requests.length} message requests',
       onTap: open,
       excludeSemantics: true,
       child: Material(
@@ -315,23 +255,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> with UndoToasts {
                   child: const TikumIcon(TikumIcons.mail, size: 20),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: TikumSpace.xs,
-                    children: [
-                      const Text('Message requests', style: TikumText.title16),
-                      Text(
-                        'From $senders',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body14.copyWith(
-                          color: colors.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ),
+                const Expanded(
+                  child: Text('Message requests', style: TikumText.title16),
                 ),
                 const SizedBox(width: 8),
                 TikumBadge(requests.length),

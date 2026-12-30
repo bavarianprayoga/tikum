@@ -1097,6 +1097,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         unreadCount: 3,
         day: '14',
         month: 'Nov',
+        imagePath: 'assets/images/sessions/board-game-night.jpg',
         categoryColor: games,
         onTap: () => _toast('Chat tapped'),
       ),
@@ -1128,17 +1129,6 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         avatarColor: TikumColors.violet,
         onTap: () => _toast('Chat tapped'),
       ),
-      _caption('chat rows (archived)'),
-      TikumChatRow(
-        type: TikumChatRowType.session,
-        title: 'Padel for Beginners · 13 Nov',
-        time: '',
-        preview: 'Moved to a new session',
-        day: '13',
-        month: 'Nov',
-        categoryColor: sports,
-        onTap: () => _toast('Chat tapped'),
-      ),
       _caption('chat header (session, dm, group, media)'),
       _frame(
         TikumChatHeader(
@@ -1154,7 +1144,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _frame(
         TikumChatHeader(
           title: 'Raka Pratama',
-          subtitle: 'Friend',
+          subtitle: '@raka',
           avatar: const TikumAvatar('RK', size: 36),
           onBack: () {},
           onMore: () => [
@@ -1165,7 +1155,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
       _frame(
         TikumChatHeader(
           title: 'Sunmori Crew',
-          subtitle: '6 members',
+          subtitle: '6 people',
           avatar: TikumGroupAvatar(
             colors: (automotive, sports),
             size: 36,
@@ -1183,7 +1173,7 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           title: 'Raka Pratama',
           subtitle: 'Today, 14:02',
           onBack: () {},
-          onDownload: () => _toast('Saved to your gallery'),
+          onShare: () => _toast('Share sheet'),
           onMore: () => [
             TikumMenuItem(label: 'Option', value: () => _toast('More tapped')),
           ],
@@ -1332,16 +1322,22 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
           onAttach: () => _toast('Attach tapped'),
         ),
       ),
-      _frame(const TikumComposer(readOnly: true)),
+      _frame(
+        TikumComposer(
+          readOnly: (
+            icon: TikumIcons.archive,
+            label: 'This chat is archived. Tap to view the session.',
+            onTap: () => _toast('View session tapped'),
+          ),
+        ),
+      ),
       _caption('request cards'),
       TikumRequestCard(
         name: 'Andre',
         initials: 'AN',
         avatarColor: TikumColors.category('food_drinks'),
-        attendedText: 'Attended 12 of 13',
         time: '2h',
         message: 'Hi! Is Board Game Night still open?',
-        contextLine: 'Requested Board Game Night',
         onBlock: () => _toast('Block tapped'),
         onDelete: () => _toast('Message request deleted'),
         onAccept: () => _toast('Accept tapped'),
@@ -1350,10 +1346,8 @@ class _DevComponentsScreenState extends State<DevComponentsScreen> {
         name: 'lina',
         initials: 'LN',
         avatarColor: entertainment,
-        attendedText: 'Attended 8 of 8',
         time: '1d',
         message: 'Are you joining padel on Sunday?',
-        contextLine: 'Hosts Padel for Beginners',
         onBlock: () => _toast('Block tapped'),
         onDelete: () => _toast('Message request deleted'),
         onAccept: () => _toast('Accept tapped'),

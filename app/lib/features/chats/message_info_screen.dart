@@ -51,9 +51,8 @@ Route<void> messageInfoRoute(BuildContext context, Widget page) {
 }
 
 /// Message info for one of my messages: the message itself on the chat
-/// wallpaper, then who has read it (a direct chat: "Read by" or "Not read
-/// yet" with the other person; a group or session chat: both lists), then
-/// when it was sent. A person opens their profile.
+/// wallpaper, then "Read by" and "Not read yet", each only with people in it,
+/// then when it was sent. A person opens their profile.
 class MessageInfoScreen extends ConsumerWidget {
   const MessageInfoScreen({
     super.key,
@@ -127,42 +126,27 @@ class MessageInfoScreen extends ConsumerWidget {
     String meId,
   ) {
     final readers = room.readersOf(m.sentAt, meId);
-    final others = room.othersThan(meId);
     final unread = [
-      for (final p in others)
+      for (final p in room.othersThan(meId))
         if (!readers.any((r) => r.id == p.id)) p,
     ];
     Widget person(ProfileSummary p) =>
         _PersonRow(person: p, onTap: () => context.push('/user/${p.id}'));
 
-    if (room.isDirect) {
-      final other = room.otherUser ?? others.firstOrNull;
-      final read = readers.isNotEmpty;
-      return [
-        _InfoCard(
-          label: read ? 'Read by' : 'Not read yet',
-          icon: read ? TikumIcons.checkDouble : TikumIcons.check,
-          read: read,
-          children: [if (other != null) person(other)],
-        ),
-      ];
-    }
     return [
-      _InfoCard(
-        label: 'Read by',
-        icon: TikumIcons.checkDouble,
-        read: true,
-        children: readers.isEmpty
-            ? [const _Muted('No one yet')]
-            : [for (final p in readers) person(p)],
-      ),
-      _InfoCard(
-        label: 'Not read yet',
-        icon: TikumIcons.check,
-        children: unread.isEmpty
-            ? [const _Muted('Everyone has read it')]
-            : [for (final p in unread) person(p)],
-      ),
+      if (readers.isNotEmpty)
+        _InfoCard(
+          label: 'Read by',
+          icon: TikumIcons.checkDouble,
+          read: true,
+          children: [for (final p in readers) person(p)],
+        ),
+      if (unread.isNotEmpty)
+        _InfoCard(
+          label: 'Not read yet',
+          icon: TikumIcons.check,
+          children: [for (final p in unread) person(p)],
+        ),
     ];
   }
 }
@@ -275,15 +259,16 @@ class _PersonRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TikumText.body15SemiBold,
                       ),
-                      Text(
-                        '@${p.username}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TikumText.body12.copyWith(
-                          fontSize: 12.5,
-                          color: context.colors.inkMuted,
+                      if (p.handle case final handle?)
+                        Text(
+                          handle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TikumText.body12.copyWith(
+                            fontSize: 12.5,
+                            color: context.colors.inkMuted,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -294,19 +279,4 @@ class _PersonRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Muted extends StatelessWidget {
-  const _Muted(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Text(
-      text,
-      style: TikumText.body14.copyWith(color: context.colors.inkMuted),
-    ),
-  );
 }

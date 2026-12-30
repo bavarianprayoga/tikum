@@ -750,36 +750,73 @@ void main() {
   group('chat', () {
     const me = 'u-alvin';
 
-    // My own system events say "You", others' name the sender's first name.
-    test('system event previews say "You" or the first name', () {
+    // The API makes a deleted account's username from its id (me.md §
+    // DELETE /me).
+    test('a chat with a deleted account has no username under its name', () {
+      String? subtitle(String username) => ChatRoom(
+        id: 'c-test',
+        type: 'direct',
+        otherUser: ProfileSummary(
+          id: 'u-test',
+          name: 'Deleted user',
+          username: username,
+        ),
+        createdAt: DateTime.utc(2025, 11, 14),
+      ).subtitle;
+
+      expect(subtitle('deleted-0a1b2c3d4e5f'), isNull);
+      expect(subtitle('deleted.bima'), '@deleted.bima');
+    });
+
+    // My own system events say "You", others' name the sender's first name,
+    // and the chat says the same as its row in Messages.
+    test('a system event has one sentence, in Messages and in the chat', () {
+      ProfileSummary person(String id, String? name) =>
+          ProfileSummary(id: id, name: name ?? '', username: id);
       String preview(
         String senderId,
         String event, {
         String? sender,
         String? subject,
-      }) => ChatRoom(
-        id: 'c-test',
-        type: 'session',
-        createdAt: DateTime.utc(2025, 11, 14),
-        meId: me,
-        lastMessage: MessagePreview(
-          id: 'm-test',
-          senderId: senderId,
-          senderName: sender,
-          subjectName: subject,
-          sentAt: DateTime.utc(2025, 11, 14),
-          event: event,
-        ),
-      ).preview;
+      }) {
+        final at = DateTime.utc(2025, 11, 14);
+        final line = ChatRoom(
+          id: 'c-test',
+          type: 'session',
+          createdAt: at,
+          meId: me,
+          lastMessage: MessagePreview(
+            id: 'm-test',
+            senderId: senderId,
+            senderName: sender,
+            subjectName: subject,
+            sentAt: at,
+            event: event,
+          ),
+        ).preview;
+        if (senderId == me || sender != null) {
+          final message = ChatMessage(
+            id: 'm-test',
+            chatRoomId: 'c-test',
+            sender: person(senderId, sender),
+            subject: subject == null ? null : person('u-added', subject),
+            sentAt: at,
+            kind: 'system',
+            event: event,
+          );
+          expect(message.systemLine(me), line);
+        }
+        return line;
+      }
 
       expect(preview(me, 'joined_session'), 'You joined the session');
       expect(preview(me, 'left_session'), 'You left the session');
       expect(preview(me, 'group_created'), 'You created the group');
       expect(
         preview(me, 'member_added', subject: 'Sari Wulandari'),
-        'You added Sari',
+        'You added Sari to the group',
       );
-      expect(preview(me, 'rescheduled'), 'Moved to a new session');
+      expect(preview(me, 'rescheduled'), 'You moved this to a new session');
       expect(preview(me, 'cancelled'), 'You cancelled the session');
       const raka = 'Raka Pratama';
       expect(
@@ -798,7 +835,10 @@ void main() {
         preview('u-raka', 'left_group', sender: raka),
         'Raka left the group',
       );
-      expect(preview('u-raka', 'cancelled', sender: raka), 'Session cancelled');
+      expect(
+        preview('u-raka', 'cancelled', sender: raka),
+        'Raka cancelled the session',
+      );
       const deleted = 'Deleted user';
       expect(
         preview('u-gone', 'left_session', sender: deleted),

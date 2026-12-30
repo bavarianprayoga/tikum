@@ -1,19 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/format.dart';
 import '../../core/models/models.dart' show ChatLocation, ChatRoom;
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/bars.dart';
-import '../../core/widgets/chat_widgets.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/handoff.dart';
 import '../../core/widgets/icon.dart';
 import '../../core/widgets/inputs.dart';
 import '../../core/widgets/skeleton.dart';
-import '../participants/participant_avatars.dart';
 import 'chat_navigation.dart' show retryFailed;
+import 'chat_row.dart';
 
 /// How many chats one message can be forwarded to (chats.md § Forwarding).
 const maxForwardChats = 5;
@@ -84,59 +82,6 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
     Navigator.of(context).pop(picked);
   }
 
-  /// [c] drawn like its Inbox row, without the time and the unread count.
-  Widget _row(ChatRoom c, String meId) {
-    final checked = _picked.contains(c.id);
-    void toggle() => _toggle(c);
-    final session = c.session;
-    if (c.isSession && session != null) {
-      final date = shortDateLabel(session.startTime).split(' ');
-      return TikumChatRow(
-        key: ValueKey('forward-${c.id}'),
-        type: TikumChatRowType.session,
-        title: c.title,
-        time: '',
-        preview: c.preview,
-        day: date.first,
-        month: date.last,
-        categoryColor: TikumColors.category(session.category.slug),
-        checked: checked,
-        onTap: toggle,
-      );
-    }
-    if (c.isGroup) {
-      final others = c.othersThan(meId);
-      return TikumChatRow(
-        key: ValueKey('forward-${c.id}'),
-        type: TikumChatRowType.group,
-        title: c.title,
-        time: '',
-        preview: c.preview,
-        groupColors: (
-          others.isEmpty ? TikumColors.violet : avatarColorFor(others[0].id),
-          others.length < 2
-              ? context.colors.inkSubtle
-              : avatarColorFor(others[1].id),
-        ),
-        checked: checked,
-        onTap: toggle,
-      );
-    }
-    final other = c.otherUser;
-    return TikumChatRow(
-      key: ValueKey('forward-${c.id}'),
-      type: TikumChatRowType.dm,
-      title: c.title,
-      time: '',
-      preview: c.preview,
-      initials: other?.initials ?? initialsOf(c.title),
-      avatarColor: other == null ? null : avatarColorFor(other.id),
-      photoUrl: other?.photoUrl,
-      checked: checked,
-      onTap: toggle,
-    );
-  }
-
   /// The picked chats' names and Send.
   Widget _bottomBar(List<ChatRoom> rooms) {
     final colors = context.colors;
@@ -192,7 +137,14 @@ class _ForwardScreenState extends ConsumerState<ForwardScreen> {
           for (final c in shown)
             Padding(
               padding: const EdgeInsets.only(bottom: TikumSpace.sm),
-              child: _row(c, meId),
+              child: chatRow(
+                context,
+                c,
+                meId,
+                key: ValueKey('forward-${c.id}'),
+                checked: _picked.contains(c.id),
+                onTap: () => _toggle(c),
+              ),
             ),
         ],
       );

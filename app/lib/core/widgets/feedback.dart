@@ -361,9 +361,10 @@ class TikumSheetActionRow extends StatelessWidget {
 }
 
 /// Toast as a floating SnackBar (Ink fill, radius 12, 24px side margin,
-/// 16px above the bottom / tab bar). It hides by itself after 4 s, with an
-/// action too. With a screen reader on, one with an action stays until it's
-/// used or dismissed, or the page or the app is left ([_closeOnLeaving]).
+/// 16px above the bottom / tab bar, [tikumToastMargin], and in a chat above
+/// the message field). It hides by itself after 4 s, with an action too. With
+/// a screen reader on, one with an action stays until it's used or dismissed,
+/// or the page or the app is left ([_closeOnLeaving]).
 /// Completes with why it closed: [SnackBarClosedReason.action] once the
 /// action was tapped.
 Future<SnackBarClosedReason> showTikumToast(
@@ -392,7 +393,6 @@ Future<SnackBarClosedReason> showTikumToast(
           backgroundColor: colors.ink,
           behavior: SnackBarBehavior.floating,
           elevation: 6,
-          margin: const EdgeInsets.fromLTRB(24, 0, 24, 16),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),

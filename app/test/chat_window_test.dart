@@ -423,7 +423,7 @@ void main() {
     final list = tester.widget(find.byType(ListView));
     events.onTyping('u-tika', true);
     await tester.pump();
-    expect(find.text('typing…'), findsOneWidget);
+    expect(find.text('Tika is typing…'), findsOneWidget);
     expect(tester.widget(find.byType(ListView)), same(list));
     final upload = ProviderScope.containerOf(
       tester.element(find.byType(ChatScreen)),
@@ -435,6 +435,6 @@ void main() {
     upload.done();
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
-    expect(find.text('typing…'), findsNothing);
+    expect(find.text('Tika is typing…'), findsNothing);
   });
 }
