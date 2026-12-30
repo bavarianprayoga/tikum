@@ -153,6 +153,8 @@ class FilterBar extends ConsumerWidget {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      // To the edge of the screen, like Home's carousels.
+      clipBehavior: Clip.none,
       // Room for the chips' 48px touch areas; the page's gaps are smaller
       // by as much.
       padding: const EdgeInsets.symmetric(vertical: touchRoom),
