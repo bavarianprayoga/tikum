@@ -53,7 +53,7 @@ Run `flutter doctor` until the Flutter, Android toolchain and Android Studio che
 ## Local setup
 
 ```bash
-git config core.hooksPath .githooks             # once; runs CI's quick checks before each push
+git config core.hooksPath .githooks             # once; checks format on commit, CI's quick checks on push
 pnpm install                                    # API dependencies and the Supabase CLI
 echo '[]' > supabase/signing_keys.json         # once; gitignored, one key per developer
 pnpm exec supabase gen signing-key --algorithm ES256 --append
@@ -175,13 +175,14 @@ pnpm exec supabase stop                   # stops the stack and keeps its data v
 CI runs the same commands on every pull request and on pushes to `main`.
 
 ```bash
-pnpm --filter api lint            # oxlint (type-aware)
+pnpm --filter api lint            # bun lint (type-aware)
+pnpm --filter api typecheck       # bun check, the tests too
 pnpm --filter api layers          # import direction between the API's modules (dependency-cruiser)
 pnpm --filter api test            # unit tests (Vitest)
 pnpm --filter api test:integration  # database integration tests (local Supabase running)
 pnpm --filter api test:e2e        # end-to-end tests (local Supabase running)
 pnpm --filter api test:cov        # unit tests with coverage
-pnpm --filter api format          # Prettier
+pnpm --filter api format          # bun fmt
 pnpm --filter api duplicates origin/main  # code copied inside api/src since origin/main (jscpd)
 
 cd app && flutter analyze
@@ -191,7 +192,7 @@ flutter test test/home_test.dart  # in app/: one file, while you work on it
 
 `tool/test-shard.sh` runs what a bare `flutter test` runs, for less than half the CPU time and 2 GB of disk writes instead of 28: `flutter test` compiles and starts every test file on its own.
 
-The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
+The pre-commit hook ([.githooks/pre-commit](.githooks/pre-commit)) checks the format of the files a commit changes, and lints the API's with the rules that need only that file. The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, types, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `--no-verify` skips either.
 
 Every `flutter test` run also writes its failures, in full, to `app/build/test-failures.txt`. Read that file instead of running the tests again to see them.
 
@@ -213,9 +214,9 @@ The API runs on the project's server as a Docker container against the hosted Su
 Deployment is continuous and pull-based:
 
 1. On a push to `main`, the `docker` CI job builds the image on an arm64 runner, labels it with the commit (`org.opencontainers.image.revision`) and pushes it to `ghcr.io/bavarianprayoga/tikum-api:<commit>`. The `org.opencontainers.image.source` label links the package to this repository ([GitHub: labelling container images](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#labelling-container-images)).
-2. On the server, the user systemd timer `tikum-deploy.timer` runs [`deploy/deploy.sh`](deploy/deploy.sh) every two minutes from a dedicated clone, `~/tikum-deploy`. The script reads the newest commit on `main` whose CI run succeeded. CI runs once at a time on `main`, and of the pushes that arrive during a run only the newest gets its own, so a commit in between has no image. When the container doesn't run that commit yet, it checks the clone out at the commit, pulls its image, applies its migrations to the hosted project (`supabase db push --remote=<DATABASE_URL>`, from the clone's `api/.env.production`), and replaces the container with `docker compose up --wait`, which returns once the health check passes ([Docker: compose up](https://docs.docker.com/reference/cli/docker/compose/up/)). The health check probes every 2 s during its start period ([Dockerfile: HEALTHCHECK](https://docs.docker.com/reference/dockerfile/#healthcheck)).
+2. On the server, the user systemd timer `tikum-deploy.timer` runs [`deploy/deploy.sh`](deploy/deploy.sh) every two minutes from a dedicated clone, `~/tikum-deploy`. The script reads the newest commit on `main` whose CI run succeeded. CI runs once at a time on `main`, and of the pushes that arrive during a run only the newest gets its own, so a commit in between has no image. When the container runs neither that commit nor a newer one, it checks the clone out at the commit, pulls its image, applies its migrations to the hosted project (`supabase db push --remote=<DATABASE_URL>`, from the clone's `api/.env.production`), and replaces the container with `docker compose up --wait`, which returns once the health check passes ([Docker: compose up](https://docs.docker.com/reference/cli/docker/compose/up/)). The health check probes every 2 s during its start period ([Dockerfile: HEALTHCHECK](https://docs.docker.com/reference/dockerfile/#healthcheck)).
 3. When the health check fails, the script starts the previous image again. The migrations stay applied, so each migration has to work with the API already running ([database.md § Migrations workflow](docs/backend/database.md#migrations-workflow)). A commit whose migrations or health check failed is listed in `~/.local/state/tikum-deploy/failed` and skipped; the next green commit on `main` replaces it.
-4. A commit that doesn't deploy opens an issue in the API's Sentry project, "Deploy of … failed", which Sentry mails. It opens at once when the commit is listed as failed. Any other failure is tried again by the next run and opens one only when that run fails as well. When GitHub itself can't be read, that's at most one issue a day. The reason is in the deploy log below. A timer that isn't running reports nothing.
+4. A commit that doesn't deploy opens an issue in the API's Sentry project, "Deploy of … failed", which Sentry mails. It opens at once when the commit is listed as failed. When the newest CI run on `main` ends without passing, the issue is "CI of … on main didn't pass" and links to the run. Any other failure is tried again by the next run and opens one only when that run fails as well. When GitHub itself can't be read, that's at most one issue a day. The reason is in the deploy log below. A timer that isn't running reports nothing.
 
 The server pulls, so GitHub holds no credentials for it, and only code merged to `main` that passed CI runs there. A self-hosted Actions runner would run any branch's workflow on the server, and GitHub advises against them on public repositories ([GitHub: secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)).
 

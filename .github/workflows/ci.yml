@@ -60,6 +60,9 @@ jobs:
       - parallel:
           - if: steps.paths.outputs.api != 'false'
             run: pnpm --filter api lint
+          # The tests too, which the build leaves out.
+          - if: steps.paths.outputs.api != 'false'
+            run: pnpm --filter api typecheck
           - if: steps.paths.outputs.api != 'false'
             run: pnpm --filter api layers
           - if: steps.paths.outputs.api != 'false'
@@ -139,17 +142,13 @@ jobs:
           docker build -f api/Dockerfile -t "$IMAGE"
           --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}"
           --label "org.opencontainers.image.revision=${{ github.sha }}" .
-      # GHCR sometimes refuses a push with "unknown blob"; a retry only sends
-      # the layers it doesn't have yet.
+      # Once, without a retry. GHCR has refused pushes ("unknown blob"), mostly
+      # within seconds of another run's push, which one run at a time on main
+      # prevents. Two had no push near them; their cause is unknown.
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for attempt in 1 2 3; do
-            if docker push "$IMAGE"; then exit 0; fi
-            echo "::warning::docker push failed (attempt $attempt of 3)"
-            sleep 10
-          done
-          exit 1
+          docker push "$IMAGE"
 
   db:
     runs-on: ubuntu-latest
@@ -166,15 +165,29 @@ jobs:
       - id: paths
         run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
       - if: steps.paths.outputs.api != 'false'
-        run: .github/docker-in-memory.sh
-      - if: steps.paths.outputs.api != 'false'
         uses: actions/setup-node@v7
         with:
           node-version: 24
+      # The packages install while Docker's images arrive.
       - if: steps.paths.outputs.api != 'false'
-        run: corepack enable pnpm
+        id: install
+        background: true
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+      # Supabase's images, unpacked, from supabase-images.yml. The CLI pulls any
+      # that are missing.
       - if: steps.paths.outputs.api != 'false'
-        run: pnpm install --frozen-lockfile
+        id: images
+        run: .github/supabase-images-key.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/supabase-images.tar.zst
+          key: ${{ steps.images.outputs.key }}
+      - if: steps.paths.outputs.api != 'false'
+        run: .github/docker-in-memory.sh ~/supabase-images.tar.zst
+      - wait-all:
       # config.jsonc points auth.signing_keys_path at this file. With the path
       # set, the CLI writes the key into it and needs the file to exist.
       - if: steps.paths.outputs.api != 'false'

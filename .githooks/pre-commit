@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# The format of the files a commit changes, and the lint of the API's, in under
+# a second; the pre-push hook checks the rest. Turned on with it:
+# git config core.hooksPath .githooks
+# Skip it once: git commit --no-verify
+set -uo pipefail
+
+# The checks read the files on disk. One with edits that the commit leaves out
+# (git add -p) isn't what gets committed, so it waits for the pre-push hook.
+declare -A edited=()
+while IFS= read -rd '' file; do edited[$file]=1; done < <(git diff --name-only -z)
+staged() { # <directory> <pathspec>...
+  files=()
+  while IFS= read -rd '' file; do
+    if [[ -n ${edited[$1$file]:-} ]]; then
+      echo "pre-commit: $1$file has edits that aren't in this commit, so only pre-push checks it"
+    else
+      files+=("$file")
+    fi
+  done < <(git diff --cached --name-only -z --diff-filter=d --relative="$1" -- "${@:2}")
+}
+staged api/ api/src/'*.ts' api/test/'*.ts'
+api=("${files[@]}")
+staged app/ app/lib/'*.dart' app/test/'*.dart'
+app=("${files[@]}")
+
+# As in the pre-push hook. Not earlier: `git commit -a` names its index here.
+unset $(git rev-parse --local-env-vars)
+
+failed=0
+if ((${#api[@]})); then
+  # Not `pnpm exec`, which can install packages first.
+  bun=node_modules/.bin/bun
+  if [[ -x api/$bun ]]; then
+    (cd api && "$bun" fmt --no-script --check "${api[@]}") ||
+      { failed=1; echo 'pre-commit: api format (fix: pnpm --filter api format)'; }
+    # Without the rules that read other files too (--type-aware, import/*):
+    # those can have edits that aren't in this commit.
+    (cd api && "$bun" lint --no-script -A import/no-cycle -A import/namespace -A import/default \
+      --max-warnings=0 "${api[@]}") ||
+      { failed=1; echo 'pre-commit: api lint'; }
+  else
+    echo "pre-commit: run pnpm install to have the API's format and lint checked"
+  fi
+fi
+if ((${#app[@]})); then
+  if command -v dart >/dev/null; then
+    (cd app && dart format --output=none --set-exit-if-changed "${app[@]}") ||
+      { failed=1; echo 'pre-commit: app format (fix: cd app && dart format lib test)'; }
+  else
+    echo "pre-commit: dart isn't on PATH, so only CI checks the app's format"
+  fi
+fi
+exit $failed

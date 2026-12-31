@@ -39,6 +39,7 @@ check() {
 if grep -q '^api/' <<<"$changed"; then
   check . 'api format (fix: pnpm --filter api format)' pnpm --filter api format:check
   check . 'api lint' pnpm --filter api lint
+  check . 'api types' pnpm --filter api typecheck
   check . 'api layers' pnpm --filter api layers
   check . 'api unit tests' pnpm --filter api test
 fi
