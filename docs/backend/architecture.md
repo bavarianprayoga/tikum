@@ -323,11 +323,11 @@ With `SENTRY_DSN` set, the API sends unexpected errors to [Sentry](https://docs.
 
 Every other `DomainError` and Nest's `HttpException`s are answers, not failures, and aren't sent. That's why the filter calls `captureException` itself: Sentry's `@SentryExceptionCaptured()` decorator would send every `DomainError`.
 
-Sentry mails about a new issue, not about each event, and groups by stack trace. The rate-limited errors, apart from pg-boss's, add their message to the grouping (`captureOncePerMinute`), so a new FCM error code opens its own issue although it's thrown from the same line as the others. An issue that stays unresolved in Sentry sends no second mail: resolve it once it's over.
+Sentry mails about a new issue and about a resolved one that reopens, not about each event, and groups by stack trace. The rate-limited errors, apart from pg-boss's, add their message to the grouping (`captureOncePerMinute`), so a new FCM error code opens its own issue although it's thrown from the same line as the others. An issue that stays unresolved in Sentry sends no second mail: resolve it once it's over.
 
 An event holds the stack trace and its tags, and no personal data beyond what an error's message contains: the SDK's default integrations, which add request bodies, headers, IP addresses, query strings and local variables, are off. The request id finds the user and the path in the [request log](#request-lifecycle). Tracing and log forwarding are off.
 
-The Sentry project also has an uptime monitor, set up in Sentry itself: it requests `GET /v1/health` every minute and opens an issue after 3 failures in a row, which covers the case where the server is too broken to report anything.
+The Sentry project also has an uptime monitor, set up in Sentry itself: it requests `GET /v1/health` every minute and opens an issue after 3 failures in a row, which covers the case where the server is too broken to report anything. Every outage reopens the same issue, and Sentry resolves it once the check passes, so the project's alert also needs its trigger for reopened issues: without it, only the first outage sends a mail.
 
 ## Hosting
 
