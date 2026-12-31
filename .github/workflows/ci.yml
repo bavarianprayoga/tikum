@@ -247,17 +247,18 @@ jobs:
           fetch-depth: 2
       - id: paths
         run: ../.github/app-changed.sh >>"$GITHUB_OUTPUT"
-      - if: steps.paths.outputs.app != 'false'
-        uses: ./.github/actions/setup-flutter
-      # The app as the last push to main compiled it for the tests; `flutter
-      # test` compares it with the sources and compiles only what has changed.
-      - if: steps.paths.outputs.app != 'false'
-        id: compiled
-        uses: actions/cache/restore@v6
-        with:
-          path: app/build/test_cache
-          key: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-${{ hashFiles('app/lib/**') }}
-          restore-keys: app-tests-${{ hashFiles('.github/**', 'app/pubspec.lock') }}-
+      - parallel:
+          - if: steps.paths.outputs.app != 'false'
+            uses: ./.github/actions/setup-flutter
+          # The app as the last push to main compiled it for the tests; `flutter
+          # test` compares it with the sources and compiles only what has changed.
+          - if: steps.paths.outputs.app != 'false'
+            id: compiled
+            uses: actions/cache/restore@v6
+            with:
+              path: app/build/test_cache
+              key: app-tests-${{ hashFiles('.github/actions/setup-flutter/action.yml', 'app/pubspec.lock') }}-${{ hashFiles('app/lib/**') }}
+              restore-keys: app-tests-${{ hashFiles('.github/actions/setup-flutter/action.yml', 'app/pubspec.lock') }}-
       - if: steps.paths.outputs.app != 'false'
         run: tool/test-shard.sh ${{ strategy.job-index }} ${{ strategy.job-total }}
       # Any shard's copy will do: nearly all of it is the app and its packages.

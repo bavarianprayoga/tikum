@@ -11,27 +11,40 @@ inputs:
 runs:
   using: composite
   steps:
-    # Not the release archive, which is a 1.6 GB cache: most of it builds
-    # Android and web apps. What `flutter analyze` and `flutter test` need is
-    # 0.4 GB.
-    - id: sdk
-      uses: actions/cache@v6
+    # The SDK and the packages in one cache. Only a push to main writes it: a
+    # pull request's own copy would serve that pull request alone. One that
+    # changes pubspec.lock starts from main's copy and downloads the difference.
+    - id: cache
+      uses: actions/cache/restore@v6
       with:
-        path: ~/flutter
-        key: flutter-${{ inputs.version }}-${{ runner.os }}-${{ runner.arch }}
-    - if: steps.sdk.outputs.cache-hit != 'true'
+        path: |
+          ~/flutter
+          ~/.pub-cache
+        key: flutter-app-${{ inputs.version }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/setup-flutter/action.yml') }}-${{ hashFiles('app/pubspec.lock') }}
+        restore-keys: flutter-app-${{ inputs.version }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/setup-flutter/action.yml') }}-
+    # Not the release archive, which is a 1.6 GB cache: most of it builds
+    # Android and web apps. `flutter analyze` and `flutter test` need 0.24 GB,
+    # without the compilers to JavaScript and WebAssembly either.
+    - if: steps.cache.outputs.cache-matched-key == ''
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
       run: |
         git clone --depth 1 --branch "$VERSION" https://github.com/flutter/flutter.git ~/flutter
-        ~/flutter/bin/flutter precache --universal
-    - uses: actions/cache@v6
-      with:
-        path: ~/.pub-cache
-        key: pub-${{ runner.os }}-${{ hashFiles('app/pubspec.lock') }}
+        cd ~/flutter
+        bin/flutter precache --universal
+        rm -rf dev docs engine/src examples bin/cache/dart-sdk/bin/resources/devtools
+        cd bin/cache/dart-sdk/bin/snapshots
+        rm -f dart2bytecode* dart2js* dart2wasm* dartdevc* kernel-service* kernel_worker*
     - shell: bash
       run: echo "$HOME/flutter/bin" >>"$GITHUB_PATH"
     - shell: bash
       working-directory: app
-      run: flutter pub get
+      run: flutter pub get --enforce-lockfile
+    - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ~/flutter
+          ~/.pub-cache
+        key: ${{ steps.cache.outputs.cache-primary-key }}
