@@ -21,77 +21,72 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether a pull request can affect the app or the API; the two scripts say what
-  # their jobs read. A push to main always runs everything, because deploy.sh
-  # takes a green run as proof that all of it passed, and pulls the image of that
-  # commit.
-  changes:
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    outputs:
-      app: ${{ steps.paths.outputs.app }}
-      api: ${{ steps.paths.outputs.api }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The merge commit and its parents.
-          fetch-depth: 2
-      - id: paths
-        run: |
-          .github/app-changed.sh >>"$GITHUB_OUTPUT"
-          .github/api-changed.sh >>"$GITHUB_OUTPUT"
-
-  # `api` and `docker` are required checks, and GitHub counts a skipped job as
-  # passed. So they are skipped only when `changes` says so, and run when it
-  # failed.
+  # `api`, `docker` and `db` are required checks. They run for every pull request
+  # and look for themselves (.github/api-changed.sh) whether it can affect the
+  # API; with nothing to check they stop after the checkout. A push to main always
+  # runs everything, because deploy.sh takes a green run as proof that all of it
+  # passed, and pulls the image of that commit.
   api:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+        with:
+          # The merge commit and its parents; the first is the base branch.
+          fetch-depth: 2
+      - id: paths
+        run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       # pnpm at the version pinned in package.json#packageManager. Its store
       # isn't cached: a download takes 3 s, no longer than restoring the 190 MB,
       # and the copies took more than half of the 10 GB the caches share.
-      - run: corepack enable pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter api lint
-      - run: pnpm --filter api layers
-      - run: pnpm --filter api test
-      - run: pnpm --filter api build
-      - run: pnpm --filter api format:check
-      # `pnpm openapi` without its `nest build`: the build step's dist/ is this
-      # commit's.
-      - name: OpenAPI document matches the code
+      - if: steps.paths.outputs.api != 'false'
         run: |
-          pnpm --filter api exec node dist/openapi.js ../docs/backend/api/openapi.json
-          git diff --exit-code -- docs/backend/api/openapi.json
-      # Breaking changes to the contract against the base branch, reported as
-      # annotations. Contract changes are deliberate (CONTRIBUTING.md), so they
-      # don't fail the job; review: false keeps the documents in CI.
-      - name: Fetch the base branch's OpenAPI document
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: git fetch --quiet --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-      - if: github.event_name == 'pull_request'
-        uses: oasdiff/oasdiff-action/breaking@v0.2.1
-        with:
-          base: origin/${{ github.base_ref }}:docs/backend/api/openapi.json
-          revision: HEAD:docs/backend/api/openapi.json
-          review: false
-          github-token: ''
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+      # Side by side, so a run shows everything that is wrong at once.
+      - parallel:
+          - if: steps.paths.outputs.api != 'false'
+            run: pnpm --filter api lint
+          - if: steps.paths.outputs.api != 'false'
+            run: pnpm --filter api layers
+          - if: steps.paths.outputs.api != 'false'
+            run: pnpm --filter api test
+          - if: steps.paths.outputs.api != 'false'
+            run: pnpm --filter api format:check
+          # Not `pnpm openapi`: the unit tests read the committed document, so
+          # this one is written elsewhere.
+          - if: steps.paths.outputs.api != 'false'
+            name: Build, and the OpenAPI document matches the code
+            run: |
+              pnpm --filter api build
+              pnpm --filter api exec node dist/openapi.js "$RUNNER_TEMP/openapi.json"
+              diff -u docs/backend/api/openapi.json "$RUNNER_TEMP/openapi.json" ||
+                { echo '::error file=docs/backend/api/openapi.json::Out of date. Run: pnpm --filter api openapi'; exit 1; }
+          # Breaking changes to the contract against the base branch, reported as
+          # annotations. Contract changes are deliberate (CONTRIBUTING.md), so
+          # they don't fail the job; a document oasdiff can't read does. The
+          # program itself, not its action, which builds a Docker image first.
+          - if: github.event_name == 'pull_request' && steps.paths.outputs.api != 'false'
+            name: Breaking changes to the OpenAPI document
+            env:
+              VERSION: 1.39.0
+              SHA256: 71a85930728f367a2086077b7ae1411319421549d18473a3e8258b6451520433
+            run: |
+              curl -fsSL -o "$RUNNER_TEMP/oasdiff.tar.gz" "https://github.com/oasdiff/oasdiff/releases/download/v$VERSION/oasdiff_${VERSION}_linux_amd64.tar.gz"
+              echo "$SHA256  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum --check --quiet
+              tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+              "$RUNNER_TEMP/oasdiff" breaking --allow-external-refs=false --format githubactions \
+                HEAD^1:docs/backend/api/openapi.json HEAD:docs/backend/api/openapi.json
 
   # Code a pull request copies inside api/src (api/.jscpd.json). Not a required
   # check: a copy can be the right call, so a failure is for the author to look
   # at and doesn't block the merge.
   api-duplicates:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.api != 'false' }}
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -99,18 +94,21 @@ jobs:
         with:
           # The merge commit and its parents; the first is the base branch.
           fetch-depth: 2
-      - uses: actions/setup-node@v7
+      - id: paths
+        run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: corepack enable pnpm
-      - run: pnpm install --frozen-lockfile --filter api
-      - run: pnpm --filter api duplicates HEAD^1
+      - if: steps.paths.outputs.api != 'false'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile --filter api
+          pnpm --filter api duplicates HEAD^1
 
   # The deployed image (compose.yaml), built on arm64 like the server. On a
   # push to main it goes to GHCR, tagged with the commit, for deploy/deploy.sh.
   docker:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
@@ -120,9 +118,15 @@ jobs:
       IMAGE: ghcr.io/bavarianprayoga/tikum-api:${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The merge commit and its parents.
+          fetch-depth: 2
+      - id: paths
+        run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
       # The source label links the package to this repository on GHCR; the
       # revision label tells deploy.sh which commit a container runs.
-      - run: >-
+      - if: steps.paths.outputs.api != 'false'
+        run: >-
           docker build -f api/Dockerfile -t "$IMAGE"
           --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}"
           --label "org.opencontainers.image.revision=${{ github.sha }}" .
@@ -138,8 +142,6 @@ jobs:
           done
           exit 1
 
-  # The longest of the API's jobs, so it doesn't wait for `changes`: with nothing
-  # to test it stops after the checkout.
   db:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -198,8 +200,6 @@ jobs:
         run: pnpm --filter api test:e2e
 
   app-analyze:
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -207,16 +207,25 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-flutter
-      - run: flutter analyze --no-pub
-      - run: dart format --output=none --set-exit-if-changed .
-      - run: tool/check-imports.sh
+        with:
+          # The merge commit and its parents.
+          fetch-depth: 2
+      - id: paths
+        run: ../.github/app-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.app != 'false'
+        uses: ./.github/actions/setup-flutter
+      - if: steps.paths.outputs.app != 'false'
+        run: flutter analyze --no-pub
+      # Also after a failure: a run shows everything that is wrong at once.
+      - if: ${{ !cancelled() && steps.paths.outputs.app != 'false' }}
+        run: dart format --output=none --set-exit-if-changed .
+      - if: ${{ !cancelled() && steps.paths.outputs.app != 'false' }}
+        run: tool/check-imports.sh
 
   # The test files, dealt out over the shards (app/tool/test-shard.sh). Not
   # `flutter test --total-shards`: that splits the tests inside each file, so
-  # every shard would compile every file. These are the longest jobs, so they
-  # don't wait for `changes`: a shard with nothing to test stops after the
-  # checkout.
+  # every shard would compile every file. With nothing to test, a shard stops
+  # after the checkout.
   app-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -257,17 +266,13 @@ jobs:
   # The required check for the app. It always runs, because GitHub counts a
   # job skipped after a failed one as passed.
   app:
-    needs: [changes, app-analyze, app-test]
+    needs: [app-analyze, app-test]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - env:
-          APP: ${{ needs.changes.outputs.app }}
-          RESULTS: ${{ needs.changes.result }} ${{ needs.app-analyze.result }} ${{ needs.app-test.result }}
+          RESULTS: ${{ needs.app-analyze.result }} ${{ needs.app-test.result }}
         run: |
-          echo "App changed: $APP. changes, app-analyze, app-test: $RESULTS"
-          case "$APP:$RESULTS" in
-            'true:success success success' | 'false:success skipped success') ;;
-            *) exit 1 ;;
-          esac
+          echo "app-analyze, app-test: $RESULTS"
+          [ "$RESULTS" = 'success success' ]
