@@ -195,10 +195,12 @@ describe('A service the API calls is down (e2e)', () => {
       made.some((call) => call.includes('googleapis')),
     );
     expect(paid).not.toEqual([]);
+    // Not `caller`: the other tests would find its limits used up.
+    const eager = await onboarded();
     for (const { route } of paid) {
       const statuses = await Promise.all(
         Array.from({ length: 100 }, () =>
-          send(route, caller, validRequest(route, scene)),
+          send(route, eager, validRequest(route, scene)),
         ),
       );
       expect(
@@ -209,12 +211,14 @@ describe('A service the API calls is down (e2e)', () => {
   });
 
   it('queues what a request that succeeds leaves to it', async () => {
-    await as(caller).get('/v1/me').expect(200);
+    // Not `caller`: the other tests still need it.
+    const leaver = await onboarded();
+    await as(leaver).get('/v1/me').expect(200);
     failure = 'refuses connections';
-    await as(caller).delete('/v1/me').expect(204);
+    await as(leaver).delete('/v1/me').expect(204);
     failure = null;
     const { rows } = await sql<{ name: string }>`
-      select name from pgboss.job where data::text like ${`%${caller.id}%`}
+      select name from pgboss.job where data::text like ${`%${leaver.id}%`}
     `.execute(db);
     expect(rows).not.toEqual([]);
   });
