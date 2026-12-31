@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 import 'package:tikum/core/api/tikum_api.dart'
     show
@@ -14,8 +16,10 @@ import 'package:tikum/core/api/tikum_api.dart'
 import 'package:tikum/core/api/push.dart';
 import 'package:tikum/core/auth/auth_gateway.dart';
 import 'package:tikum/core/auth/auth_state.dart';
+import 'package:tikum/core/providers.dart' show displayPrefsProvider;
 
 import 'real_http.dart';
+import 'test_app.dart' show devicePrefs;
 
 /// Supabase Auth stand-in: fails with [failure] when set.
 class FakeGateway implements AuthGateway {
@@ -68,6 +72,9 @@ class FakeGateway implements AuthGateway {
   /// What [setPassword] throws, apart from [failure].
   AuthFailure? setPasswordFailure;
 
+  /// [setPassword] waits for this to complete.
+  Completer<void>? holdSetPassword;
+
   /// What [signInWithGoogle] returns: `false` = the picker was closed.
   bool googlePicked = true;
 
@@ -119,6 +126,7 @@ class FakeGateway implements AuthGateway {
   @override
   Future<void> setPassword(String password) async {
     calls.add('setPassword');
+    await holdSetPassword?.future;
     final f = failure ?? setPasswordFailure;
     if (f != null) throw f;
   }
@@ -324,6 +332,93 @@ void main() {
         'setPassword',
         'setPassword',
       ]);
+    });
+
+    // The next start went on to onboarding, and the password typed at sign-up
+    // was never saved.
+    group('when the app closes before the password of a sign-up is set', () {
+      /// The app starting on what the phone kept: its settings, and the
+      /// session in [gateway].
+      Future<void> start() async {
+        final prefs = await devicePrefs();
+        container = ProviderContainer(
+          overrides: [
+            authProvider.overrideWith(() => AuthNotifier(null, gateway)),
+            displayPrefsProvider.overrideWithValue(prefs),
+          ],
+        );
+        addTearDown(container.dispose);
+        state();
+      }
+
+      setUp(() async {
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.empty();
+        gateway.sessionOnSignUp = false;
+        await start();
+        await notifier().signUp('d@e.f', 'secret12', 'secret12');
+      });
+
+      test('after a lost connection, the next start asks for one', () async {
+        gateway.setPasswordFailure = AuthFailure.network;
+        expect(
+          await notifier().verifySignUpCode('d@e.f', '123456', 'secret12'),
+          connectionErrorMessage,
+        );
+
+        await start();
+        expect(state(), const SettingPassword(sampleUserId));
+        // Until it's saved, however often the app starts.
+        expect(
+          await notifier().setNewPassword('newpass12'),
+          connectionErrorMessage,
+        );
+        await start();
+        expect(state(), const SettingPassword(sampleUserId));
+
+        gateway.setPasswordFailure = null;
+        expect(await notifier().setNewPassword('newpass12'), isNull);
+        expect(state(), const Ready(sampleUserId));
+        await start();
+        expect(state(), const Ready(sampleUserId));
+      });
+
+      test('while Supabase still saves it, the next start asks for one, and '
+          'the one it saved is fine', () async {
+        gateway.holdSetPassword = Completer();
+        unawaited(notifier().verifySignUpCode('d@e.f', '123456', 'secret12'));
+        await pumpEventQueue();
+        expect(gateway.calls.last, 'setPassword');
+
+        await start();
+        expect(state(), const SettingPassword(sampleUserId));
+        gateway
+          ..holdSetPassword = null
+          ..setPasswordFailure = AuthFailure.samePassword;
+        expect(await notifier().setNewPassword('secret12'), isNull);
+        expect(state(), const Ready(sampleUserId));
+      });
+
+      test('a finished sign-up, or signing in to an account, asks for '
+          'nothing', () async {
+        await notifier().verifySignUpCode('d@e.f', '123456', 'secret12');
+        await start();
+        expect(state(), const Ready(sampleUserId));
+
+        for (final signIn in [
+          () => notifier().signIn('g@h.i', 'secret12'),
+          () => notifier().signInWithGoogle(),
+        ]) {
+          gateway
+            ..userId = null
+            ..setPasswordFailure = AuthFailure.network;
+          await start();
+          await notifier().verifySignUpCode('d@e.f', '123456', 'secret12');
+          expect(await signIn(), isNull);
+          await start();
+          expect(state(), const Ready(sampleUserId));
+        }
+      });
     });
 
     test(

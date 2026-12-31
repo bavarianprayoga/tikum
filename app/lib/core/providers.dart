@@ -3011,9 +3011,12 @@ Map<String, Object?> notificationSettingsBody(
   'items': [for (final s in settings) s.toJson()],
 };
 
+/// Set while a sign-up's password isn't saved yet (`AuthNotifier`).
+const passwordPendingKey = 'password_pending';
+
 /// The keys kept in [displayPrefsProvider] (its allowList; reading any
 /// other key throws).
-const displayPrefsKeys = {'theme', 'text_size', 'accent'};
+const displayPrefsKeys = {'theme', 'text_size', 'accent', passwordPendingKey};
 
 /// The device's own settings store ([displayPrefsKeys]). Overridden in
 /// `main()` with the device store; null in tests, so defaults apply and
