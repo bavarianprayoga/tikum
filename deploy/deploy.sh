@@ -14,8 +14,9 @@
 # $state/failed and skipped from then on; a newer commit replaces it.
 #
 # Sentry gets one event per commit that doesn't deploy: at once when the commit
-# is listed, and otherwise when two runs in a row fail on it, since most other
-# failures (GitHub, a download) are gone two minutes later.
+# is listed or its CI run is the newest and isn't green, and otherwise when two
+# runs in a row fail on it, since most other failures (GitHub, a download) are
+# gone two minutes later.
 set -euo pipefail
 
 repo=bavarianprayoga/tikum
@@ -30,26 +31,27 @@ flock --nonblock 9 || exit 0
 
 listed() { grep --quiet --line-regexp "$1" "$state/failed" 2>/dev/null; }
 
-# Sends "Deploy of $1 failed" to the API's Sentry project, once per $1. When
-# Sentry can't be reached, the next run tries again. Each message is its own
-# issue, because Sentry mails only about new ones (Sentry: envelopes).
+# Sends the message $1 to the API's Sentry project, once; $2 is where to read
+# more. When Sentry can't be reached, the next run tries again. Each message is
+# its own issue, because Sentry mails only about new ones (Sentry: envelopes).
 report() {
-  [[ $1 != "$(cat "$state/reported" 2>/dev/null)" ]] || return 0
+  ! grep --quiet --line-regexp --fixed-strings "$1" "$state/reported" 2>/dev/null || return 0
   local dsn
   dsn=$(sed -n 's/^SENTRY_DSN=//p' "$dir/api/.env.production")
   [[ $dsn =~ ^https://.+@(.+)/(.+)$ ]]
-  jq --null-input --compact-output --arg dsn "$dsn" --arg message "Deploy of $1 failed" \
+  jq --null-input --compact-output --arg dsn "$dsn" --arg message "$1" --arg log "$2" \
     --arg id "$(tr -d - </proc/sys/kernel/random/uuid)" '
     {event_id: $id, dsn: $dsn},
     {type: "event"},
     {event_id: $id, timestamp: now, platform: "other", level: "error",
      environment: "production", message: $message, fingerprint: [$message],
-     extra: {log: "journalctl --user -u tikum-deploy"}}' |
+     extra: {log: $log}}' |
     curl --fail --silent --show-error --output /dev/null --max-time 30 \
       --header 'Content-Type: application/x-sentry-envelope' --data-binary @- \
-      "https://${BASH_REMATCH[1]}/api/${BASH_REMATCH[2]}/envelope/"
-  echo "$1" >"$state/reported"
+      "https://${BASH_REMATCH[1]}/api/${BASH_REMATCH[2]}/envelope/" &&
+    echo "$1" >>"$state/reported"
 }
+report_deploy() { report "Deploy of $1 failed" "journalctl --user -u tikum-deploy"; }
 
 # $state/failing: what the last run failed on, if it failed. Without a commit
 # it's GitHub that didn't answer, reported at most once a day.
@@ -58,7 +60,7 @@ finish() {
   if ((status == 0)); then
     rm -f "$state/failing"
   elif listed "$what" || [[ $what == "$(cat "$state/failing" 2>/dev/null)" ]]; then
-    report "$what"
+    report_deploy "$what"
   else
     echo "$what" >"$state/failing"
   fi
@@ -66,15 +68,24 @@ finish() {
 trap finish EXIT
 
 # Unauthenticated: 60 requests an hour, the timer makes 30.
-sha=$(curl --fail --silent --show-error \
-  "https://api.github.com/repos/$repo/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" |
-  jq --raw-output '.workflow_runs[0].head_sha // empty')
+runs=$(curl --fail --silent --show-error --compressed \
+  "https://api.github.com/repos/$repo/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=30")
+sha=$(jq --raw-output 'first(.workflow_runs[] | select(.conclusion == "success")).head_sha // empty' <<<"$runs")
+
+# The newest run ended without passing, so its commit waits for the next push or
+# a re-run. Any end but success counts: GitHub cancels a job that runs into its
+# time limit. A run that a newer push replaced is never the newest.
+read -r red url < <(jq --raw-output '.workflow_runs[0] |
+  select(.status == "completed" and .conclusion != "success") | "\(.head_sha) \(.html_url)"' <<<"$runs") || true
+# Without Sentry the deploy goes on.
+[[ -z $red ]] || report "CI of $red on main didn't pass, so it isn't deployed" "$url" || true
+
 [[ -n $sha ]] || exit 0
 
 running=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container" 2>/dev/null || true)
 [[ $sha != "$running" ]] || exit 0
 if listed "$sha"; then
-  report "$sha"
+  report_deploy "$sha"
   exit 0
 fi
 
