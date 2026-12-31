@@ -226,13 +226,17 @@ jobs:
   # `flutter test --total-shards`: that splits the tests inside each file, so
   # every shard would compile every file. With nothing to test, a shard stops
   # after the checkout.
+  #
+  # On arm64, where every runner has the same CPU. The x64 ones have several
+  # kinds: the same shard took 41 s on one and 60 s on another, and a pull
+  # request waits for the slowest.
   app-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: app
