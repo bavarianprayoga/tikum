@@ -8,12 +8,6 @@ on:
   pull_request:
     # `labeled`: adding the `perf` label starts the load comparison.
     types: [opened, synchronize, reopened, labeled]
-    paths:
-      - 'api/**'
-      - 'supabase/**'
-      - '.github/workflows/perf.yml'
-      - '.github/docker-in-memory.sh'
-      - '.github/supabase-images-key.sh'
   workflow_dispatch:
     inputs:
       base:
@@ -42,6 +36,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # `perf`, the contract lock, runs for every pull request and looks for itself
+  # (.github/api-changed.sh) whether it can affect the API; with nothing to check
+  # it stops after the checkout. Not `paths:` above: a required check that never
+  # starts blocks the merge.
   perf:
     # Another label skips the job under another name: a skipped check named
     # `perf` would replace the pull request's last `perf` result.
@@ -74,29 +72,36 @@ jobs:
         with:
           # api.sh builds each side from `git archive <sha>`.
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      # The load was asked for with a label, so it always runs.
+      - if: matrix.part == 'contract'
+        id: paths
+        run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       # The packages install while Docker's images arrive.
-      - background: true
+      - if: steps.paths.outputs.api != 'false'
+        background: true
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile
       # Supabase's images, unpacked, from supabase-images.yml. Not for the load:
       # api/perf/ci-noise.json was measured with Docker on disk.
-      - if: matrix.part == 'contract'
+      - if: matrix.part == 'contract' && steps.paths.outputs.api != 'false'
         id: images
         run: .github/supabase-images-key.sh >>"$GITHUB_OUTPUT"
-      - if: matrix.part == 'contract'
+      - if: matrix.part == 'contract' && steps.paths.outputs.api != 'false'
         uses: actions/cache/restore@v6
         with:
           path: ~/supabase-images.tar.zst
           key: ${{ steps.images.outputs.key }}
-      - if: matrix.part == 'contract'
+      - if: matrix.part == 'contract' && steps.paths.outputs.api != 'false'
         run: .github/docker-in-memory.sh ~/supabase-images.tar.zst
       - wait-all:
 
       - name: Base and head commits
+        if: steps.paths.outputs.api != 'false'
         id: refs
         env:
           EVENT: ${{ github.event_name }}
@@ -124,6 +129,7 @@ jobs:
       # manager, as on the VM. A runner has none until lingering starts one;
       # the drop-in delegates the CPU controller to it, so CPUQuota applies.
       - name: User systemd manager for the capped k6 scopes
+        if: steps.paths.outputs.api != 'false'
         run: |
           sudo mkdir -p /etc/systemd/system/user@.service.d
           printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
@@ -140,14 +146,17 @@ jobs:
           command -v bc >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q bc; }
 
       - name: Tools (pinned k6 and toxiproxy)
+        if: steps.paths.outputs.api != 'false'
         run: api/perf/tools.sh
       - parallel:
           # The contract lock's rows load while the image builds.
           - name: Perf stack
+            if: steps.paths.outputs.api != 'false'
             run: |
               api/perf/stack.sh up
               if [ "$PART" = contract ]; then api/perf/seed.sh --quiet; fi
           - name: Build the images (the base only for the load)
+            if: steps.paths.outputs.api != 'false'
             env:
               BASE: ${{ steps.refs.outputs.base }}
               HEAD: ${{ steps.refs.outputs.head }}
@@ -156,7 +165,7 @@ jobs:
               api/perf/api.sh build "$HEAD"
 
       - name: Contract lock (head)
-        if: matrix.part == 'contract'
+        if: matrix.part == 'contract' && steps.paths.outputs.api != 'false'
         env:
           HEAD: ${{ steps.refs.outputs.head }}
         run: |
@@ -193,7 +202,7 @@ jobs:
           done
 
       - name: Contract summary
-        if: always() && matrix.part == 'contract'
+        if: always() && matrix.part == 'contract' && steps.paths.outputs.api != 'false'
         env:
           HEAD: ${{ steps.refs.outputs.head }}
           RUNS: ${{ steps.refs.outputs.runs }}
@@ -218,7 +227,7 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && steps.paths.outputs.api != 'false'
         with:
           name: perf-runs ${{ matrix.part }}
           path: ${{ steps.refs.outputs.runs }}
