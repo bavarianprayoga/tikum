@@ -55,6 +55,7 @@ jobs:
           echo '[]' > supabase/signing_keys.json
           pnpm exec supabase gen signing-key --algorithm ES256 --append
           pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          pnpm exec supabase migration up --local
       - name: Write api/.env from the local stack
         run: |
           eval "$(pnpm exec supabase status -o env)"
