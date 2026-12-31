@@ -53,7 +53,14 @@ void main() {
   });
 
   test('a change in the room comes with its time, if it can be read', () {
-    final client = SupabaseClient('http://127.0.0.1:1', 'publishable-key');
+    // Nothing listens there, and closing would wait 6 s for an answer.
+    final client = SupabaseClient(
+      'http://127.0.0.1:1',
+      'publishable-key',
+      realtimeClientOptions: const RealtimeClientOptions(
+        connectionCloseTimeout: Duration.zero,
+      ),
+    );
     addTearDown(client.dispose);
     final changes = <DateTime?>[];
     SupabaseChatLive(client).watch(

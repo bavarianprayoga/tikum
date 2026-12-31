@@ -108,10 +108,9 @@ Finder _centerHeader(WidgetTester tester) => _header(
 Finder _recentPastHeader(WidgetTester tester) =>
     _header(relativeDayTitle(_mine(tester).lastWhere(_isPast).startTime));
 
-Finder _header(String title) => find.descendant(
-  of: find.byType(MySessionsScreen, skipOffstage: false),
-  matching: find.widgetWithText(TikumDateHeader, title, skipOffstage: false),
-);
+/// Not inside a find.descendant of the screen, which searches the whole app
+/// again for each of its widgets and took most of this file's time.
+Finder _header(String title) => find.widgetWithText(TikumDateHeader, title);
 
 Finder get _pastPill =>
     find.descendant(of: find.byType(TikumTopBar), matching: find.text('Past'));
