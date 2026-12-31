@@ -212,7 +212,7 @@ Mobile networks drop responses, so the app retries. The rules below make retries
 
 ## Concurrency
 
-Operations that check a limit and then write lock the row that holds the limit (`SELECT … FOR UPDATE`) inside one transaction. Two simultaneous joins for the last spot can't both succeed (thesis §3.3.4c). Locks are always taken in the order session → participations → chat room, which rules out deadlocks between endpoints.
+Operations that check a limit and then write lock the row that holds the limit (`SELECT … FOR UPDATE`) inside one transaction. Two simultaneous joins for the last spot can't both succeed (thesis §3.3.4c). Locks are taken in the order session → participations → chat room, which rules out deadlocks between endpoints. The exception is [`DELETE /me`](me.md#delete-me), which locks the caller's profile first: it can deadlock with a request in the same milliseconds that locks one of the same sessions or chats and refers to that profile. Postgres then cancels one of the two, which answers `500` and changes nothing.
 
 ## Health check
 
