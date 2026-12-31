@@ -162,15 +162,29 @@ jobs:
       - id: paths
         run: .github/api-changed.sh >>"$GITHUB_OUTPUT"
       - if: steps.paths.outputs.api != 'false'
-        run: .github/docker-in-memory.sh
-      - if: steps.paths.outputs.api != 'false'
         uses: actions/setup-node@v7
         with:
           node-version: 24
+      # The packages install while Docker's images arrive.
       - if: steps.paths.outputs.api != 'false'
-        run: corepack enable pnpm
+        id: install
+        background: true
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+      # Supabase's images, unpacked, from supabase-images.yml. The CLI pulls any
+      # that are missing.
       - if: steps.paths.outputs.api != 'false'
-        run: pnpm install --frozen-lockfile
+        id: images
+        run: .github/supabase-images-key.sh >>"$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.api != 'false'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/supabase-images.tar.zst
+          key: ${{ steps.images.outputs.key }}
+      - if: steps.paths.outputs.api != 'false'
+        run: .github/docker-in-memory.sh ~/supabase-images.tar.zst
+      - wait-all:
       # config.jsonc points auth.signing_keys_path at this file. With the path
       # set, the CLI writes the key into it and needs the file to exist.
       - if: steps.paths.outputs.api != 'false'

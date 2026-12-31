@@ -1,0 +1,74 @@
+name: Supabase images
+
+# Packs the images `supabase start` runs into one archive in the cache, for the
+# jobs that start it: ci.yml's db and perf.yml's contract lock. After an update
+# of the Supabase CLI or of the runners' Docker, or once the cache has dropped
+# it; any other push finds the archive and stops. Without it those jobs pull the
+# images themselves. Not in ci.yml: deploy.sh takes only green runs of that, and
+# a failure here says nothing about the commit.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-images
+  cancel-in-progress: false
+
+env:
+  # As in ci.yml.
+  SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
+
+jobs:
+  supabase-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # As in ci.yml's db job.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - uses: actions/checkout@v7
+      - id: images
+        run: .github/supabase-images-key.sh >>"$GITHUB_OUTPUT"
+      - id: archive
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/supabase-images.tar.zst
+          key: ${{ steps.images.outputs.key }}
+          lookup-only: true
+      - if: steps.archive.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: steps.archive.outputs.cache-hit != 'true'
+        name: Pull the images by starting Supabase
+        run: |
+          .github/docker-in-memory.sh
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          echo '[]' > supabase/signing_keys.json
+          pnpm exec supabase gen signing-key --algorithm ES256 --append
+          pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          pnpm exec supabase stop --no-backup
+          docker images --digests --no-trunc | sort >~/images
+          # Images only: the jobs must not start on an old database.
+          [ -z "$(docker ps -aq)$(docker volume ls -q)" ]
+      # Saved only after Docker has started from it with the same images: every
+      # job that reads a bad archive would fail until someone deletes it.
+      - if: steps.archive.outputs.cache-hit != 'true'
+        name: Pack them, and start Docker from the archive
+        # With pipefail, which the default shell lacks.
+        shell: bash
+        run: |
+          sudo systemctl stop docker.socket docker containerd
+          sudo tar -C /var/lib/docker --numeric-owner --xattrs --xattrs-include='*' -cf - . | zstd -T0 -6 -q >~/supabase-images.tar.zst
+          sudo umount /var/lib/docker /var/lib/containerd
+          .github/docker-in-memory.sh ~/supabase-images.tar.zst
+          docker images --digests --no-trunc | sort | diff ~/images -
+      - if: steps.archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/supabase-images.tar.zst
+          key: ${{ steps.images.outputs.key }}
