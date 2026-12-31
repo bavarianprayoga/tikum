@@ -139,17 +139,13 @@ jobs:
           docker build -f api/Dockerfile -t "$IMAGE"
           --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}"
           --label "org.opencontainers.image.revision=${{ github.sha }}" .
-      # GHCR sometimes refuses a push with "unknown blob"; a retry only sends
-      # the layers it doesn't have yet.
+      # Once, without a retry. GHCR has refused pushes ("unknown blob"), mostly
+      # within seconds of another run's push, which one run at a time on main
+      # prevents. Two had no push near them; their cause is unknown.
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for attempt in 1 2 3; do
-            if docker push "$IMAGE"; then exit 0; fi
-            echo "::warning::docker push failed (attempt $attempt of 3)"
-            sleep 10
-          done
-          exit 1
+          docker push "$IMAGE"
 
   db:
     runs-on: ubuntu-latest
