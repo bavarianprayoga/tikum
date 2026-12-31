@@ -1,0 +1,68 @@
+diff --git a/api/src/jobs/jobs.service.ts b/api/src/jobs/jobs.service.ts
+index 525c4f0a..6350da03 100644
+--- a/api/src/jobs/jobs.service.ts
++++ b/api/src/jobs/jobs.service.ts
+@@ -61,8 +61,10 @@ const MAINTENANCE_QUEUE_OPTIONS = {
+  * `notify` queue) as a backstop. Every 0.5 s (pg-boss's minimum) applies only
+  * while the listener is down.
+  */
+-const DELIVERY_WORKERS = 5;
+-const DELIVERY_WORK_OPTIONS = { pollingIntervalSeconds: 0.5 };
++const DELIVERY_WORK_OPTIONS = {
++  localConcurrency: 5,
++  pollingIntervalSeconds: 0.5,
++};
+ 
+ /**
+  * Session workers poll every 30 s: their jobs are due at a future instant,
+@@ -154,30 +156,26 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
+   ): Promise<void> {
+     const delivery = (DELIVERY_QUEUES as readonly string[]).includes(queue);
+     const session = (SESSION_QUEUES as readonly string[]).includes(queue);
+-    for (let i = 0; i < (delivery ? DELIVERY_WORKERS : 1); i++) {
+-      const workerId: string = await this.boss.work<T>(
+-        queue,
+-        {
+-          batchSize: 1,
+-          ...(delivery && DELIVERY_WORK_OPTIONS),
+-          ...(session && SESSION_WORK_OPTIONS),
+-          ...(queue === 'session-overdue' && SESSION_OVERDUE_WORK_OPTIONS),
+-        },
+-        async ([job]) => {
+-          try {
+-            await handler(job.data);
+-          } catch (error) {
+-            this.logger.warn(
+-              `${queue} job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
+-            );
+-            captureOncePerMinute(error, { queue, job_id: job.id });
+-            throw error;
+-          } finally {
+-            this.boss.notifyWorker(workerId);
+-          }
+-        },
+-      );
+-    }
++    await this.boss.work<T>(
++      queue,
++      {
++        batchSize: 1,
++        ...(delivery && DELIVERY_WORK_OPTIONS),
++        ...(session && SESSION_WORK_OPTIONS),
++        ...(queue === 'session-overdue' && SESSION_OVERDUE_WORK_OPTIONS),
++      },
++      async ([job]) => {
++        try {
++          await handler(job.data);
++        } catch (error) {
++          this.logger.warn(
++            `${queue} job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
++          );
++          captureOncePerMinute(error, { queue, job_id: job.id });
++          throw error;
++        }
++      },
++    );
+   }
+ 
+   /**

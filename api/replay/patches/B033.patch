@@ -1,0 +1,30 @@
+diff --git a/api/src/notifications/data/notification.repository.ts b/api/src/notifications/data/notification.repository.ts
+index fe1ffc7a..23d559db 100644
+--- a/api/src/notifications/data/notification.repository.ts
++++ b/api/src/notifications/data/notification.repository.ts
+@@ -49,12 +49,21 @@ export class NotificationRepository {
+     userIds: readonly string[],
+   ): Promise<void> {
+     const { session_id, actor_id, type, content } = notification;
++    const found = await db
++      .selectFrom('profiles')
++      .select('id')
++      .where(sql<boolean>`id = any(${userIds}::uuid[])`)
++      .execute();
+     const rows = await db
+       .insertInto('notifications')
+-      .columns(['user_id', 'session_id', 'actor_id', 'type', 'content'])
+-      .expression(
+-        sql`select id, ${session_id}::uuid, ${actor_id}::uuid, ${type}, ${content}
+-          from profiles where id = any(${userIds}::uuid[])`,
++      .values(
++        found.map(({ id }) => ({
++          user_id: id,
++          session_id,
++          actor_id,
++          type,
++          content,
++        })),
+       )
+       .returning('id')
+       .execute();

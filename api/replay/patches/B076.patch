@@ -1,0 +1,13 @@
+diff --git a/api/src/safety/safety.service.ts b/api/src/safety/safety.service.ts
+index f477d7fc..fa9a4f20 100644
+--- a/api/src/safety/safety.service.ts
++++ b/api/src/safety/safety.service.ts
+@@ -123,8 +123,6 @@ export class SafetyService {
+       });
+       const existing = await this.reports.findPending(trx, callerId, target);
+       if (!existing) await this.reports.insert(trx, report);
+-      else if (request.hideSession)
+-        await this.reports.hideSession(trx, existing.id);
+       if (request.blockUser)
+         await this.apply(trx, Block.between(callerId, target.id));
+     });

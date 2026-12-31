@@ -1,0 +1,46 @@
+diff --git a/api/src/safety/data/report.repository.ts b/api/src/safety/data/report.repository.ts
+index 0f367afc..e17b6e31 100644
+--- a/api/src/safety/data/report.repository.ts
++++ b/api/src/safety/data/report.repository.ts
+@@ -20,16 +20,11 @@ function withOffender(db: Executor) {
+     .innerJoin('profiles as o', 'o.id', 'r.offender_id');
+ }
+ 
+-/** The strikes and the current suspension of the offender `o`. */
+-const offenderRecord = [
+-  sql<number>`(
++/** The strikes of the offender `o`. */
++const strikeCount = sql<number>`(
+     select count(*)::int from moderation_decisions od
+     where od.offender_id = o.id and od.is_strike
+-  )`.as('strike_count'),
+-  sql<Date | null>`case when o.suspended_until > now() then o.suspended_until end`.as(
+-    'suspended_until',
+-  ),
+-];
++  )`.as('strike_count');
+ 
+ /** The report's target from its three target columns, of which one is set. */
+ export function targetOf(row: {
+@@ -202,7 +197,10 @@ export class ReportRepository {
+         ),
+         'o.username as offender_username',
+         (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
+-        ...offenderRecord,
++        strikeCount,
++        sql<Date | null>`case when o.suspended_until > now() then o.suspended_until end`.as(
++          'suspended_until',
++        ),
+       ])
+       .where('r.status', '=', 'pending')
+       .orderBy('r.created_at')
+@@ -232,7 +230,8 @@ export class ReportRepository {
+         'rp.username as reporter_username',
+         'o.id as offender_id',
+         'o.username as offender_username',
+-        ...offenderRecord,
++        strikeCount,
++        'o.suspended_until',
+         (eb) => eb('o.deleted_at', 'is not', null).as('offender_deleted'),
+       ])
+       .where('r.id', '=', id)

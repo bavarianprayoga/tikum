@@ -11,6 +11,7 @@ import {
   UNDER_MINIMUM,
   availableSlots,
   feePerPerson,
+  type HostReason,
   type JoinContext,
   type ReminderKind,
   type SessionPatch,
@@ -542,17 +543,22 @@ describe('Session', () => {
   describe('preconditions', () => {
     it('cancels open and confirmed sessions before start only', () => {
       const session = stored();
-      session.cancel('Court flooded', NOW);
+      session.cancel('Court flooded' as HostReason, NOW);
       expect(session.toState()).toMatchObject({
         status: 'cancelled',
         cancelReason: 'Court flooded',
       });
-      expect(() => stored().cancel('Late', at(48))).toThrow(
+      expect(() => stored().cancel('Late' as HostReason, at(48))).toThrow(
         SessionNotCancellable,
       );
-      expect(() => session.cancel('Again', NOW)).toThrow(SessionNotCancellable);
+      expect(() => session.cancel('Again' as HostReason, NOW)).toThrow(
+        SessionNotCancellable,
+      );
       expect(() =>
-        Session.create(ID, HOST, 'draft', {}, RULES).cancel('Draft', NOW),
+        Session.create(ID, HOST, 'draft', {}, RULES).cancel(
+          'Draft' as HostReason,
+          NOW,
+        ),
       ).toThrow(SessionNotCancellable);
     });
 

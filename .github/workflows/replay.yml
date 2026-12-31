@@ -1,0 +1,74 @@
+name: Replay
+
+# Puts every bug the API has fixed back into today's code, one at a time, and
+# checks that CI's checks still go red (api/replay/README.md). Fails when a bug
+# that was caught no longer is, or when a patch no longer applies.
+on:
+  schedule:
+    # 01:17 in Jakarta, outside working hours.
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+  push:
+    branches: ['replay/**']
+
+permissions:
+  contents: read
+
+env:
+  # As in ci.yml: public.ecr.aws often refuses GitHub's shared runner addresses.
+  SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
+
+concurrency:
+  group: replay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      # The account runs 20 jobs at once, and pull requests need some of them.
+      max-parallel: 12
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      # As ci.yml's db job, which has the reasons.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - uses: actions/checkout@v7
+        with:
+          # `git apply --3way` needs the blobs the patches were made against.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: images
+        run: .github/supabase-images-key.sh >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/supabase-images.tar.zst
+          key: ${{ steps.images.outputs.key }}
+      - run: .github/docker-in-memory.sh ~/supabase-images.tar.zst
+      - run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          echo '[]' > supabase/signing_keys.json
+          pnpm exec supabase gen signing-key --algorithm ES256 --append
+          pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Write api/.env from the local stack
+        run: |
+          eval "$(pnpm exec supabase status -o env)"
+          {
+            echo "DATABASE_URL=$DB_URL"
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
+            echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
+            echo "FIREBASE_SERVICE_ACCOUNT=unused-in-ci"
+          } > api/.env
+      - run: node api/replay/replay.mjs --shard=${{ strategy.job-index }}/${{ strategy.job-total }} --out=results.jsonl
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: replay-${{ strategy.job-index }}
+          path: results.jsonl
+          retention-days: 30

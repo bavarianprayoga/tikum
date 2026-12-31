@@ -1,0 +1,17 @@
+diff --git a/api/src/app.controller.ts b/api/src/app.controller.ts
+index 3a38ec1d..beba8a7d 100644
+--- a/api/src/app.controller.ts
++++ b/api/src/app.controller.ts
+@@ -25,7 +25,11 @@ const CATEGORY_DIR = new URL('../assets/categories/', import.meta.url);
+  * trusts (app.setup.ts).
+  */
+ function requestOrigin(request: Request): string {
+-  return `${request.protocol}://${request.host}`;
++  const header = (name: string) =>
++    request.get(name)?.split(',')[0]?.trim() || undefined;
++  const proto = header('x-forwarded-proto') ?? request.protocol;
++  const host = header('x-forwarded-host') ?? header('host');
++  return `${proto}://${host}`;
+ }
+ 
+ @Controller()

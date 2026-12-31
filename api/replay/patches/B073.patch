@@ -1,0 +1,15 @@
+diff --git a/api/src/read-models/chat-list.ts b/api/src/read-models/chat-list.ts
+index 798157b1..64dee66b 100644
+--- a/api/src/read-models/chat-list.ts
++++ b/api/src/read-models/chat-list.ts
+@@ -78,10 +78,6 @@ export function listedIn(filter: ChatsFilter, viewerId: string) {
+         r.request_status = 'pending'
+         and r.created_by <> ${viewerId}::uuid
+         and ${hasMessage(viewerId)}
+-        and not exists (
+-          select 1 from blocks b
+-          where b.blocker_id = ${viewerId}::uuid and b.blocked_id = r.created_by
+-        )
+       )`;
+   }
+ }

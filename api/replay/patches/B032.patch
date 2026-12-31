@@ -1,0 +1,25 @@
+diff --git a/api/src/participants/http/participant.schemas.ts b/api/src/participants/http/participant.schemas.ts
+index 55e884e1..a7797f52 100644
+--- a/api/src/participants/http/participant.schemas.ts
++++ b/api/src/participants/http/participant.schemas.ts
+@@ -25,14 +25,12 @@ export const decideRequestSchema = z.strictObject({
+ 
+ /** `PUT /sessions/{id}/attendance`: at least one entry; `null` clears a mark. */
+ export const recordAttendanceSchema = z.strictObject({
+-  attendance: z
+-    .array(
+-      z.strictObject({
+-        user_id: uuidSchema,
+-        attended: z.boolean().nullable(),
+-      }),
+-    )
+-    .min(1),
++  attendance: z.array(
++    z.strictObject({
++      user_id: uuidSchema,
++      attended: z.boolean().nullable(),
++    }),
++  ),
+ });
+ 
+ /** `POST /sessions/{id}/invitations`: 1–20 distinct users. */

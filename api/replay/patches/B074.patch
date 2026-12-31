@@ -1,0 +1,22 @@
+diff --git a/api/src/chats/data/message.repository.ts b/api/src/chats/data/message.repository.ts
+index 6055b0c6..205fad44 100644
+--- a/api/src/chats/data/message.repository.ts
++++ b/api/src/chats/data/message.repository.ts
+@@ -313,17 +313,6 @@ export class MessageRepository {
+           ),
+         ),
+       )
+-      .where((eb) =>
+-        eb.not(
+-          eb.exists(
+-            eb
+-              .selectFrom('message_hides as h')
+-              .select('h.message_id')
+-              .whereRef('h.message_id', '=', 'm.id')
+-              .whereRef('h.user_id', '=', 'cm.user_id'),
+-          ),
+-        ),
+-      )
+       .execute();
+     return rows.map((r) => r.token);
+   }

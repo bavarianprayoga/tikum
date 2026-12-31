@@ -1,0 +1,15 @@
+diff --git a/api/src/common/pagination.ts b/api/src/common/pagination.ts
+index 61f3191e..a8363f49 100644
+--- a/api/src/common/pagination.ts
++++ b/api/src/common/pagination.ts
+@@ -12,9 +12,7 @@ export const limitSchema = queryNumber(z.int().min(1).max(50)).default(20);
+  * A timestamp in a cursor's key, as the queries write it. Year 0 is a valid
+  * ISO 8601 date, but Postgres has none, so its cast would fail.
+  */
+-export const cursorTimeSchema = z.iso
+-  .datetime()
+-  .refine((time) => !time.startsWith('0000'));
++export const cursorTimeSchema = z.iso.datetime();
+ 
+ /**
+  * `cursor`, decoded into `key`. A cursor that isn't one of ours fails as

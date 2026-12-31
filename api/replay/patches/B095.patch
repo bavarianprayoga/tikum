@@ -1,0 +1,24 @@
+diff --git a/api/src/common/exception.filter.ts b/api/src/common/exception.filter.ts
+index 9be1a41f..98881620 100644
+--- a/api/src/common/exception.filter.ts
++++ b/api/src/common/exception.filter.ts
+@@ -8,8 +8,7 @@ import {
+ import { captureException } from '@sentry/nestjs';
+ import type { Request, Response } from 'express';
+ import { STATUS_CODES } from 'node:http';
+-import { DomainError, UpstreamUnavailable } from './domain-error.js';
+-import { captureOncePerMinute } from './error-tracking.js';
++import { DomainError } from './domain-error.js';
+ import { loggedPath } from './request-log.js';
+ 
+ /**
+@@ -41,9 +40,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
+ 
+     if (exception instanceof DomainError) {
+       ({ status, code, message, extra } = exception);
+-      // The one domain error that is an outage and not an answer.
+-      if (exception instanceof UpstreamUnavailable)
+-        captureOncePerMinute(exception, tags);
+     } else if (exception instanceof HttpException) {
+       // Errors raised by Nest itself, such as the 404 for an unknown route:
+       // the code is the reason phrase, e.g. 404 → NOT_FOUND.

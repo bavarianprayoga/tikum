@@ -1,0 +1,23 @@
+diff --git a/api/src/uploads/uploads.service.ts b/api/src/uploads/uploads.service.ts
+index 8fcb749b..9b079b37 100644
+--- a/api/src/uploads/uploads.service.ts
++++ b/api/src/uploads/uploads.service.ts
+@@ -9,7 +9,8 @@ import {
+   type Bucket,
+ } from './domain/object-storage.js';
+ import {
+-  CHAT_MEDIA_TYPE_EXTENSIONS,
++  CHAT_MEDIA_EXTENSIONS,
++  type CHAT_MEDIA_TYPE_EXTENSIONS,
+   ChatMediaPath,
+   ImagePath,
+   InvalidFilePath,
+@@ -115,7 +116,7 @@ export class UploadsService implements OnApplicationBootstrap {
+     }[],
+   ): Promise<void> {
+     const files = attachments.flatMap((a) => [
+-      { path: a.filePath, extensions: CHAT_MEDIA_TYPE_EXTENSIONS[a.mediaType] },
++      { path: a.filePath, extensions: Object.values(CHAT_MEDIA_EXTENSIONS) },
+       ...(a.thumbnailPath === null
+         ? []
+         : [{ path: a.thumbnailPath, extensions: ['jpg'] as const }]),

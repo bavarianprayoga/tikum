@@ -1,0 +1,13 @@
+diff --git a/api/src/notifications/domain/push.ts b/api/src/notifications/domain/push.ts
+index 19a4397e..109729b3 100644
+--- a/api/src/notifications/domain/push.ts
++++ b/api/src/notifications/domain/push.ts
+@@ -58,8 +58,6 @@ const OUTCOMES = {
+   'messaging/message-rate-exceeded': 'retry',
+   'messaging/device-message-rate-exceeded': 'retry',
+   'messaging/unknown-error': 'retry',
+-  'app/network-error': 'retry',
+-  'app/network-timeout': 'retry',
+   'app/invalid-credential': 'retry',
+   'messaging/invalid-argument': 'report',
+   'messaging/invalid-recipient': 'report',

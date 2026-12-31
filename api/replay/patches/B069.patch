@@ -1,0 +1,59 @@
+diff --git a/api/src/chats/http/chat.schemas.ts b/api/src/chats/http/chat.schemas.ts
+index c376fa54..06b1b1f6 100644
+--- a/api/src/chats/http/chat.schemas.ts
++++ b/api/src/chats/http/chat.schemas.ts
+@@ -1,6 +1,5 @@
+ import { z } from 'zod';
+ import {
+-  nameSchema,
+   queryNumber,
+   uuidSchema,
+   uuidV4Schema,
+@@ -36,7 +35,7 @@ const userIds = (field: string) =>
+     .max(49)
+     .refine(distinct, { message: `${field} must be distinct` });
+ 
+-const groupName = nameSchema(50);
++const groupName = z.string().trim().min(1).max(50);
+ 
+ /** `GET /chats`. A cursor only continues the list it came from. */
+ export const listChatsQuerySchema = z
+diff --git a/api/src/sessions/http/session.schemas.ts b/api/src/sessions/http/session.schemas.ts
+index da3f6fbd..4b7d55ff 100644
+--- a/api/src/sessions/http/session.schemas.ts
++++ b/api/src/sessions/http/session.schemas.ts
+@@ -1,6 +1,5 @@
+ import { z } from 'zod';
+ import {
+-  nameSchema,
+   queryNumber,
+   uuidSchema,
+   uuidV4Schema,
+@@ -36,7 +35,7 @@ const participants = z.int().min(2).max(100);
+ 
+ /** Fields of `POST /sessions` other than `id` and `status`; every nullable column may be sent as `null`. */
+ const sessionFields = {
+-  name: nameSchema(80).nullable().optional(),
++  name: text(80).nullable().optional(),
+   description: text(2000).nullable().optional(),
+   category_id: z.int32().positive().nullable().optional(),
+   custom_category: text(30).nullable().optional(),
+diff --git a/api/src/users/http/me.schemas.ts b/api/src/users/http/me.schemas.ts
+index f00ca019..baf4e5ed 100644
+--- a/api/src/users/http/me.schemas.ts
++++ b/api/src/users/http/me.schemas.ts
+@@ -1,5 +1,4 @@
+ import { z } from 'zod';
+-import { nameSchema } from '../../common/validation.js';
+ 
+ // docs/backend/api/me.md. Strings are trimmed before validation
+ // (docs/backend/api/conventions.md § Requests).
+@@ -12,7 +11,7 @@ const username = z
+     /^[A-Za-z0-9][A-Za-z0-9._]{2,29}$/,
+     'username must be 3–30 characters of a–z, 0–9, . and _, starting with a letter or digit',
+   );
+-const name = nameSchema(50);
++const name = z.string().trim().min(1).max(50);
+ const districtCode = z
+   .string()
+   .trim()

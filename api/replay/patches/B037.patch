@@ -1,0 +1,72 @@
+diff --git a/api/src/chats/http/chat.schemas.ts b/api/src/chats/http/chat.schemas.ts
+index c376fa54..0d2b7072 100644
+--- a/api/src/chats/http/chat.schemas.ts
++++ b/api/src/chats/http/chat.schemas.ts
+@@ -145,7 +145,7 @@ export const listMessagesQuerySchema = z
+ export const listMediaQuerySchema = z.strictObject({
+   cursor: cursorSchema(
+     // `message_attachments.position` is a smallint.
+-    z.tuple([cursorTimeSchema, uuidSchema, z.int().min(0).max(32_767)]),
++    z.tuple([cursorTimeSchema, uuidSchema, z.int().min(0)]),
+   ).optional(),
+   limit: queryNumber(z.int().min(1).max(60)).default(30),
+ });
+@@ -184,8 +184,8 @@ export const sendMessageSchema = z.strictObject({
+         media_type: z.enum(['photo', 'video']),
+         thumbnail_path: z.string().optional(),
+         duration_seconds: z.int().optional(),
+-        width: z.int32().positive().optional(),
+-        height: z.int32().positive().optional(),
++        width: z.int().positive().optional(),
++        height: z.int().positive().optional(),
+       }),
+     )
+     .refine((attachments) => distinct(attachments.map((a) => a.file_path)), {
+diff --git a/api/src/sessions/http/session.schemas.ts b/api/src/sessions/http/session.schemas.ts
+index da3f6fbd..8f916954 100644
+--- a/api/src/sessions/http/session.schemas.ts
++++ b/api/src/sessions/http/session.schemas.ts
+@@ -38,7 +38,7 @@ const participants = z.int().min(2).max(100);
+ const sessionFields = {
+   name: nameSchema(80).nullable().optional(),
+   description: text(2000).nullable().optional(),
+-  category_id: z.int32().positive().nullable().optional(),
++  category_id: z.int().positive().nullable().optional(),
+   custom_category: text(30).nullable().optional(),
+   start_time: instant.nullable().optional(),
+   end_time: instant.nullable().optional(),
+@@ -54,10 +54,10 @@ const sessionFields = {
+     .nullable()
+     .optional(),
+   location_note: text(200).nullable().optional(),
+-  area_id: z.int32().positive().nullable().optional(),
++  area_id: z.int().positive().nullable().optional(),
+   fee_type: z.enum(['free', 'per_person', 'split_total']).nullable().optional(),
+   // Not nullable: the columns have defaults (0, 0, false) and no "empty" state.
+-  fee_amount: z.int32().min(0).optional(),
++  fee_amount: z.int().min(0).optional(),
+   min_participants: participants.nullable().optional(),
+   max_participants: participants.nullable().optional(),
+   reserved_slots: z.int().min(0).max(99).optional(),
+@@ -108,7 +108,7 @@ export const mySessionsQuerySchema = z
+   .refine(bothOrNeither, bothOrNeitherError);
+ 
+ /** A whole number in a query string, at least `min`; int32, as the `integer` columns it's compared with. */
+-const integerParam = (min: number) => queryNumber(z.int32().min(min));
++const integerParam = (min: number) => queryNumber(z.int().min(min));
+ /** A repeatable query parameter (`?category_id=1&category_id=3`), read as a list either way. */
+ const repeatable = <T extends z.ZodType<unknown, string>>(item: T) =>
+   z.union([z.array(item).min(1), item.transform((value) => [value])]);
+diff --git a/api/src/users/http/me.schemas.ts b/api/src/users/http/me.schemas.ts
+index f00ca019..fe3ee4a3 100644
+--- a/api/src/users/http/me.schemas.ts
++++ b/api/src/users/http/me.schemas.ts
+@@ -18,7 +18,7 @@ const districtCode = z
+   .trim()
+   .regex(/^\d{2}\.\d{2}\.\d{2}$/, 'home_district_code must be NN.NN.NN');
+ const interestCategoryIds = z
+-  .array(z.int32().positive())
++  .array(z.int().positive())
+   .refine((ids) => new Set(ids).size === ids.length, {
+     message: 'interest_category_ids must not contain duplicates',
+   });

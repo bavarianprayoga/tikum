@@ -1,0 +1,21 @@
+diff --git a/api/src/sessions/session-jobs.service.ts b/api/src/sessions/session-jobs.service.ts
+index a47033ff..207ebdd2 100644
+--- a/api/src/sessions/session-jobs.service.ts
++++ b/api/src/sessions/session-jobs.service.ts
+@@ -101,15 +101,9 @@ export class SessionJobsService implements OnApplicationBootstrap {
+     );
+   }
+ 
+-  /**
+-   * `session-end`: `confirmed` → `finished`, without a notification. Each
+-   * queue has its own worker, so after an outage past the end this can run
+-   * before `session-start`: a session still `open` goes through its start
+-   * first, and that job then finds nothing to do.
+-   */
++  /** `session-end`: `confirmed` → `finished`, without a notification. */
+   end(data: SessionJobData): Promise<void> {
+     return this.locked(data, async (trx, session) => {
+-      await this.resolveStart(trx, session, session.toState().startTime!);
+       if (!session.finish(new Date(data.expected_at))) return;
+       await this.sessions.update(trx, session);
+     });

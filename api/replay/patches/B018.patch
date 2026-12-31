@@ -1,0 +1,12 @@
+diff --git a/api/src/chats/chats.service.ts b/api/src/chats/chats.service.ts
+index 34723bd2..ff80eb00 100644
+--- a/api/src/chats/chats.service.ts
++++ b/api/src/chats/chats.service.ts
+@@ -472,7 +472,6 @@ export class ChatsService implements OnApplicationBootstrap {
+       if (!message) throw new MessageNotFound();
+       message.checkLive();
+       room.checkSend(blocking);
+-      if (room.acceptOnReply(callerId)) await this.rooms.update(trx, room);
+       if (
+         (await this.messages.react(trx, messageId, callerId, emoji)) &&
+         !blockedBy

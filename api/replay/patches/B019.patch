@@ -1,0 +1,17 @@
+diff --git a/api/src/chats/data/message.repository.ts b/api/src/chats/data/message.repository.ts
+index 6055b0c6..e96c6a84 100644
+--- a/api/src/chats/data/message.repository.ts
++++ b/api/src/chats/data/message.repository.ts
+@@ -348,11 +348,7 @@ export class MessageRepository {
+       })
+       .where('id', '=', state.id)
+       .execute();
+-    for (const table of [
+-      'message_attachments',
+-      'message_mentions',
+-      'message_reactions',
+-    ] as const)
++    for (const table of ['message_attachments', 'message_mentions'] as const)
+       await db.deleteFrom(table).where('message_id', '=', state.id).execute();
+   }
+ 

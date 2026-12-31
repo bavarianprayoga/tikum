@@ -1,0 +1,58 @@
+diff --git a/supabase/migrations/99990101000000_replay.sql b/supabase/migrations/99990101000000_replay.sql
+new file mode 100644
+index 00000000..846631b3
+--- /dev/null
++++ b/supabase/migrations/99990101000000_replay.sql
+@@ -0,0 +1,52 @@
++create or replace function private.is_chat_member(room_id uuid)
++returns boolean
++language sql
++stable
++security definer
++set search_path = ''
++as $$
++  select exists (
++    select 1
++    from public.chat_members m
++    where m.chat_room_id = room_id and m.user_id = (select auth.uid())
++  );
++$$;
++
++create or replace function private.can_type_in_chat_topic(topic text)
++returns boolean
++language sql
++stable
++security definer
++set search_path = ''
++as $$
++  select case
++    when topic ~ '^chat:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
++      then exists (
++        select 1
++        from public.chat_rooms r
++        join public.chat_members m
++          on m.chat_room_id = r.id and m.user_id = (select auth.uid())
++        where r.id = substr(topic, 6)::uuid
++          and not exists (
++            select 1
++            from public.sessions s
++            where s.id = r.session_id
++              and s.status in ('cancelled', 'rescheduled')
++          )
++          and (
++            r.type <> 'direct'
++            or (
++              r.request_status is distinct from 'declined'
++              and (r.request_status is distinct from 'pending' or r.created_by = m.user_id)
++              and not exists (
++                select 1
++                from public.blocks b
++                where (b.blocker_id = r.created_by and b.blocked_id = r.recipient_id)
++                   or (b.blocker_id = r.recipient_id and b.blocked_id = r.created_by)
++              )
++            )
++          )
++      )
++    else false
++  end;
++$$;

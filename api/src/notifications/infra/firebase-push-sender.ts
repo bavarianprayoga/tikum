@@ -1,9 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { cert, initializeApp, type ServiceAccount } from 'firebase-admin/app';
-import { getMessaging, type Messaging } from 'firebase-admin/messaging';
+import {
+  cert,
+  initializeApp,
+  type AppErrorCode,
+  type ServiceAccount,
+} from 'firebase-admin/app';
+import {
+  getMessaging,
+  type Messaging,
+  type MessagingErrorCode,
+} from 'firebase-admin/messaging';
 import type { AppConfigService } from '../../config/env.js';
-import { PushSender, type PushMessage } from '../domain/push.js';
+import {
+  PushSender,
+  type PushErrorCode,
+  type PushMessage,
+} from '../domain/push.js';
 
 /** `sendEach` takes at most 500 messages per call (Firebase Admin SDK: send messages). */
 const BATCH = 500;
@@ -26,11 +39,13 @@ export class FirebasePushSender extends PushSender {
     });
   }
 
-  async sendEach(messages: readonly PushMessage[]): Promise<(string | null)[]> {
+  async sendEach(
+    messages: readonly PushMessage[],
+  ): Promise<(PushErrorCode | null)[]> {
     this.messaging ??= getMessaging(
       initializeApp({ credential: cert(this.parseServiceAccount()) }),
     );
-    const codes: (string | null)[] = [];
+    const codes: (PushErrorCode | null)[] = [];
     for (let i = 0; i < messages.length; i += BATCH) {
       const { responses } = await this.messaging.sendEach(
         messages.slice(i, i + BATCH).map((m) => ({
@@ -46,7 +61,14 @@ export class FirebasePushSender extends PushSender {
           },
         })),
       );
-      codes.push(...responses.map((r) => (r.success ? null : r.error!.code)));
+      codes.push(
+        ...responses.map((r) =>
+          r.success
+            ? null
+            : (r.error!.code as
+                `messaging/${MessagingErrorCode}` | `app/${AppErrorCode}`),
+        ),
+      );
     }
     return codes;
   }

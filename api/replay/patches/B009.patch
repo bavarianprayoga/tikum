@@ -1,0 +1,22 @@
+diff --git a/api/src/reference/infra/google-places-provider.ts b/api/src/reference/infra/google-places-provider.ts
+index 73ea3d23..3ed463b9 100644
+--- a/api/src/reference/infra/google-places-provider.ts
++++ b/api/src/reference/infra/google-places-provider.ts
+@@ -32,7 +32,7 @@ interface AutocompleteResponse {
+       placeId: string;
+       structuredFormat: {
+         mainText: { text: string };
+-        secondaryText?: { text: string };
++        secondaryText: { text: string };
+       };
+     };
+   }[];
+@@ -118,7 +118,7 @@ export class GooglePlacesProvider extends PlacesProvider {
+     return (body.suggestions ?? []).map(({ placePrediction: p }) => ({
+       placeId: p.placeId,
+       primaryText: p.structuredFormat.mainText.text,
+-      secondaryText: p.structuredFormat.secondaryText?.text ?? '',
++      secondaryText: p.structuredFormat.secondaryText.text,
+     }));
+   }
+ 

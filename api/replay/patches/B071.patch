@@ -1,0 +1,12 @@
+diff --git a/api/src/users/users.service.ts b/api/src/users/users.service.ts
+index df16e737..3c369678 100644
+--- a/api/src/users/users.service.ts
++++ b/api/src/users/users.service.ts
+@@ -175,7 +175,6 @@ export class UsersService implements OnApplicationBootstrap {
+     if (!profile) throw new Unauthenticated();
+     await this.participants.withdrawAccount(trx, userId, now, hosted);
+     const photo = profile.delete();
+-    await this.notifications.renameActor(trx, userId, profile.toState().name);
+     await this.profiles.delete(trx, profile);
+     return photo;
+   }

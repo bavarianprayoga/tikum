@@ -1,0 +1,12 @@
+diff --git a/api/src/chats/data/message.repository.ts b/api/src/chats/data/message.repository.ts
+index 6055b0c6..26f6e7ec 100644
+--- a/api/src/chats/data/message.repository.ts
++++ b/api/src/chats/data/message.repository.ts
+@@ -238,7 +238,6 @@ export class MessageRepository {
+       ])
+       .where('m.id', '=', id)
+       .where('m.unsent_at', 'is', null)
+-      .where('r.request_status', 'is distinct from', 'declined')
+       .executeTakeFirst();
+     if (!row) return null;
+     const roomType = row.type as PushedChatMessage['roomType'];

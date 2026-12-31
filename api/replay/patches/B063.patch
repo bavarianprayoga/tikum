@@ -1,0 +1,20 @@
+diff --git a/api/src/users/data/user.query.ts b/api/src/users/data/user.query.ts
+index 044f28a4..9f5b1ae5 100644
+--- a/api/src/users/data/user.query.ts
++++ b/api/src/users/data/user.query.ts
+@@ -7,7 +7,6 @@ import {
+   blockedEitherWay,
+   blocksViewer,
+   friendIdsOf,
+-  hiddenByPrivacy,
+   isFriend,
+   isPairOf,
+   mutualFriendsCount,
+@@ -154,7 +153,6 @@ export class UserQuery {
+             .where('s.status', 'in', ['open', 'confirmed'])
+             .where(sql<boolean>`s.start_time > now()`)
+             .where((w) => w.not(blockedEitherWay('s.host_id', viewerId)))
+-            .where((w) => w.not(hiddenByPrivacy(viewerId)))
+             .orderBy('s.start_time')
+             .orderBy('s.id')
+             .limit(5),

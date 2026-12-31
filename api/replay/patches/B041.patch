@@ -1,0 +1,115 @@
+diff --git a/api/src/chats/data/chat-room.repository.ts b/api/src/chats/data/chat-room.repository.ts
+index 062b1d8b..c20d0dbc 100644
+--- a/api/src/chats/data/chat-room.repository.ts
++++ b/api/src/chats/data/chat-room.repository.ts
+@@ -104,7 +104,6 @@ export class ChatRoomRepository {
+       ])
+       .where('u.id', '=', userId)
+       .where('u.deleted_at', 'is', null)
+-      .forKeyShare('u')
+       .executeTakeFirst();
+   }
+ 
+@@ -165,12 +164,11 @@ export class ChatRoomRepository {
+       .executeTakeFirstOrThrow();
+     const rows = await db
+       .insertInto('chat_members')
+-      .columns(['chat_room_id', 'user_id'])
+-      .expression(
+-        sql`select ${id}::uuid, p.id from profiles p
+-          where p.id = any(${[createdBy, ...memberIds]}::uuid[])
+-            and (p.deleted_at is null or p.id = ${createdBy}::uuid)
+-          for key share`,
++      .values(
++        [createdBy, ...memberIds].map((userId) => ({
++          chat_room_id: id,
++          user_id: userId,
++        })),
+       )
+       .returning('user_id')
+       .execute();
+@@ -206,14 +204,8 @@ export class ChatRoomRepository {
+     if (userIds.length === 0) return [];
+     const rows = await db
+       .insertInto('chat_members')
+-      .columns(['chat_room_id', 'user_id'])
+-      .expression(
+-        sql`select ${roomId}::uuid, p.id
+-          from unnest(${userIds}::uuid[]) with ordinality as u(id, n)
+-          join profiles p on p.id = u.id
+-          where p.deleted_at is null
+-          order by u.n
+-          for key share of p`,
++      .values(
++        userIds.map((userId) => ({ chat_room_id: roomId, user_id: userId })),
+       )
+       .returning('user_id')
+       .execute();
+diff --git a/api/src/friends/data/friendship.repository.ts b/api/src/friends/data/friendship.repository.ts
+index de63e44e..a7767532 100644
+--- a/api/src/friends/data/friendship.repository.ts
++++ b/api/src/friends/data/friendship.repository.ts
+@@ -90,7 +90,6 @@ export class FriendshipRepository {
+       .where('u.id', '=', userId)
+       .where('u.deleted_at', 'is', null)
+       .where((eb) => eb.not(blockedEitherWay('u.id', viewerId)))
+-      .forKeyShare('u')
+       .executeTakeFirst();
+     return row !== undefined;
+   }
+diff --git a/api/src/safety/data/block.repository.ts b/api/src/safety/data/block.repository.ts
+index 973cbb52..d0df8bf5 100644
+--- a/api/src/safety/data/block.repository.ts
++++ b/api/src/safety/data/block.repository.ts
+@@ -22,7 +22,6 @@ export class BlockRepository {
+       .select('id')
+       .where('id', '=', userId)
+       .where('deleted_at', 'is', null)
+-      .forKeyShare()
+       .executeTakeFirst();
+     return row !== undefined;
+   }
+diff --git a/api/src/safety/data/report.repository.ts b/api/src/safety/data/report.repository.ts
+index 0f367afc..41c8d6cd 100644
+--- a/api/src/safety/data/report.repository.ts
++++ b/api/src/safety/data/report.repository.ts
+@@ -330,7 +330,6 @@ export class ReportRepository {
+       .where('u.id', '=', userId)
+       .where('u.deleted_at', 'is', null)
+       .where((eb) => eb.not(blocksViewer('u.id', reporterId)))
+-      .forKeyShare('u')
+       .executeTakeFirst();
+     return row !== undefined;
+   }
+diff --git a/api/src/sessions/data/invitation.repository.ts b/api/src/sessions/data/invitation.repository.ts
+index c8eca9ff..1220f3c8 100644
+--- a/api/src/sessions/data/invitation.repository.ts
++++ b/api/src/sessions/data/invitation.repository.ts
+@@ -1,5 +1,4 @@
+ import { Injectable } from '@nestjs/common';
+-import { sql } from 'kysely';
+ import type { Executor } from '../../database/executor.js';
+ import {
+   Invitation,
+@@ -55,14 +54,13 @@ export class InvitationRepository {
+   ) {
+     return db
+       .insertInto('invitations')
+-      .columns(['session_id', 'user_id', 'source', 'status'])
+-      .expression(
+-        sql`select ${sessionId}::uuid, p.id, ${source}, 'pending'
+-          from unnest(${userIds}::uuid[]) with ordinality as u(id, n)
+-          join profiles p on p.id = u.id
+-          where p.deleted_at is null
+-          order by u.n
+-          for key share of p`,
++      .values(
++        userIds.map((user_id) => ({
++          session_id: sessionId,
++          user_id,
++          source,
++          status: 'pending',
++        })),
+       )
+       .returning('user_id')
+       .execute();

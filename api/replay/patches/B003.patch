@@ -1,0 +1,31 @@
+diff --git a/api/src/users/data/me.query.ts b/api/src/users/data/me.query.ts
+index 05f51106..e9f5c727 100644
+--- a/api/src/users/data/me.query.ts
++++ b/api/src/users/data/me.query.ts
+@@ -1,7 +1,11 @@
+ import { Injectable } from '@nestjs/common';
+ import { sql, type ExpressionBuilder } from 'kysely';
+ import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
+-import { hasUnread, listedIn } from '../../read-models/chat-list.js';
++import {
++  hasUnread,
++  isArchived,
++  listedIn,
++} from '../../read-models/chat-list.js';
+ import type { Database, Executor } from '../../database/executor.js';
+ import {
+   attendedCount,
+@@ -85,7 +89,12 @@ export class MeQuery {
+           .innerJoin('chat_rooms as r', 'r.id', 'm.chat_room_id')
+           .select(sql<number>`count(*)::int`.as('n'))
+           .whereRef('m.user_id', '=', 'p.id')
+-          .where(listedIn('active', userId))
++          .where(
++            sql<boolean>`not (r.request_status = 'pending' and r.created_by <> p.id)`,
++          )
++          .where('r.request_status', 'is distinct from', 'declined')
++          .where('m.archived_at', 'is', null)
++          .where(sql<boolean>`not ${isArchived}`)
+           .where(hasUnread(userId))
+           .as('unread_chat_count'),
+         eb

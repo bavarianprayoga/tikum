@@ -1,0 +1,19 @@
+diff --git a/api/src/sessions/data/session.repository.ts b/api/src/sessions/data/session.repository.ts
+index 71da9477..7bc74de6 100644
+--- a/api/src/sessions/data/session.repository.ts
++++ b/api/src/sessions/data/session.repository.ts
+@@ -254,6 +254,14 @@ export class SessionRepository {
+     kind: ReminderKind,
+     expectedAt: Date,
+   ): Promise<boolean> {
++    const sent = await db
++      .selectFrom('session_reminders')
++      .select('kind')
++      .where('session_id', '=', sessionId)
++      .where('expected_at', '>=', expectedAt)
++      .limit(1)
++      .executeTakeFirst();
++    if (sent) return false;
+     const row = await db
+       .insertInto('session_reminders')
+       .values({ session_id: sessionId, kind, expected_at: expectedAt })

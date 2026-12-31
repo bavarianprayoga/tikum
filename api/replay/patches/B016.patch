@@ -1,0 +1,25 @@
+diff --git a/api/src/chats/chats.service.ts b/api/src/chats/chats.service.ts
+index 34723bd2..d2426388 100644
+--- a/api/src/chats/chats.service.ts
++++ b/api/src/chats/chats.service.ts
+@@ -39,7 +39,6 @@ import { MessageRepository } from './data/message.repository.js';
+ import {
+   ChatNotFound,
+   ChatRoom,
+-  hidesReads,
+   MessageNotAllowed,
+ } from './domain/chat-room.js';
+ import {
+@@ -583,11 +582,7 @@ export class ChatsService implements OnApplicationBootstrap {
+     return this.db.transaction().execute(async (trx) => {
+       const read = await this.rooms.markRead(trx, roomId, callerId);
+       if (!read) throw new ChatNotFound();
+-      if (
+-        read.readNew &&
+-        !hidesReads(read.requestStatus, read.createdBy, callerId)
+-      )
+-        await this.rooms.touch(trx, roomId);
++      if (read.readNew) await this.rooms.touch(trx, roomId);
+     });
+   }
+ 

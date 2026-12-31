@@ -1,0 +1,22 @@
+diff --git a/api/src/friends/friends.service.ts b/api/src/friends/friends.service.ts
+index 4dc0970e..427d4979 100644
+--- a/api/src/friends/friends.service.ts
++++ b/api/src/friends/friends.service.ts
+@@ -133,16 +133,7 @@ export class FriendsService {
+    */
+   remove(callerId: string, id: string, only?: 'pending'): Promise<void> {
+     return this.db.transaction().execute(async (trx) => {
+-      const { requesterId, addresseeId } = await this.lockPairOf(
+-        trx,
+-        callerId,
+-        id,
+-      );
+-      await this.friendships.expireFriendOnlyInvitations(
+-        trx,
+-        requesterId,
+-        addresseeId,
+-      );
++      await this.lockPairOf(trx, callerId, id);
+       const friendship = await this.friendships.findForUpdate(trx, id);
+       if (!friendship) throw new FriendshipNotFound();
+       if (only && friendship.status !== only) throw new RequestNotPending();

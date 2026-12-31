@@ -1,0 +1,13 @@
+diff --git a/api/src/notifications/notifications.service.ts b/api/src/notifications/notifications.service.ts
+index ddc2db54..3c56ce5a 100644
+--- a/api/src/notifications/notifications.service.ts
++++ b/api/src/notifications/notifications.service.ts
+@@ -132,7 +132,7 @@ export class NotificationsService implements OnApplicationBootstrap {
+       this.db,
+       notification.userId,
+       settingsType,
+-      notification.actorId,
++      null,
+     );
+     await this.push(notificationMessages(notification, tokens));
+   }

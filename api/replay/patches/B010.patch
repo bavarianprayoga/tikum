@@ -1,0 +1,13 @@
+diff --git a/api/src/sessions/data/session.query.ts b/api/src/sessions/data/session.query.ts
+index ffb97136..cf05b18d 100644
+--- a/api/src/sessions/data/session.query.ts
++++ b/api/src/sessions/data/session.query.ts
+@@ -340,7 +340,7 @@ export class SessionQuery {
+                 limit 1
+               )`,
+               )
+-              .where('i.status', 'in', ['pending', 'declined', 'expired'])
++              .where('i.status', 'in', ['pending', 'declined'])
+               .where('s.status', 'in', ['open', 'confirmed'])
+               .where(sql<boolean>`s.start_time > now()`),
+           ).as('my_invitation'),

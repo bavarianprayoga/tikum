@@ -1,0 +1,35 @@
+diff --git a/api/src/sessions/data/session.repository.ts b/api/src/sessions/data/session.repository.ts
+index 71da9477..6f364687 100644
+--- a/api/src/sessions/data/session.repository.ts
++++ b/api/src/sessions/data/session.repository.ts
+@@ -100,13 +100,7 @@ export class SessionRepository {
+     id: string,
+     viewerId?: string,
+   ): Promise<Session | null> {
+-    await db
+-      .selectFrom('sessions')
+-      .select('id')
+-      .where('id', '=', id)
+-      .forUpdate()
+-      .execute();
+-    return this.find(db, id, viewerId);
++    return this.find(db, id, viewerId, true);
+   }
+ 
+   /** With `viewerId`, `null` also when the session is hidden from them (sessions.md § Visibility). */
+@@ -114,6 +108,7 @@ export class SessionRepository {
+     db: Executor,
+     id: string,
+     viewerId?: string,
++    lock = false,
+   ): Promise<Session | null> {
+     const row = await db
+       .selectFrom('sessions as s')
+@@ -131,6 +126,7 @@ export class SessionRepository {
+       ])
+       .where('s.id', '=', id)
+       .$if(viewerId !== undefined, (q) => q.where(visibleTo(viewerId!)))
++      .$if(lock, (q) => q.forUpdate('s'))
+       .executeTakeFirst();
+     if (!row) return null;
+     return Session.fromPersistence({

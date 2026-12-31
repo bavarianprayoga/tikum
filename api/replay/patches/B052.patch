@@ -1,0 +1,13 @@
+diff --git a/api/src/app.setup.ts b/api/src/app.setup.ts
+index 1c36eb89..b2c7c59f 100644
+--- a/api/src/app.setup.ts
++++ b/api/src/app.setup.ts
+@@ -45,8 +45,6 @@ export function setupApp(app: INestApplication): void {
+   });
+   app.enableShutdownHooks();
+   const express = app.getHttpAdapter().getInstance() as Express;
+-  // No `X-Powered-By: Express` on every response.
+-  express.disable('x-powered-by');
+   // Tailscale Funnel puts the client's address in X-Forwarded-For, and
+   // Docker's port mapping connects from a private address. Trusting the
+   // loopback and private hops makes `req.ip` the client, which the rate

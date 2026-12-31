@@ -2,7 +2,7 @@
 
 ## Branches and pull requests
 
-`main` is protected: changes land through pull requests that pass CI (`api`, `docker`, `db` and `app` jobs) and CodeQL. No approving review is required. Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
+`main` is protected: changes land through pull requests that pass CI (`api`, `docker`, `db`, `rules` and `app` jobs) and CodeQL. No approving review is required. Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
 2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.

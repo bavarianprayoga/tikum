@@ -1,0 +1,24 @@
+diff --git a/api/src/jobs/jobs.module.ts b/api/src/jobs/jobs.module.ts
+index a40cfe32..bc0c8624 100644
+--- a/api/src/jobs/jobs.module.ts
++++ b/api/src/jobs/jobs.module.ts
+@@ -24,7 +24,6 @@ import { JobsService } from './jobs.service.js';
+         new PgBoss({
+           connectionString: config.get('DATABASE_URL', { infer: true }),
+           schema: 'pgboss',
+-          useListenNotify: true,
+           // Fewer housekeeping reads while idle, against the hosted project's
+           // egress limit (jobs.md § Setup).
+           // The flow resolver only unblocks jobs created with `dependsOn`,
+diff --git a/api/src/jobs/jobs.service.ts b/api/src/jobs/jobs.service.ts
+index 525c4f0a..8843b420 100644
+--- a/api/src/jobs/jobs.service.ts
++++ b/api/src/jobs/jobs.service.ts
+@@ -35,7 +35,6 @@ const DELIVERY_QUEUE_OPTIONS = {
+   retryDelay: 10,
+   retryBackoff: true,
+   expireInSeconds: 360,
+-  notify: true,
+ };
+ /** About 12 h of retries, so a Supabase Auth outage of hours is ridden out. */
+ const AUTH_USER_DELETE_QUEUE_OPTIONS = {

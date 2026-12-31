@@ -1,0 +1,98 @@
+{"id": "B001", "fix": "5793822a", "what": "PATCH /sessions/{id} counted participants in the same statement that took the row lock, so an edit that waited for a concurrent join used the count from before the wait (wrong price and spot checks).", "by": ["races.e2e-spec"]}
+{"id": "B002", "fix": "de516963", "what": "GET /chats/{id}/messages?after= could miss messages for good: sent_at was the start of the transaction, and join/leave lines were written without the room lock, so a line with an earlier time could commit later.", "by": ["races.e2e-spec"]}
+{"id": "B003", "fix": "de516963", "what": "unread_chat_count in Me left out chats that are not message requests, because `not (request_status = 'pending' and ...)` is NULL when request_status is NULL.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B004", "fix": "de516963", "what": "A host could report their own session.", "by": ["boundary.e2e-spec"]}
+{"id": "B005", "fix": "8e4a8650", "what": "When two reminders of one session were due at the same instant, the second was taken for a retry of the first and never sent.", "by": ["jobs.e2e-spec"]}
+{"id": "B006", "fix": "c7962826", "what": "A long chat message was never pushed: the body made the payload larger than the 4,096 bytes FCM accepts.", "by": ["jobs.e2e-spec"]}
+{"id": "B007", "fix": "30cbbbec", "what": "Turning off pushes for recommendations also stopped the notification in the feed from being created.", "by": ["notifications.e2e-spec", "sessions.e2e-spec"]}
+{"id": "B008", "fix": "6d74c579", "what": "GET /places/{place_id} answered 500 when Google returned an address component without `types`.", "dropped": "The code no longer reads address components: areas are matched by boundary."}
+{"id": "B009", "fix": "6d74c579", "what": "GET /places/autocomplete answered 500 when a Google suggestion had no secondary text.", "by": ["google-places-provider.spec"]}
+{"id": "B010", "fix": "19e90814", "what": "An expired invitation was missing from my_invitation, so the invited person saw nothing about it.", "by": ["walks-sessions.e2e-spec"]}
+{"id": "B011", "fix": "36d147b0", "what": "POST /reports validated the details before trimming them, so details of only spaces passed as text.", "by": ["boundary.e2e-spec"]}
+{"id": "B012", "fix": "d2d19e65", "what": "Places in Kepulauan Seribu matched no area: the prefix \"Kabupaten Administrasi\" was not stripped from the city name.", "dropped": "The name matcher is gone: areas are matched by boundary."}
+{"id": "B013", "fix": "7f2ef7da", "what": "The page of a shared session link told anyone who opened it that they had been invited.", "by": ["app.e2e-spec", "sessions.e2e-spec"]}
+{"id": "B014", "fix": "a8c7a967", "what": "Every push delivery worker polled the database twice a second while idle, about 500 MB of egress a day, over the hosting quota.", "by": ["sessions.integration-spec"]}
+{"id": "B015", "fix": "22658128", "what": "The public invite page showed the name, time, place and cover of friend_only sessions to anyone with the link.", "by": ["visibility.e2e-spec"]}
+{"id": "B016", "fix": "22658128", "what": "When the recipient of a pending message request read it, the sender was signalled and could see it was read.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B017", "fix": "22658128", "what": "POST /chats/{id}/read could deadlock with a message being sent in the same room and fail.", "by": ["boundary.e2e-spec"]}
+{"id": "B018", "fix": "22658128", "what": "When the recipient of a message request reacted to a message, the request stayed pending although a reply accepts it.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B019", "fix": "22658128", "what": "Unsending a message left its reactions behind.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B020", "fix": "136145d5", "what": "The invite page took its own address from the X-Forwarded-Proto and X-Forwarded-Host headers of any client, so a caller could put another site in the page's links.", "by": ["boundary.e2e-spec"]}
+{"id": "B021", "fix": "2513e047", "what": "user_interests had no index on category_id, so every published session read the whole table to find who to notify.", "by": ["boundary.e2e-spec"]}
+{"id": "B022", "fix": "ec82df55", "what": "Notifications wrote millions of rupiah with \"M\" (billions in Indonesian) instead of \"jt\".", "dropped": "Notification texts no longer contain amounts."}
+{"id": "B023", "fix": "c3ff20d5", "what": "A suspended or deleted account with a token that was still valid kept reading and typing in chats through Realtime, because the policies checked only membership.", "by": ["messages-rls.integration-spec"]}
+{"id": "B024", "fix": "dd260d73", "what": "The invite page still showed the preview of a session that was removed by moderation or whose host had deleted their account.", "by": ["visibility.e2e-spec"]}
+{"id": "B025", "fix": "bc9db6d9", "what": "The push of a message with several photos or videos said \"N items\" instead of naming them.", "by": ["push.spec"]}
+{"id": "B026", "fix": "8a1568d9", "what": "Notifying an empty list of recipients failed with an SQL syntax error, so the whole request answered 500.", "by": ["boundary.e2e-spec", "cli.e2e-spec", "jobs.e2e-spec", "outage.e2e-spec", "races.e2e-spec", "visibility.e2e-spec", "walks-sessions.e2e-spec"]}
+{"id": "B027", "fix": "ecd791be", "what": "A push that failed on a network error counted as delivered and was never retried.", "by": ["build"]}
+{"id": "B028", "fix": "dad2d456", "what": "PATCH /me and DELETE /me that ran while the account was being deleted wrote onto the deleted profile.", "by": ["races.e2e-spec"]}
+{"id": "B029", "fix": "22c7ac7c", "what": "When the Supabase Auth key set could not be fetched, every signed-in request answered 401, which signs the user out, instead of 502.", "by": ["outage.e2e-spec"]}
+{"id": "B030", "fix": "31ede50f", "what": "After a block between a participant and the host, the joined session answered 404 to the participant, who then could not leave it.", "by": ["walks-sessions.e2e-spec"]}
+{"id": "B031", "fix": "31ede50f", "what": "A notification was pushed although its actor and recipient had blocked each other.", "by": ["walks-sessions.e2e-spec"]}
+{"id": "B032", "fix": "d95a7ce7", "what": "PUT /sessions/{id}/attendance with an empty list answered 500.", "by": ["boundary.e2e-spec"]}
+{"id": "B033", "fix": "b9c8032d", "what": "A notification for very many recipients failed, because one statement exceeded the limit on bind parameters.", "by": ["notifications.integration-spec"]}
+{"id": "B034", "fix": "14418e21", "what": "A session at its minimum whose deadline job never ran was cancelled at its start as if it had too few participants.", "by": ["jobs.e2e-spec"]}
+{"id": "B035", "fix": "14418e21", "what": "A leave after the confirmation deadline but before its job ran could turn a confirmed outcome into a cancellation.", "by": ["sessions.e2e-spec"]}
+{"id": "B036", "fix": "14418e21", "what": "A second run of the deadline job alerted the host again that the session was under its minimum.", "by": ["jobs.e2e-spec"]}
+{"id": "B037", "fix": "f460cf7a", "what": "Numbers above 2,147,483,647 in a request (fees, attachment sizes and similar) answered 500, because the columns are int32.", "by": ["boundary.e2e-spec"]}
+{"id": "B038", "fix": "c1cb11e8", "what": "A chat attachment's file type was not checked against its media_type, so a video sent as a photo skipped the rules for videos.", "by": ["boundary.e2e-spec"]}
+{"id": "B039", "fix": "7dbf3849", "what": "A UUID sent in capitals passed the comparisons with stored ids: people could report themselves, file a report twice, and blocking themselves answered 500.", "by": ["boundary.e2e-spec"]}
+{"id": "B040", "fix": "7df610ff", "what": "PATCH /me read the interests in the statement that waited for the profile lock, so of two requests at once the second put back the first one's old interests.", "by": ["races.e2e-spec"]}
+{"id": "B041", "fix": "78d38512", "what": "A friend request, invitation, message request, block or report aimed at someone deleting their account at that moment was stored for the deleted user.", "by": ["races.e2e-spec"]}
+{"id": "B042", "fix": "ef57ef8c", "what": "Blocking someone missed a join or invitation that was being committed at the same moment, because only sessions with rows already committed were locked.", "by": ["races.e2e-spec"]}
+{"id": "B043", "fix": "f9dc3cd0", "what": "A message request declined before its push job ran was still pushed with its full text.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B044", "fix": "6a713a7b", "what": "Every 400 from Google's Place Details was answered as an unknown place (404), also for a wrong API key.", "by": ["outage.e2e-spec"]}
+{"id": "B045", "fix": "2b53aa0e", "what": "Past sessions of a deleted or banned host kept their public preview on the invite page.", "by": ["visibility.e2e-spec"]}
+{"id": "B046", "fix": "c901a29e", "what": "The Places endpoints had no limit per user, so one account could run up the Google bill.", "by": ["outage.e2e-spec"]}
+{"id": "B047", "fix": "8e093eca", "what": "Database connections, statements and idle transactions had no time limit, so a hung one held a pool slot for good.", "by": ["outage.e2e-spec"]}
+{"id": "B048", "fix": "8e093eca", "what": "Calls to Storage and to the Auth admin API had no timeout, so a hung service held the request open.", "by": ["outage.e2e-spec"]}
+{"id": "B049", "fix": "8e093eca", "what": "When Storage could not be reached the API answered 500 instead of 502.", "by": ["outage.e2e-spec"]}
+{"id": "B050", "fix": "4e23298e", "what": "When DELETE /me could not delete the Auth user, the failure was only logged and never tried again, so the login stayed.", "by": ["outage.e2e-spec"]}
+{"id": "B051", "fix": "4e23298e", "what": "A push job expired after 60 s while its sender could still be retrying, so another worker sent the push a second time.", "by": ["sessions.integration-spec"]}
+{"id": "B052", "fix": "b6076afa", "what": "Every response named the framework in an X-Powered-By header.", "by": ["boundary.e2e-spec"]}
+{"id": "B053", "fix": "93f5761c", "what": "The request log contained people's push tokens, which are part of a path.", "by": ["boundary.e2e-spec"]}
+{"id": "B054", "fix": "4357eed6", "what": "The notification feed still showed a session that a block hid from the recipient.", "by": ["visibility.e2e-spec"]}
+{"id": "B055", "fix": "1bd0ae16", "what": "show-report printed control characters from users' text raw, so a report could change what the moderator saw in the terminal.", "by": ["cli.e2e-spec"]}
+{"id": "B056", "fix": "057d7850", "what": "A null character in any text of a request answered 500.", "by": ["boundary.e2e-spec"]}
+{"id": "B057", "fix": "057d7850", "what": "A page cursor with a date in year 0 answered 500.", "by": ["boundary.e2e-spec"]}
+{"id": "B058", "fix": "deeaf34d", "what": "The sender of a declined message request could see when the recipient read it.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B059", "fix": "922663da", "what": "A message withheld by a block showed up in the quote of a reply after the unblock.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B060", "fix": "39063e65", "what": "A block left declined invitations between the two in place, and they could still be accepted afterwards.", "by": ["boundary.e2e-spec", "walks-sessions.e2e-spec"]}
+{"id": "B061", "fix": "d62feea2", "what": "Invitations to friend_only sessions stayed open after the friendship with the host ended.", "by": ["walks-sessions.e2e-spec"]}
+{"id": "B062", "fix": "5a980330", "what": "Someone whose join request was rejected could still get in with an earlier invitation.", "by": ["walks-sessions.e2e-spec"]}
+{"id": "B063", "fix": "0d2ed4af", "what": "A profile's hosting_soon showed friend_only sessions to people who are not the host's friends.", "by": ["visibility.e2e-spec"]}
+{"id": "B064", "fix": "0d2ed4af", "what": "next_session in friends lists showed friend_only sessions to people who are not the host's friends.", "by": ["visibility.e2e-spec"]}
+{"id": "B065", "fix": "d5ff9efd", "what": "A message request stayed pending or declined after the two people became friends, so they could not chat.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B066", "fix": "f1ad001d", "what": "Sending, cancelling and sending a friend request again notified the person every time.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B067", "fix": "980b5ced", "what": "A very long device token answered 500, because it does not fit in the index.", "by": ["boundary.e2e-spec"]}
+{"id": "B068", "fix": "980b5ced", "what": "Venue names and addresses had no length limit.", "by": ["boundary.e2e-spec"]}
+{"id": "B069", "fix": "7595a68e", "what": "Names made only of invisible characters were accepted for profiles, groups and sessions.", "by": ["boundary.e2e-spec"]}
+{"id": "B070", "fix": "5bd5468c", "what": "When the recipient of a message request pinned a message, the request stayed pending although a reply accepts it.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B071", "fix": "98d39e1d", "what": "A deleted account's name stayed readable in the notifications of other people.", "by": ["visibility.e2e-spec"]}
+{"id": "B072", "fix": "7f6bcebc", "what": "A burst of jobs took minutes: a worker took one job for each wake-up or poll although more were waiting.", "by": ["jobs.e2e-spec"]}
+{"id": "B073", "fix": "28d135d0", "what": "A pending message request from someone the caller had blocked was still listed in GET /chats?filter=requests and counted in message_request_count.", "by": ["visibility.e2e-spec", "walks-chats.e2e-spec"]}
+{"id": "B074", "fix": "28d135d0", "what": "A message withheld by a block was pushed when the block ended before the push job ran.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B075", "fix": "4834a3f7", "what": "Declining or cancelling a friend request that had just been accepted ended the friendship.", "by": ["walks-chats.e2e-spec"]}
+{"id": "B076", "fix": "4834a3f7", "what": "Reporting a session again with hide_session did not hide it while the first report was still pending.", "by": ["walks-sessions.e2e-spec"]}
+{"id": "B077", "fix": "4834a3f7", "what": "A host could cancel with a reserved cancel_reason such as under_minimum, which reads as a cancellation by the system.", "by": ["build"]}
+{"id": "B078", "fix": "4834a3f7", "what": "After a repeated invitation, join request or friend request, every notification about it asked for an answer instead of only the last.", "by": ["walks-sessions.e2e-spec"]}
+{"id": "B079", "fix": "7679ffd7", "what": "The reminder one hour before the start was not sent when the session had its minimum at the deadline but someone left before the deadline job ran.", "dropped": "Since 87ff3899 a leave between the deadline and its job confirms a session at its minimum before the spot is freed (Session.confirmBeforeLeave), so the reminder finds it confirmed. That guard was added for another bug (B090), and taking it out would mainly bring back the older deadline bug B036, not this one."}
+{"id": "B080", "fix": "9aabe76c", "what": "GET /users/suggestions counted a rescheduled session and its replacement as two shared sessions.", "by": ["social.e2e-spec"]}
+{"id": "B081", "fix": "7bcf18f1", "what": "Of two reviews of one report at once, the one that lost could still ban the Auth user: the person could not sign in, while their profile and sessions stayed.", "by": ["safety.e2e-spec"]}
+{"id": "B082", "fix": "7bcf18f1", "what": "show-report printed a suspension that had already ended as if it still applied.", "by": ["safety.e2e-spec"]}
+{"id": "B083", "fix": "7bcf18f1", "what": "show-report showed a decision on an account that was already deleted as if it had taken effect.", "by": [], "why": "It only changes the text show-report prints, and no test reviews an account that is deleted afterwards."}
+{"id": "B084", "fix": "3fc1f533", "what": "Unsending a message left its quoted message, forwarded mark, edit time and mentions behind, and the API kept returning them.", "by": ["chats.e2e-spec"]}
+{"id": "B085", "fix": "7ba98ae9", "what": "GET /sessions with time_to=23:59 also returned sessions that end later or on the next day, because 23:59 stood for no bound.", "by": ["discovery.e2e-spec"]}
+{"id": "B086", "fix": "e9350001", "what": "Someone with a pending invitation and a later declined one got the declined one in my_invitation and in notifications.", "by": ["sessions.integration-spec"]}
+{"id": "B087", "fix": "aa811e28", "what": "PATCH /sessions/{id} and reschedule read the clock before waiting for the row lock, so an edit that waited for the deadline job could move the deadline of a session already decided.", "by": ["sessions.e2e-spec"]}
+{"id": "B088", "fix": "1cc3cfea", "what": "While a ban waited for Auth, a join of the person's session or a report about them failed, because the profile was locked against rows that reference it.", "by": ["safety.e2e-spec"]}
+{"id": "B089", "fix": "80a8139c", "what": "Removing a reported message locked the message before its room, so it could deadlock with its sender unsending it.", "by": ["safety.e2e-spec"]}
+{"id": "B090", "fix": "87ff3899", "what": "A spot freed between the deadline and its job was counted twice when the host reserved it, so a session under its minimum was confirmed.", "by": ["sessions.e2e-spec"]}
+{"id": "B091", "fix": "87ff3899", "what": "After an outage past a session's end, the end job could run before the start job, and the session then stayed confirmed for good.", "by": ["jobs.e2e-spec"]}
+{"id": "B092", "fix": "0490aa79", "what": "When the login keys could not be fetched, nothing recorded why.", "by": ["jwt-auth.guard.spec"]}
+{"id": "B093", "fix": "fdd048d7", "what": "Changed retry settings never reached session and storage-orphans queues that already existed.", "by": ["sessions.integration-spec"]}
+{"id": "B094", "fix": "440eccd5", "what": "Losing a database connection while a request used it crashed the whole API process.", "by": [], "why": "The outage check hangs the database but never cuts a connection that a request is using."}
+{"id": "B095", "fix": "f8211dd5", "what": "Outages of Google, Storage or the Auth key set answered 502 without being reported to error tracking.", "by": ["error-tracking.spec"]}
+{"id": "B096", "fix": "c31c6812", "what": "Pushes lost to a dropped connection, which FCM's SDK reports as messaging/unknown-error or app/invalid-credential, were never retried.", "by": ["push.spec"]}
+{"id": "B097", "fix": "c31c6812", "what": "A push FCM refused with a code in neither list counted as delivered, without a log or a report.", "by": ["notifications.service.spec"]}
+{"id": "B098", "fix": "c31c6812", "what": "Every attempt of a failing job sent its own event to error tracking, so one outage could use up the monthly quota.", "by": [], "why": "No test counts the events a failing job sends."}

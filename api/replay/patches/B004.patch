@@ -1,0 +1,13 @@
+diff --git a/api/src/safety/domain/report.ts b/api/src/safety/domain/report.ts
+index b0a5737b..f1faed60 100644
+--- a/api/src/safety/domain/report.ts
++++ b/api/src/safety/domain/report.ts
+@@ -107,7 +107,7 @@ export class Report {
+         code: 'custom',
+         message: `reason must be one of ${reasons.join(', ')}`,
+       });
+-    if (state.offenderId === state.reporterId)
++    if (state.offenderId === state.reporterId && target.type !== 'session')
+       issues.push({
+         path: [`${target.type}_id`],
+         code: 'custom',

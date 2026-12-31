@@ -1,0 +1,20 @@
+diff --git a/api/src/friends/friends.service.ts b/api/src/friends/friends.service.ts
+index 4dc0970e..dbf89b08 100644
+--- a/api/src/friends/friends.service.ts
++++ b/api/src/friends/friends.service.ts
+@@ -169,14 +169,12 @@ export class FriendsService {
+     callerId: string,
+     friendship: Friendship,
+   ): Promise<void> {
+-    const { requesterId, addresseeId } = friendship.toState();
+     await this.friendships.update(trx, friendship);
+     await this.notifications.notify(
+       trx,
+       { type: 'friend_accepted', actorId: callerId },
+-      [requesterId],
++      [friendship.toState().requesterId],
+     );
+-    await this.friendships.openDirectChat(trx, requesterId, addresseeId);
+   }
+ 
+   private async find(

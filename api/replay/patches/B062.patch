@@ -1,0 +1,13 @@
+diff --git a/api/src/participants/participants.service.ts b/api/src/participants/participants.service.ts
+index 93ff3c25..10263619 100644
+--- a/api/src/participants/participants.service.ts
++++ b/api/src/participants/participants.service.ts
+@@ -256,8 +256,6 @@ export class ParticipantsService {
+       }
+       request.reject();
+       await this.joinRequests.save(trx, request);
+-      // Only an invitation sent after the rejection overrides it.
+-      await this.invitations.expireAcceptable(trx, id, userId);
+       await this.notifications.notify(
+         trx,
+         { ...notice, type: 'request_rejected' },

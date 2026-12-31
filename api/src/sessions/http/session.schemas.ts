@@ -17,7 +17,7 @@ import {
   origin,
   placeIdParamSchema,
 } from '../../reference/http/reference.schemas.js';
-import { RESERVED_CANCEL_REASONS } from '../domain/session.js';
+import { isHostReason } from '../domain/session.js';
 import { sessionSchema } from './session.presenter.js';
 
 // docs/backend/api/sessions.md. These schemas check the per-field formats
@@ -89,12 +89,9 @@ export const updateSessionSchema = z.strictObject({
 export const rescheduleSessionSchema = z.strictObject(sessionFields);
 
 export const cancelSessionSchema = z.strictObject({
-  reason: text(300).refine(
-    (reason) => !RESERVED_CANCEL_REASONS.includes(reason),
-    {
-      error: 'This reason is reserved, describe it in your own words',
-    },
-  ),
+  reason: text(300).refine(isHostReason, {
+    error: 'This reason is reserved, describe it in your own words',
+  }),
 });
 
 /** `GET /me/sessions` (me.md). */
@@ -122,7 +119,11 @@ export const searchSessionsQuerySchema = z
   .strictObject({
     q: z.string().trim().min(1).max(100).optional(),
     category_id: repeatable(integerParam(1)).optional(),
-    date: z.iso.date().optional(),
+    // Year 0 is a valid ISO 8601 date, but Postgres has none.
+    date: z.iso
+      .date()
+      .refine((date) => !date.startsWith('0000'))
+      .optional(),
     time_from: timeOfDay.optional(),
     time_to: timeOfDay.optional(),
     max_distance_km: queryNumber(z.number().positive()).optional(),

@@ -150,9 +150,23 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGE"
 
+  # The tests that need a database, in three jobs with a local stack each, so
+  # that none takes long. `rules` is what has to hold for every route, table, job
+  # or sequence of steps (api/test/rules).
   db:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: db
+            e2e: --exclude 'test/rules/**'
+          - name: rules (walks)
+            e2e: test/rules/walks
+          - name: rules (others)
+            e2e: test/rules --exclude 'test/rules/walks*'
     steps:
       # Linux may give a download's outgoing connection one of the local stack's
       # ports (supabase/config.jsonc), and `supabase start` then fails with
@@ -211,15 +225,15 @@ jobs:
             echo "GOOGLE_MAPS_API_KEY=unused-in-ci"
             echo "FIREBASE_SERVICE_ACCOUNT=unused-in-ci"
           } > api/.env
-      - if: steps.paths.outputs.api != 'false'
+      - if: matrix.name == 'db' && steps.paths.outputs.api != 'false'
         name: Database types match the migrations
         run: |
           pnpm --filter api db:types
           git diff --exit-code -- api/src/database/database.types.ts
-      - if: steps.paths.outputs.api != 'false'
+      - if: matrix.name == 'db' && steps.paths.outputs.api != 'false'
         run: pnpm --filter api test:integration --sequence.seed=${{ github.run_number }}
       - if: steps.paths.outputs.api != 'false'
-        run: pnpm --filter api test:e2e --sequence.seed=${{ github.run_number }}
+        run: pnpm --filter api test:e2e --sequence.seed=${{ github.run_number }} ${{ matrix.e2e }}
 
   app-analyze:
     runs-on: ubuntu-latest

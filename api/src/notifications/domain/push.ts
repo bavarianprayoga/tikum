@@ -31,38 +31,62 @@ export abstract class PushSender {
    */
   abstract sendEach(
     messages: readonly PushMessage[],
-  ): Promise<(string | null)[]>;
+  ): Promise<(PushErrorCode | null)[]>;
 }
 
 /**
- * Codes after which a token is deleted (notifications.md § Delivery; FCM:
- * error codes, manage tokens).
+ * What each code the Admin SDK gives a failed message asks for
+ * (notifications.md § Delivery). Every code is listed: `FirebasePushSender`
+ * doesn't compile with one that isn't.
+ *
+ * - `unregister`: the token is deleted (FCM: error codes, manage tokens).
+ * - `retry`: the job fails, so pg-boss retries it. Internal errors, an
+ *   unavailable server, the quota errors (FCM's `QUOTA_EXCEEDED`, which the
+ *   Admin SDK reports as one of the two rate codes), and the codes the Admin
+ *   SDK reports for a message whose request got no response. Those are the
+ *   `app/network-…` ones, `messaging/unknown-error` once the HTTP/2 session
+ *   has an error, and `app/invalid-credential` when Google's token server
+ *   can't be reached. A revoked key gives the last one too: the retries then
+ *   fail as well, and Sentry has the error.
+ * - `report`: a retry wouldn't help.
  */
-const UNREGISTERED = new Set([
-  'messaging/registration-token-not-registered',
-  'messaging/invalid-registration-token',
-]);
+const OUTCOMES = {
+  'messaging/registration-token-not-registered': 'unregister',
+  'messaging/invalid-registration-token': 'unregister',
+  'messaging/internal-error': 'retry',
+  'messaging/server-unavailable': 'retry',
+  'messaging/message-rate-exceeded': 'retry',
+  'messaging/device-message-rate-exceeded': 'retry',
+  'messaging/unknown-error': 'retry',
+  'app/network-error': 'retry',
+  'app/network-timeout': 'retry',
+  'app/invalid-credential': 'retry',
+  'messaging/invalid-argument': 'report',
+  'messaging/invalid-recipient': 'report',
+  'messaging/invalid-payload': 'report',
+  'messaging/invalid-data-payload-key': 'report',
+  'messaging/payload-size-limit-exceeded': 'report',
+  'messaging/invalid-options': 'report',
+  'messaging/installation-id-not-registered': 'report',
+  'messaging/mismatched-credential': 'report',
+  'messaging/invalid-package-name': 'report',
+  'messaging/topics-message-rate-exceeded': 'report',
+  'messaging/topics-subscription-rate-exceeded': 'report',
+  'messaging/third-party-auth-error': 'report',
+  'messaging/too-many-topics': 'report',
+  'messaging/authentication-error': 'report',
+  'app/app-deleted': 'report',
+  'app/duplicate-app': 'report',
+  'app/invalid-argument': 'report',
+  'app/internal-error': 'report',
+  'app/invalid-app-name': 'report',
+  'app/invalid-app-options': 'report',
+  'app/no-app': 'report',
+  'app/unable-to-parse-response': 'report',
+} as const;
 
-/**
- * Codes that fail the job so pg-boss retries it: internal errors, an
- * unavailable server, the quota errors (FCM's `QUOTA_EXCEEDED`, which the
- * Admin SDK reports as one of the two rate codes), and the codes the Admin
- * SDK reports for a message whose request got no response. Those are the
- * `app/network-…` ones, `messaging/unknown-error` once the HTTP/2 session has
- * an error, and `app/invalid-credential` when Google's token server can't be
- * reached. A revoked key gives the last one too: the retries then fail as
- * well, and Sentry has the error.
- */
-const TRANSIENT = new Set([
-  'messaging/internal-error',
-  'messaging/server-unavailable',
-  'messaging/message-rate-exceeded',
-  'messaging/device-message-rate-exceeded',
-  'app/network-error',
-  'app/network-timeout',
-  'app/invalid-credential',
-  'messaging/unknown-error',
-]);
+/** `messaging/…` or `app/…`. */
+export type PushErrorCode = keyof typeof OUTCOMES;
 
 /**
  * What a send's codes ask for: the tokens to delete, the first transient
@@ -70,17 +94,22 @@ const TRANSIENT = new Set([
  */
 export function sendOutcome(
   messages: readonly PushMessage[],
-  codes: readonly (string | null)[],
+  codes: readonly (PushErrorCode | null)[],
 ): { unregistered: string[]; transient: string | null; other: string[] } {
+  const asks = codes.map((code) => code && OUTCOMES[code]);
   return {
     unregistered: messages
-      .filter((_, i) => UNREGISTERED.has(codes[i]!))
+      .filter((_, i) => asks[i] === 'unregister')
       .map((m) => m.token),
-    transient: codes.find((code) => TRANSIENT.has(code!)) ?? null,
-    other: [...new Set(codes)].filter(
-      (code): code is string =>
-        code !== null && !UNREGISTERED.has(code) && !TRANSIENT.has(code),
-    ),
+    transient: codes.find((_, i) => asks[i] === 'retry') ?? null,
+    other: [
+      ...new Set(
+        codes.filter(
+          (code, i) =>
+            code !== null && asks[i] !== 'unregister' && asks[i] !== 'retry',
+        ),
+      ),
+    ] as string[],
   };
 }
 

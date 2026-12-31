@@ -1,0 +1,7 @@
+diff --git a/supabase/migrations/99990101000000_replay.sql b/supabase/migrations/99990101000000_replay.sql
+new file mode 100644
+index 00000000..8be35cea
+--- /dev/null
++++ b/supabase/migrations/99990101000000_replay.sql
+@@ -0,0 +1 @@
++drop index public.user_interests_category_id_user_id_idx;
