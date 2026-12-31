@@ -75,6 +75,33 @@ flutter test --no-pub -j "$cores" --file-reporter "json:$report" "${@:3}" \
 # The rest is for CI: a run on a computer may leave files out with --name.
 [ -n "${CI:-}" ] || exit "$status"
 
+# Each failed test as an annotation on its line, with the command that runs it
+# and what went wrong, last because GitHub cuts a long message. It shows 10 per
+# step; the log has them all.
+jq -sr '
+  (map(select(.type == "suite").suite | {key: "\(.id)", value: .path}) | from_entries) as $suites
+  | (map(select(.type == "testStart").test | {key: "\(.id)", value: .}) | from_entries) as $tests
+  | map(select(.type == "print" or .type == "error"))
+  | group_by(.testID)[]
+  | (map(select(.type == "error").error)[0] // empty) as $error
+  | $tests["\(.[0].testID)"] as $test
+  | (map(.message // .stackTrace) | join("\n")) as $log
+  | if $test.name | startswith("loading ") then
+      # A compile error, which names its file itself.
+      {why: ($error | sub("^.*?testPath=\\S+ "; ""; "m") | rtrimstr(".") | rtrimstr("\n"))}
+      | . + ((.why | capture("(?<file>(test|lib)/[^ :]+\\.dart):(?<line>[0-9]+)")) // {file: "test"})
+    else
+      ($test.name | capture("^(?<file>test/\\S+_test\\.dart) (?<name>.*)"; "m"))
+        // {file: ($suites["\($test.suiteID)"] | sub(".*/app/(?=test/)"; "")), name: $test.name}
+      | .file as $file
+      | .line = ($log | split($file)[1:] | map(capture("^(:| | line )(?<line>[0-9]+)").line)[0])
+      | .why = (($log | capture("══╡[^\n]*\n(?<why>.*?)\n\n"; "m").why) // $error)
+    end
+  | (["cd app && flutter test", .file] + if .name and (.name | test("\\((setUp|tearDown)All\\)$") | not) then ["--plain-name", (.name | @sh)] else [] end | join(" ")) as $run
+  | ("\(.name // "Compile error")\nRun it: \($run)\n\(.why | rtrimstr("\n"))"
+      | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A")) as $text
+  | "::error file=app/\(.file),line=\(.line // 1)::\($text)"' "$report"
+
 # How long each file took, for tool/update-test-times.sh.
 jq -nr '
   reduce inputs as $e ({};
