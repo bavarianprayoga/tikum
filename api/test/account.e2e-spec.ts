@@ -1,3 +1,4 @@
+import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { sql, type Transaction } from 'kysely';
 import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -9,10 +10,11 @@ import {
   befriend,
   code,
   createSession,
-  createUser,
+  createAuthUser,
   db,
   invite,
   onboarded,
+  signIn,
   signUp,
   startApp,
   stopApp,
@@ -80,6 +82,46 @@ describe('Account (e2e)', () => {
         .patch('/v1/me', { name: 'X' })
         .expect(403)
         .expect(code('PROFILE_REQUIRED'));
+    });
+
+    // The tests' users never go through Auth (harness.ts), so this one does.
+    it("accepts Auth's own token, and signUp's user and token are like Auth's", async () => {
+      const real = await createAuthUser();
+      real.token = await signIn(real);
+      const made = await signUp();
+      await as(real).get('/v1/categories').expect(200);
+
+      expect(decodeProtectedHeader(made.token)).toEqual(
+        decodeProtectedHeader(real.token),
+      );
+      const theirs = decodeJwt(real.token);
+      const ours = decodeJwt(made.token);
+      expect(ours).toEqual({
+        ...theirs,
+        sub: made.id,
+        email: made.email,
+        iat: expect.any(Number),
+        exp: ours.iat! + theirs.exp! - theirs.iat!,
+        session_id: expect.any(String),
+        amr: [{ method: 'otp', timestamp: expect.any(Number) }],
+      });
+
+      // Every column but ids and times; `signIn` only changes times.
+      const rows = async ({ id, email }: TestUser) => {
+        const { rows } = await sql<{ rows: string }>`
+          select jsonb_build_array(to_jsonb(u), to_jsonb(i))::text as rows
+          from auth.users u join auth.identities i on i.user_id = u.id
+          where u.id = ${id}
+        `.execute(db);
+        return JSON.parse(
+          rows[0].rows.replaceAll(id, 'id').replaceAll(email, 'email'),
+          (key, value: unknown) => (key.endsWith('_at') ? undefined : value),
+        ) as [object, { id?: string }];
+      };
+      const [realUser, { id: _, ...realIdentity }] = await rows(real);
+      const [madeUser, { id: __, ...madeIdentity }] = await rows(made);
+      expect(madeUser).toEqual(realUser);
+      expect(madeIdentity).toEqual(realIdentity);
     });
 
     it('serves GET /categories without a profile', async () => {
@@ -874,7 +916,7 @@ describe('Account (e2e)', () => {
       confirmed: boolean,
       withoutPassword = false,
     ): Promise<string> {
-      const { id, email } = await createUser(undefined, confirmed);
+      const { id, email } = await createAuthUser(undefined, confirmed);
       if (withoutPassword)
         await sql`update auth.users set encrypted_password = '' where id = ${id}`.execute(
           db,
