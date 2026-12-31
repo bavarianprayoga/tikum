@@ -26,7 +26,7 @@ Stacked pull requests are fine for large features, but each one has to build, pa
 - Changes to the toolchain (package manager, framework major versions, linters, CI) go through their own pull request with a stated reason.
 - API: `pnpm --filter api format` (`bun fmt`, with `api/.prettierrc`), `pnpm --filter api lint` (`bun lint`, with `api/.oxlintrc.json`), `pnpm --filter api typecheck` (`bun check`, the tests too) and `pnpm --filter api layers` (dependency-cruiser, [architecture.md § Module layers](docs/backend/architecture.md#module-layers)) must be clean.
 - App: Flutter 3.50.1, the version CI pins. `dart format lib test` and `flutter analyze` must be clean. (`dart format .` crashes on Windows once `app/build` holds an APK build.)
-- Turn on the pre-push hook once per clone with `git config core.hooksPath .githooks`. It stops a push that would fail CI's formatting, lint, type, layer or unit test checks.
+- Turn on the git hooks once per clone with `git config core.hooksPath .githooks`. The pre-commit hook checks the format of the files you commit and lints the API's, without the rules that read other files; the pre-push hook stops a push that would fail CI's formatting, lint, type, layer or unit test checks.
 - `pnpm --filter api duplicates origin/main` (jscpd) lists code a branch copied inside `api/src`: 70 tokens or more, tests left out. The `api-duplicates` CI job runs it on every pull request. Share the code instead, or merge anyway when two copies are the better design: the job isn't a required check.
 
 ## Database changes

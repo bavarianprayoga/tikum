@@ -53,7 +53,7 @@ Run `flutter doctor` until the Flutter, Android toolchain and Android Studio che
 ## Local setup
 
 ```bash
-git config core.hooksPath .githooks             # once; runs CI's quick checks before each push
+git config core.hooksPath .githooks             # once; checks format on commit, CI's quick checks on push
 pnpm install                                    # API dependencies and the Supabase CLI
 echo '[]' > supabase/signing_keys.json         # once; gitignored, one key per developer
 pnpm exec supabase gen signing-key --algorithm ES256 --append
@@ -192,7 +192,7 @@ flutter test test/home_test.dart  # in app/: one file, while you work on it
 
 `tool/test-shard.sh` runs what a bare `flutter test` runs, for less than half the CPU time and 2 GB of disk writes instead of 28: `flutter test` compiles and starts every test file on its own.
 
-The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, types, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `git push --no-verify` skips it.
+The pre-commit hook ([.githooks/pre-commit](.githooks/pre-commit)) checks the format of the files a commit changes, and lints the API's with the rules that need only that file. The pre-push hook ([.githooks/pre-push](.githooks/pre-push)) runs the ones that need no database, on the parts a push changes: lint, types, layers, unit tests and formatting for `api/`, and analysis, formatting and import layers for `app/`. `--no-verify` skips either.
 
 Every `flutter test` run also writes its failures, in full, to `app/build/test-failures.txt`. Read that file instead of running the tests again to see them.
 
