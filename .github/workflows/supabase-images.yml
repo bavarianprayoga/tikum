@@ -1,10 +1,12 @@
 name: Supabase images
 
 # Packs the images `supabase start` runs into one archive in the cache, for the
-# jobs that start it: ci.yml's db, replay.yml and perf.yml's contract lock.
-# After an update of the Supabase CLI or of the runners' Docker, or once the
-# cache has dropped it; any other push finds the archive and stops. Without it
-# those jobs pull the images themselves. Not in ci.yml: deploy.sh takes only
+# jobs that start it: ci.yml's db, replay.yml and perf.yml's contract lock. With
+# them goes the database as Supabase's services set it up, without this
+# repository's migrations, which ci.yml and replay.yml apply themselves.
+# After an update of the Supabase CLI, its configuration or the runners' Docker,
+# or once the cache has dropped it; any other push finds the archive and stops.
+# Without it those jobs pull the images and set the database up themselves. Not in ci.yml: deploy.sh takes only
 # green runs of that, and a failure here says nothing about the commit.
 on:
   push:
@@ -43,20 +45,25 @@ jobs:
         with:
           node-version: 24
       - if: steps.archive.outputs.cache-hit != 'true'
-        name: Pull the images by starting Supabase
+        name: Pull the images and set up the database by starting Supabase
         run: |
           .github/docker-in-memory.sh
           corepack enable pnpm
           pnpm install --frozen-lockfile
           echo '[]' > supabase/signing_keys.json
           pnpm exec supabase gen signing-key --algorithm ES256 --append
+          # The jobs must not start on old migrations.
+          rm supabase/migrations/*.sql
           pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-          pnpm exec supabase stop --no-backup
+          # Keeps the volumes, which the next `supabase start` starts from.
+          pnpm exec supabase stop
           docker images --digests --no-trunc | sort >~/images
-          # Images only: the jobs must not start on an old database.
-          [ -z "$(docker ps -aq)$(docker volume ls -q)" ]
-      # Saved only after Docker has started from it with the same images: every
-      # job that reads a bad archive would fail until someone deletes it.
+          docker volume ls -q | sort | tee ~/volumes
+          [ -z "$(docker ps -aq)" ]
+          [ "$(cat ~/volumes)" = $'supabase_db_tikum\nsupabase_storage_tikum' ]
+      # Saved only after Docker has started from it with the same images and
+      # volumes, and Supabase on them: every job that reads a bad archive would
+      # fail until someone deletes it.
       - if: steps.archive.outputs.cache-hit != 'true'
         name: Pack them, and start Docker from the archive
         # With pipefail, which the default shell lacks.
@@ -67,6 +74,10 @@ jobs:
           sudo umount /var/lib/docker /var/lib/containerd
           .github/docker-in-memory.sh ~/supabase-images.tar.zst
           docker images --digests --no-trunc | sort | diff ~/images -
+          docker volume ls -q | sort | diff ~/volumes -
+          git checkout -- supabase/migrations
+          pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          pnpm exec supabase migration up --local
       - if: steps.archive.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:

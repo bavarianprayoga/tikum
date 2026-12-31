@@ -189,8 +189,9 @@ jobs:
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile
-      # Supabase's images, unpacked, from supabase-images.yml. The CLI pulls any
-      # that are missing.
+      # Supabase's images and its empty database, unpacked, from
+      # supabase-images.yml. Without them the CLI pulls the images and sets the
+      # database up.
       - if: steps.paths.outputs.api != 'false'
         id: images
         run: .github/supabase-images-key.sh >>"$GITHUB_OUTPUT"
@@ -209,11 +210,16 @@ jobs:
         run: |
           echo '[]' > supabase/signing_keys.json
           pnpm exec supabase gen signing-key --algorithm ES256 --append
-      # Applies the migrations. Only Postgres, Auth, Storage and the API
-      # gateway (SUPABASE_URL, JWKS) are needed by the tests.
+      # Only Postgres, Auth, Storage and the API gateway (SUPABASE_URL, JWKS)
+      # are needed by the tests.
       - if: steps.paths.outputs.api != 'false'
         name: Start Supabase
         run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      # `supabase start` applies them only to a database it has just created, not
+      # to the archive's.
+      - if: steps.paths.outputs.api != 'false'
+        name: Apply the migrations
+        run: pnpm exec supabase migration up --local
       - if: steps.paths.outputs.api != 'false'
         name: Write api/.env from the local stack
         run: |

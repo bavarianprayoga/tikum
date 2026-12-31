@@ -5,9 +5,9 @@
 # before the job's first docker command: the images the runner comes with are
 # gone afterwards.
 #
-# docker-in-memory.sh [<archive>]: starts with the images in the archive, if the
-# file exists (supabase-images.yml makes it). It's one zstd stream of unpacked
-# layers, and Docker pulls whatever it lacks as usual.
+# docker-in-memory.sh [<archive>]: starts with the images and volumes in the
+# archive, if the file exists (supabase-images.yml makes it). It's one zstd
+# stream of unpacked layers, and Docker pulls whatever it lacks as usual.
 set -euo pipefail
 
 sudo systemctl stop docker.socket docker containerd
