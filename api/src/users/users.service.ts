@@ -5,6 +5,7 @@ import { paginate } from '../common/pagination.js';
 import type { Database, Executor } from '../database/executor.js';
 import {
   JobScheduler,
+  type AccountWithdrawalData,
   type AuthUserDeleteData,
 } from '../jobs/job-scheduler.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -52,7 +53,8 @@ import {
 
 /**
  * Account use cases (docs/backend/api/me.md) and other users' profiles
- * (social.md). Also the handler of `auth-user-delete` (jobs.md).
+ * (social.md). Also the handler of `auth-user-delete` and
+ * `account-withdrawal` (jobs.md).
  */
 @Injectable()
 export class UsersService implements OnApplicationBootstrap {
@@ -76,6 +78,9 @@ export class UsersService implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     await this.jobs.work<AuthUserDeleteData>('auth-user-delete', (data) =>
       this.authAdmin.softDeleteUser(data.user_id),
+    );
+    await this.jobs.work<AccountWithdrawalData>('account-withdrawal', (data) =>
+      this.withdrawAgain(data.user_id),
     );
   }
 
@@ -177,6 +182,8 @@ export class UsersService implements OnApplicationBootstrap {
     const photo = profile.delete();
     await this.notifications.renameActor(trx, userId, profile.toState().name);
     await this.profiles.delete(trx, profile);
+    if (hosted === REMOVED)
+      await this.scheduler.withdrawAccountAgain(trx, userId);
     return photo;
   }
 
@@ -203,6 +210,21 @@ export class UsersService implements OnApplicationBootstrap {
     // Stops their pushes (social.md § Reviewing reports).
     await this.deviceTokens.deleteOthers(trx, userId, null);
     await this.participants.withdrawAccount(trx, userId, now, REMOVED);
+    await this.scheduler.withdrawAccountAgain(trx, userId);
+  }
+
+  /**
+   * `account-withdrawal` (jobs.md): a minute after a suspension or a ban,
+   * undoes what a request that `ProfileGuard` had let through just before
+   * committed just after: a session published, a spot taken, a device token.
+   * Not for someone unsuspended since.
+   */
+  withdrawAgain(userId: string): Promise<void> {
+    return this.db.transaction().execute(async (trx) => {
+      if (!(await this.profiles.lockBarred(trx, userId))) return;
+      await this.deviceTokens.deleteOthers(trx, userId, null);
+      await this.participants.withdrawAccount(trx, userId, new Date(), REMOVED);
+    });
   }
 
   /** `cli.ts unsuspend-user`: `false` when the user isn't suspended. */

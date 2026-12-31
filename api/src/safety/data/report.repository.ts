@@ -74,11 +74,14 @@ export class ReportRepository {
       .executeTakeFirst();
   }
 
-  /** A message's report keeps the message's text as it is now (`message_content`). */
-  async insert(db: Executor, report: Report): Promise<void> {
+  /**
+   * A message's report keeps the message's text as it is now
+   * (`message_content`). Returns the report's id.
+   */
+  async insert(db: Executor, report: Report): Promise<string> {
     const { reporterId, target, offenderId, reason, details, hideSession } =
       report.toState();
-    await db
+    const { id } = await db
       .insertInto('reports')
       .values({
         reporter_id: reporterId,
@@ -94,7 +97,9 @@ export class ReportRepository {
               >`(select content from messages where id = ${target.id}::uuid)`
             : null,
       })
-      .execute();
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return id;
   }
 
   /** A repeat report that hides the session, which the first one didn't have to. */

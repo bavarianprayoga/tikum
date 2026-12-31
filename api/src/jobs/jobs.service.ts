@@ -65,9 +65,9 @@ const DELIVERY_WORKERS = 5;
 const DELIVERY_WORK_OPTIONS = { pollingIntervalSeconds: 0.5 };
 
 /**
- * Session workers poll every 30 s: their jobs are due at a future instant,
- * which no NOTIFY announces, and a transition up to 30 s late is acceptable
- * (jobs.md § Setup).
+ * Session workers and `account-withdrawal`'s poll every 30 s: their jobs are
+ * due at a future instant, which no NOTIFY announces, and running up to 30 s
+ * late is acceptable (jobs.md § Setup).
  */
 const SESSION_WORK_OPTIONS = { pollingIntervalSeconds: 30 };
 
@@ -117,7 +117,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     // taken out of a policy keeps its old value. A job takes its queue's
     // options when it's inserted.
     for (const [names, options] of [
-      [SESSION_QUEUES, SESSION_QUEUE_OPTIONS],
+      [[...SESSION_QUEUES, 'account-withdrawal'], SESSION_QUEUE_OPTIONS],
       [DELIVERY_QUEUES, DELIVERY_QUEUE_OPTIONS],
       [['auth-user-delete'], AUTH_USER_DELETE_QUEUE_OPTIONS],
       [MAINTENANCE_QUEUES, MAINTENANCE_QUEUE_OPTIONS],
@@ -132,7 +132,7 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     await this.boss.schedule('storage-orphans', '0 3 * * *', null, { tz });
     await this.boss.schedule('session-overdue', '0 9 * * *', null, { tz });
     this.logger.log(
-      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES, 'auth-user-delete', ...MAINTENANCE_QUEUES].join(', ')}`,
+      `pg-boss started with ${[...SESSION_QUEUES, ...DELIVERY_QUEUES, 'auth-user-delete', 'account-withdrawal', ...MAINTENANCE_QUEUES].join(', ')}`,
     );
   }
 
@@ -153,14 +153,16 @@ export class JobsService implements OnModuleInit, BeforeApplicationShutdown {
     handler: (data: T) => Promise<void>,
   ): Promise<void> {
     const delivery = (DELIVERY_QUEUES as readonly string[]).includes(queue);
-    const session = (SESSION_QUEUES as readonly string[]).includes(queue);
+    const future =
+      (SESSION_QUEUES as readonly string[]).includes(queue) ||
+      queue === 'account-withdrawal';
     for (let i = 0; i < (delivery ? DELIVERY_WORKERS : 1); i++) {
       const workerId: string = await this.boss.work<T>(
         queue,
         {
           batchSize: 1,
           ...(delivery && DELIVERY_WORK_OPTIONS),
-          ...(session && SESSION_WORK_OPTIONS),
+          ...(future && SESSION_WORK_OPTIONS),
           ...(queue === 'session-overdue' && SESSION_OVERDUE_WORK_OPTIONS),
         },
         async ([job]) => {

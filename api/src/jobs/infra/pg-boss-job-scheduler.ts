@@ -3,12 +3,19 @@ import { fromKysely, PgBoss } from 'pg-boss';
 import type { Executor } from '../../database/executor.js';
 import {
   JobScheduler,
+  type AccountWithdrawalData,
   type AuthUserDeleteData,
   type ChatMessagePushData,
   type NotificationDeliveryData,
   type PublishedSessionJobs,
   type SessionQueue,
 } from '../job-scheduler.js';
+
+/**
+ * Longer than a request that `ProfileGuard` let through can take to commit:
+ * its calls to Storage and its statements end after 10 s each.
+ */
+const WITHDRAW_AGAIN_AFTER_SECONDS = 60;
 
 /**
  * `JobScheduler` on pg-boss. `upsert()` with a `singletonKey` moves the
@@ -110,6 +117,14 @@ export class PgBossJobScheduler extends JobScheduler {
       'auth-user-delete',
       { user_id: userId } satisfies AuthUserDeleteData,
       { db: fromKysely(db) },
+    );
+  }
+
+  async withdrawAccountAgain(db: Executor, userId: string): Promise<void> {
+    await this.boss.send(
+      'account-withdrawal',
+      { user_id: userId } satisfies AccountWithdrawalData,
+      { startAfter: WITHDRAW_AGAIN_AFTER_SECONDS, db: fromKysely(db) },
     );
   }
 }

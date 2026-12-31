@@ -1,6 +1,10 @@
+import { ConfigService } from '@nestjs/config';
+import { close, getClient } from '@sentry/nestjs';
 import { sql } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import type request from 'supertest';
+import { initErrorTracking } from '../src/common/error-tracking.js';
+import type { AppConfigService } from '../src/config/env.js';
 import type { Executor } from '../src/database/executor.js';
 import { SafetyService } from '../src/safety/safety.service.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
@@ -465,6 +469,61 @@ describe('Blocks and reports (e2e)', () => {
         { id: reports[0].id },
         { reason: 'wrong_category', details: null, hide_session: false },
       ]);
+    });
+
+    // A report used to wait until someone happened to run list-reports.
+    it('tells the team of a new report through Sentry, at most once a minute', async () => {
+      const caller = await onboarded();
+      const [first, second, third] = await Promise.all([
+        onboarded(),
+        onboarded(),
+        onboarded(),
+      ]);
+      const file = (user: TestUser) =>
+        as(caller)
+          .post('/v1/reports', {
+            user_id: user.id,
+            reason: 'harassment_or_unsafe_behaviour',
+            details: 'Followed me home.',
+          })
+          .expect(204);
+      // Port 9 of the loopback address: nothing is listening.
+      initErrorTracking(
+        new ConfigService({
+          SENTRY_DSN: 'http://key@127.0.0.1:9/1',
+        }) as AppConfigService,
+      );
+      const events: object[] = [];
+      getClient()!.on('beforeSendEvent', (event) => {
+        events.push({
+          message: event.exception!.values![0].value,
+          fingerprint: event.fingerprint,
+        });
+      });
+      const event = (id: string) => ({
+        message: `Report ${id} is waiting for review`,
+        fingerprint: ['report', id],
+      });
+
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        // Past the minute of the other tests' reports.
+        vi.setSystemTime(Date.now() + 2 * 60_000);
+        await file(first);
+        // A repeat isn't new, and the next one is within the minute.
+        await file(first);
+        await file(second);
+        vi.setSystemTime(Date.now() + 61_000);
+        await file(first);
+        await file(third);
+      } finally {
+        vi.useRealTimers();
+        await close(500);
+      }
+      const reports = await reportsOf(caller);
+      const idFor = (user: TestUser) =>
+        reports.find((r) => r.user_id === user.id)!.id;
+      expect(events).toEqual([event(idFor(first)), event(idFor(third))]);
     });
 
     it('hides the session on a repeat report, and a later one without it keeps it hidden', async () => {
@@ -1186,6 +1245,102 @@ describe('Blocks and reports (e2e)', () => {
         Date.now() + 50 * 365 * 24 * HOUR,
       );
       await as(offender).get('/v1/me').expect(401);
+    });
+
+    describe('requests ProfileGuard let through before the review commits', () => {
+      /**
+       * Reviews a report of a user while their requests to publish a session,
+       * join one and register a device token wait for `hold`, past the guard.
+       * They finish once the review has committed.
+       */
+      const reviewDuringRequests = async (
+        decision: Parameters<SafetyService['reviewReport']>[1],
+      ) => {
+        const offender = await onboarded({ name: 'Bima' });
+        const joined = await createSession(await onboarded());
+        const id = await fileReport(await onboarded(), {
+          user_id: offender.id,
+        });
+        const hosted = randomUUID();
+        const token = `token-${offender.id}`;
+        const other = await onboarded();
+        const hold = await db.startTransaction().execute();
+        let requests: Promise<unknown>;
+        try {
+          await hold
+            .insertInto('sessions')
+            .values({ id: hosted, host_id: other.id, status: 'draft' })
+            .execute();
+          await hold
+            .insertInto('device_tokens')
+            .values({ user_id: other.id, token })
+            .execute();
+          await sql`select 1 from sessions where id = ${joined.id} for update`.execute(
+            hold,
+          );
+          requests = Promise.all([
+            createSession(offender, { id: hosted }),
+            as(offender).post(`/v1/sessions/${joined.id}/join`).expect(200),
+            as(offender).put('/v1/me/device-token', { token }).expect(204),
+          ]);
+          await untilBlockedBy(hold, 3);
+          await expect(
+            safety.reviewReport(id, decision),
+          ).resolves.toMatchObject({ outcome: 'reviewed' });
+        } finally {
+          await hold.rollback().execute();
+        }
+        await requests;
+        const left = async () => ({
+          hosted: (await sessionRow(hosted)).status,
+          joined: await participation(joined.id, offender),
+          tokens: await db
+            .selectFrom('device_tokens')
+            .select('token')
+            .where('user_id', '=', offender.id)
+            .execute(),
+        });
+        // The review came too early for them.
+        await expect(left()).resolves.toEqual({
+          hosted: 'open',
+          joined: 'joined',
+          tokens: [{ token }],
+        });
+        return { offender, left };
+      };
+
+      it.each([
+        { type: 'suspend', days: 7 } as const,
+        { type: 'ban' } as const,
+      ])('$type: account-withdrawal undoes them', async (decision) => {
+        const { offender, left } = await reviewDuringRequests(decision);
+        const { rows: queued } = await sql<{ wait: number }>`
+          select extract(epoch from start_after - created_on)::int as wait
+          from pgboss.job
+          where name = 'account-withdrawal' and data->>'user_id' = ${offender.id}
+        `.execute(db);
+        expect(queued).toEqual([{ wait: 60 }]);
+
+        // Twice, as after a retry.
+        await usersService.withdrawAgain(offender.id);
+        await usersService.withdrawAgain(offender.id);
+        await expect(left()).resolves.toEqual({
+          hosted: 'cancelled',
+          joined: 'left',
+          tokens: [],
+        });
+      });
+
+      it('leaves someone unsuspended since alone', async () => {
+        const { offender, left } = await reviewDuringRequests({
+          type: 'suspend',
+          days: 7,
+        });
+        await usersService.unsuspend(offender.id);
+        const before = await left();
+        await usersService.withdrawAgain(offender.id);
+        await expect(left()).resolves.toEqual(before);
+      });
     });
 
     it('leaves a message its sender unsends meanwhile unsent', async () => {

@@ -302,8 +302,11 @@ async function deleteUsers(ids: string[]): Promise<void> {
   await sql`delete from auth.users where id = any(${ids}::uuid[])`.execute(db);
 }
 
-/** Waits until another connection is blocked by a lock `trx` holds. */
-export async function untilBlockedBy(trx: Executor): Promise<void> {
+/** Waits until `connections` others are blocked by locks `trx` holds. */
+export async function untilBlockedBy(
+  trx: Executor,
+  connections = 1,
+): Promise<void> {
   const { rows } = await sql<{
     pid: number;
   }>`select pg_backend_pid() as pid`.execute(trx);
@@ -312,7 +315,7 @@ export async function untilBlockedBy(trx: Executor): Promise<void> {
       await sql`select 1 from pg_stat_activity where ${rows[0].pid} = any(pg_blocking_pids(pid))`.execute(
         db,
       );
-    expect(blocked).not.toHaveLength(0);
+    expect(blocked.length).toBeGreaterThanOrEqual(connections);
   });
 }
 

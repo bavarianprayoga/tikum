@@ -138,7 +138,7 @@ api/src/
   database/                   Kysely provider, pg Pool, generated database.types.ts, Executor type
   common/                     DomainError, exception filter, pagination, time (Asia/Jakarta), zod helpers
   auth/                       JwtAuthGuard, ProfileGuard, @CurrentUser(), @Public(), @AllowWithoutProfile()
-  users/                      /me, GET /users (search), GET /users/{id}, interests, notification settings, device tokens, auth-user-delete
+  users/                      /me, GET /users (search), GET /users/{id}, interests, notification settings, device tokens, auth-user-delete, account-withdrawal
   friends/                    /friends, GET /users/suggestions
   safety/                     /blocks, /reports
   reference/                  /categories, /areas, /places (Google adapter)
@@ -318,6 +318,7 @@ With `SENTRY_DSN` set, the API sends unexpected errors to [Sentry](https://docs.
 - the FCM error codes a retry wouldn't help ([notifications.md § Delivery](notifications.md#delivery)), with the same limit;
 - pg-boss's `error` events, at most one a minute, because every worker's poll fails while the database is down;
 - sessions that no job finished, once a day ([jobs.md § session-overdue](jobs.md#session-overdue));
+- a new report from `POST /reports`, with only its id and at most one a minute: `list-reports` shows every pending one ([social.md § Reviewing reports](api/social.md#reviewing-reports));
 - an uncaught exception or unhandled rejection, before the process exits.
 
 Every other `DomainError` and Nest's `HttpException`s are answers, not failures, and aren't sent. That's why the filter calls `captureException` itself: Sentry's `@SentryExceptionCaptured()` decorator would send every `DomainError`.
