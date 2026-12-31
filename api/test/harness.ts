@@ -1,8 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { StorageClient } from '@supabase/storage-js';
+import { importJWK, SignJWT, type JWK } from 'jose';
 import { Kysely, sql, type Updateable } from 'kysely';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { PgBoss } from 'pg-boss';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -85,7 +87,7 @@ const auth = (method: string, path: string, body?: object) =>
   });
 
 /** Creates a user through the Auth admin API, not signed in. */
-export async function createUser(
+export async function createAuthUser(
   email = `e2e-${randomUUID()}@example.com`,
   confirmed = true,
 ): Promise<TestUser> {
@@ -94,27 +96,88 @@ export async function createUser(
     password_hash: PASSWORD_HASH,
     email_confirm: confirmed,
   }).then((r) => r.json())) as { id: string };
+  return track(id, email);
+}
+
+/** Signs a user in through Auth, with a magic link; returns the access token. */
+export async function signIn({ email }: TestUser): Promise<string> {
+  const link = (await auth('POST', 'admin/generate_link', {
+    type: 'magiclink',
+    email,
+  }).then((r) => r.json())) as { hashed_token: string };
+  const session = (await auth('POST', 'verify', {
+    type: 'magiclink',
+    token_hash: link.hashed_token,
+  }).then((r) => r.json())) as { access_token: string };
+  return session.access_token;
+}
+
+function track(id: string, email: string): TestUser {
   const user = { id, email, username: `u${id.slice(0, 8)}`, token: '' };
   users.push(user);
   return user;
 }
 
 /**
- * A confirmed, signed-in user without a profile. Through a magic link, which
- * gives the session a password would: checking a password costs Auth another
- * 180 ms of CPU, and the suite signs in about 700 users.
+ * The rows `createAuthUser` leaves, inserted directly: the suite makes about
+ * 700 users, and Auth takes three requests to create one and sign it in.
+ * account.e2e-spec.ts compares the rows and the token with Auth's own.
  */
+export async function createUser(
+  email = `e2e-${randomUUID()}@example.com`,
+): Promise<TestUser> {
+  const id = randomUUID();
+  await sql`
+    with created as (
+      insert into auth.users (instance_id, id, aud, role, email,
+        encrypted_password, email_confirmed_at, confirmation_token,
+        recovery_token, email_change_token_new, email_change,
+        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+      values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated',
+        'authenticated', ${email}, ${PASSWORD_HASH}, now(), '', '', '', '',
+        '{"provider": "email", "providers": ["email"]}',
+        '{"email_verified": true}', now(), now())
+      returning id, email
+    )
+    insert into auth.identities (provider_id, user_id, identity_data, provider,
+      last_sign_in_at, created_at, updated_at)
+    select id, id, jsonb_build_object('sub', id, 'email', email,
+      'email_verified', false, 'phone_verified', false), 'email', now(), now(), now()
+    from created
+  `.execute(db);
+  return track(id, email);
+}
+
+/** The key the local Auth signs with (docs/backend/architecture.md § Local signing keys). */
+const [{ key_ops: _, use: __, ...signingKey }] = JSON.parse(
+  readFileSync(
+    new URL('../../supabase/signing_keys.json', import.meta.url),
+    'utf8',
+  ),
+) as [JWK];
+
+/** A confirmed, signed-in user without a profile, with a token like Auth's. */
 export async function signUp(email?: string): Promise<TestUser> {
   const user = await createUser(email);
-  const link = (await auth('POST', 'admin/generate_link', {
-    type: 'magiclink',
+  user.token = await new SignJWT({
     email: user.email,
-  }).then((r) => r.json())) as { hashed_token: string };
-  const session = (await auth('POST', 'verify', {
-    type: 'magiclink',
-    token_hash: link.hashed_token,
-  }).then((r) => r.json())) as { access_token: string };
-  return Object.assign(user, { token: session.access_token });
+    phone: '',
+    app_metadata: { provider: 'email', providers: ['email'] },
+    user_metadata: { email_verified: true },
+    role: 'authenticated',
+    aal: 'aal1',
+    amr: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) }],
+    session_id: randomUUID(),
+    is_anonymous: false,
+  })
+    .setProtectedHeader({ alg: 'ES256', kid: signingKey.kid, typ: 'JWT' })
+    .setIssuer(`${SUPABASE_URL}/auth/v1`)
+    .setSubject(user.id)
+    .setAudience('authenticated')
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(await importJWK(signingKey, 'ES256'));
+  return user;
 }
 
 /** A signed-in user who finished onboarding. */
@@ -236,8 +299,7 @@ async function deleteUsers(ids: string[]): Promise<void> {
     .deleteFrom('notification_settings')
     .where('user_id', 'in', ids)
     .execute();
-  for (const id of ids)
-    expect((await auth('DELETE', `admin/users/${id}`)).ok).toBe(true);
+  await sql`delete from auth.users where id = any(${ids}::uuid[])`.execute(db);
 }
 
 /** Waits until another connection is blocked by a lock `trx` holds. */
