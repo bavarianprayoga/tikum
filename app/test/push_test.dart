@@ -453,6 +453,8 @@ void main() {
       );
       addTearDown(container.dispose);
       final push = container.read(pushServiceProvider)!;
+      // Or it would listen to the taps of later tests.
+      addTearDown(push.stop);
       await push.askPermissionInOnboarding(ask: false);
       await _start(push);
       return container;

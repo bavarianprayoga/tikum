@@ -9,8 +9,9 @@
 # the main() of the tests it holds.
 #
 # A test that passes alone and fails here depends on something an earlier file
-# left behind: set it in that test, and put it back with addTearDown. To look
-# for such tests, add --test-randomize-ordering-seed=random.
+# left behind: set it in that test, and put it back with addTearDown. CI tests
+# in another order in every run. To repeat a run's order, add the option its log
+# names: --test-randomize-ordering-seed=<seed>.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
