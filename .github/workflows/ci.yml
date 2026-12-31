@@ -25,6 +25,10 @@ concurrency:
 # Every run tests in another order, so that a test that needs an earlier one
 # shows. The run's number is the seed: running a failed job again repeats its
 # order.
+#
+# timeout-minutes is each job's budget, about three times what it usually takes
+# and enough for a run with empty caches: a job that has become that slow fails
+# instead of slowing everyone down.
 jobs:
   # `api`, `docker` and `db` are required checks. They run for every pull request
   # and look for themselves (.github/api-changed.sh) whether it can affect the
@@ -33,7 +37,7 @@ jobs:
   # passed, and pulls the image of that commit.
   api:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,7 +97,7 @@ jobs:
   api-duplicates:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,7 +119,7 @@ jobs:
   # push to main it goes to GHCR, tagged with the commit, for deploy/deploy.sh.
   docker:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 3
     permissions:
       contents: read
       packages: write
@@ -149,7 +153,7 @@ jobs:
 
   db:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 3
     steps:
       # Linux may give a download's outgoing connection one of the local stack's
       # ports (supabase/config.jsonc), and `supabase start` then fails with
@@ -206,7 +210,7 @@ jobs:
 
   app-analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     defaults:
       run:
         working-directory: app
@@ -237,7 +241,7 @@ jobs:
   # request waits for the slowest.
   app-test:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 3
     strategy:
       fail-fast: false
       matrix:
@@ -279,7 +283,7 @@ jobs:
     needs: [app-analyze, app-test]
     if: always()
     runs-on: ubuntu-slim
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
       - env:
           RESULTS: ${{ needs.app-analyze.result }} ${{ needs.app-test.result }}
