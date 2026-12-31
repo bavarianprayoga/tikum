@@ -1,6 +1,6 @@
 # Bugs
 
-Every bug the API has fixed, put back into today's code to see whether CI goes red. The list is [api/replay/bugs.jsonl](api/replay/bugs.jsonl), the method is [api/replay/README.md](api/replay/README.md). Measured on 31 December 2026 at `8e3ef670`.
+Every bug the API has fixed, put back into today's code to see whether CI goes red. The list is [api/replay/bugs.jsonl](api/replay/bugs.jsonl), the method is [api/replay/README.md](api/replay/README.md). Measured on 31 December 2026 at `8e3ef670`; the "after" replay was repeated, and CI time measured, at `8f0327d6`, with the faster CI and tests in random order.
 
 ## Result
 
@@ -14,8 +14,8 @@ Every bug the API has fixed, put back into today's code to see whether CI goes r
 | Holdout: … caught by a check other than the fix's own test | 0 of 19 | **1 of 19 (5%)** |
 | Live bugs found on `main` | | 2, one fixed |
 | Good changes blocked, last 100 merged commits | | 0 |
-| CI time, pull request that changes only the API | 77 s | 79 s |
-| CI time, everything | 104 s | 104 s |
+| CI time, pull request that changes only the API | 72 s | 73 s |
+| CI time, everything | 74 s | 74 s |
 
 A test is the fix's own when the pull request that fixed the bug added or changed it. Most fixes came with one, so the first row was high from the start and says little about the next bug. The second row was the target: 90%.
 
@@ -23,11 +23,11 @@ The new checks were written with the 75 bugs in view, so the 97% shows that thes
 
 **Bugs found:** 98 in the git history, issues and postmortems of `api/` and `supabase/`, so no sample was needed. 94 can be replayed; four have no code left to break ([bugs.jsonl](api/replay/bugs.jsonl), `dropped`).
 
-**Holdout:** the newest 20 bugs, fixed on or after 24 December 2026, of which 19 can be replayed. A separate agent wrote their patches, and only totals were read until the final score; after it the walks were only made faster. The bugs have since joined the nightly replay, so they can't serve as a holdout again: the next one is the bugs fixed after 31 December 2026.
+**Holdout:** the newest 20 bugs, fixed on or after 24 December 2026, of which 19 can be replayed. A separate agent wrote their patches, and only totals were read until the final score; after it the walks were only made faster and the outage tests independent of their order. The bugs have since joined the nightly replay, so they can't serve as a holdout again: the next one is the bugs fixed after 31 December 2026.
 
 **Last 100 merged commits:** 43 of them change the API. The rule tests ran on each of those with its own migrations.
 
-**CI time:** the mean of six runs of the same commit, with and without the two new `rules` jobs, which add about two minutes of runner time.
+**CI time:** the mean of six runs, with and without the two new `rules` jobs, which add just under two minutes of runner time.
 
 ## What the checks cover
 
