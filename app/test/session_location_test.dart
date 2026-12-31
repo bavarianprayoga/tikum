@@ -51,14 +51,33 @@ void main() {
   ) async {
     final launcher = await _pumpDetail(tester, 's19');
 
-    final address = find.textContaining(
-      'Jl. Kebayoran Lama Raya No. 88, Kebayoran Lama',
-    );
+    final address = find.textContaining('Jl. Kebayoran Lama Raya No. 88');
     expect(address, findsOneWidget);
     await tester.ensureVisible(address);
     await tester.tap(address);
     await tester.pumpAndSettle();
     expect(launcher.launched.single, contains('query=Seduh+Lab'));
+  });
+
+  test("the venue names the kecamatan and city once, in Google's "
+      'address too', () async {
+    final json = asJson(await fileBackedApi().get('/sessions/s4'));
+    for (final (address, street) in const [
+      (
+        'Jl. Scientia Boulevard No.1, Curug Sangereng, Kec. Klp. Dua, '
+            'Kabupaten Tangerang, Banten 15810, Indonesia',
+        'Jl. Scientia Boulevard No.1, Curug Sangereng\n',
+      ),
+      ('Jl. Scientia Boulevard, Kelapa Dua', 'Jl. Scientia Boulevard\n'),
+      ('Kec. Klp. Dua, Kabupaten Tangerang, Banten 15810', ''),
+    ]) {
+      final session = Session.fromJson({...json, 'address': address});
+      final row = sessionLocationRow(
+        session,
+        areaLine: session.area.nameWithCity,
+      );
+      expect(row.detail, startsWith('${street}Kelapa Dua, Tangerang Regency'));
+    }
   });
 
   test('mapsUri: a searched place and a dropped pin', () async {

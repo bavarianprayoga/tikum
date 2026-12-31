@@ -205,7 +205,7 @@ class SessionPickerField extends StatelessWidget {
               ? TikumColors.alert
               : flashing
               ? TikumChangeFlash.tintOf(context)
-              : colors.border,
+              : colors.inkSubtle,
         ),
       ),
       child: Row(

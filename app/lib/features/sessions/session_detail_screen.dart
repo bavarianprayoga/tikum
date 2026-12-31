@@ -475,6 +475,7 @@ class _SessionDetailBody extends ConsumerWidget {
             child: TikumTextButton(
               label: 'Report host',
               icon: TikumIcons.flag,
+              flush: true,
               tone: TikumTone.alert,
               onPressed: () => showReportSheet(
                 context,
@@ -532,10 +533,7 @@ class _SessionDetailBody extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TikumSectionTitle(
-              "Who's going",
-              count: '${s.takenCount}/${s.maxParticipants}',
-            ),
+            const TikumSectionTitle("Who's going"),
             Row(
               children: [
                 Expanded(

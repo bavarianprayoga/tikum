@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     globals: true,
     include: ['**/*.e2e-spec.ts'],
+    // As in vitest.config.ts.
+    sequence: { shuffle: { tests: true } },
     // Each file boots the API with two pools of up to 10 connections (the
     // pg-boss workers poll every queue, 5 per delivery queue, so both fill).
     // Local Supabase allows 100 and its own services hold about 40 once

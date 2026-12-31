@@ -369,13 +369,15 @@ CI (`.github/workflows/ci.yml`):
 
 | Job | Steps |
 | --- | --- |
-| `api` | Lint, unit tests, build, Prettier check (`format:check`), OpenAPI document check. On a pull request, reports breaking changes to the document against the base branch ([OpenAPI](#openapi)) |
+| `api` | Side by side: lint, types (the tests' too), module layers, unit tests, format (`format:check`), build and OpenAPI document check. On a pull request, reports breaking changes to the document against the base branch ([OpenAPI](#openapi)) |
 | `docker` | Builds the deployed image (`api/Dockerfile`) on an arm64 runner, like the server. On a push to `main`, pushes it to GHCR tagged with the commit, for the deploy ([README § API image (deployment)](../../README.md#api-image-deployment)) |
 | `db` | Reserves the local stack's ports, so that no outgoing connection takes one before Supabase starts, moves Docker's storage into memory (`.github/docker-in-memory.sh`), because unpacking the images waits for the runner's disk, generates a throwaway ES256 signing key, `supabase start` without the services the tests don't use (Realtime, imgproxy, PostgREST, Studio, …; Storage runs for the upload tests), writes `api/.env` from `supabase status -o env`, regenerates the database types and fails on a diff, runs integration and end-to-end tests. The CLI comes from the workspace's `supabase` dev dependency, so [supabase/setup-cli](https://github.com/supabase/setup-cli) isn't needed ([Supabase: managing environments](https://supabase.com/docs/guides/deployment/managing-environments)). |
-| `rules (walks)`, `rules (others)` | The rule tests in two halves, beside `db` with local stacks of their own |
-| `app` | Passes when `app-analyze` (`flutter analyze`, `dart format` check) and `app-test` (`flutter test`, the test files split over four runners, several to a process: `app/tool/test-shard.sh`) pass, on the pinned Flutter version (3.50.1). On a pull request that changes nothing in `app/`, `ci.yml` or `.github/actions/`, the first is skipped and the second stops after the checkout (`.github/app-changed.sh`) |
+| `rules (walks)`, `rules (others)` | The rule tests in two halves, beside `db` with a local stack each |
+| `app` | Passes when `app-analyze` (`flutter analyze`, `dart format` check) and `app-test` (`flutter test`, the test files split over six arm64 runners by the time each takes, several to a process: `app/tool/test-shard.sh`) pass, on the pinned Flutter version (3.50.1). On a pull request that changes nothing in `app/`, `ci.yml` or `.github/actions/`, both stop after the checkout (`.github/app-changed.sh`) |
 
-A pull request that changes only `app/`, Markdown and `docs/` skips `api` and `docker`, and its `db` and `rules` stop after the checkout (`.github/api-changed.sh`), unless the change is in `docs/backend/api`, which the unit tests read. A push to `main` runs every job.
+On a pull request that changes only `app/`, Markdown and `docs/`, the API's jobs stop after the checkout (`.github/api-changed.sh`), unless the change is in `docs/backend/api`, which the unit tests read. A push to `main` runs every job, and so does a pull request into any other branch: when it is moved to `main`, it brings that branch's changes along but keeps the checks it already has.
+
+`db` and `rules` start Docker with Supabase's images from an archive in the cache. `.github/workflows/supabase-images.yml` packs it on `main` when the CLI's version, Docker's or `.github/docker-in-memory.sh` has changed, or the cache has dropped it. Without the archive, the CLI pulls the images.
 
 Every night `.github/workflows/replay.yml` puts each bug the API has fixed back into the code of `main`, one at a time, and fails when a check that caught it no longer does ([api/replay/README.md](../../api/replay/README.md)).
 
@@ -390,7 +392,7 @@ Every presenter, and every handler that builds a response inline, returns `z.inf
 The document is committed as [docs/backend/api/openapi.json](api/openapi.json), so every contract change shows up in a pull request's diff. `pnpm --filter api openapi` regenerates it (`src/openapi.ts`): the script creates the Nest application without initialising it, so no database or Supabase project is needed, and passes placeholders for the environment, which the document doesn't depend on. CI checks it in two steps:
 
 - The `api` job regenerates the document and fails when it differs from the committed one, like the database types check in `db`.
-- On a pull request, [oasdiff](https://github.com/oasdiff/oasdiff) compares the base branch's document with the pull request's and reports breaking changes (a removed route, a parameter that became required, a narrower request schema, a removed or retyped response field) as annotations ([oasdiff-action](https://github.com/oasdiff/oasdiff-action)). They don't fail the job, because contract changes are deliberate and documented first. `review: false` keeps both documents in CI.
+- On a pull request, [oasdiff](https://github.com/oasdiff/oasdiff) compares the base branch's document with the pull request's and reports breaking changes (a removed route, a parameter that became required, a narrower request schema, a removed or retyped response field) as annotations. They don't fail the job, because contract changes are deliberate and documented first.
 
 The check covers routes, parameters, request bodies, status codes and success response bodies.
 

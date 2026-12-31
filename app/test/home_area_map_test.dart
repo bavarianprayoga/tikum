@@ -42,6 +42,6 @@ void main() {
         .read(meProvider)
         .value!;
     expect(me.homeDistrict?.code, area.districtCode);
-    expect(find.text(label), findsOneWidget);
+    expect(find.text(area.district), findsOneWidget);
   });
 }

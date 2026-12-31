@@ -109,7 +109,7 @@ class _TikumTextFieldState extends State<TikumTextField> {
       borderColor = context.colors.ink;
       borderWidth = 1.5;
     } else {
-      borderColor = context.colors.border;
+      borderColor = context.colors.inkSubtle;
       borderWidth = 1;
     }
 

@@ -2,12 +2,12 @@
 
 ## Branches and pull requests
 
-`main` is protected: changes land through pull requests that pass CI (`api`, `docker`, `db` and `app` jobs) and CodeQL. No approving review is required. Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
+`main` is protected: changes land through pull requests that pass CI (`api`, `docker`, `db`, `rules` and `app` jobs) and CodeQL. No approving review is required. Force-pushes and deletion of `main` are blocked. Repository admins can bypass these rules.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull && git switch -c <type>/<short-name>`.
 2. Branch prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `test/`.
 3. Keep a pull request to one concern. A pull request that changes the API contract updates [docs/backend/api](docs/backend/api/README.md) in the same pull request, including `openapi.json` there: regenerate it with `pnpm --filter api openapi`. A changed response shape also changes the route's zod response schema (next to the presenter, or in the module's `.schemas.ts`): `nest build` fails when a presenter disagrees with its schema, and the end-to-end tests fail when a response body does. The `api` CI job fails when it's out of date and annotates the pull request with the breaking changes it finds. Its unit tests fail when the endpoint index or `objects.md` disagrees with `openapi.json`.
-4. A pull request that touches `api/` or `supabase/` also runs the `perf` check ([api/perf/README.md § CI](api/perf/README.md#ci)). It fails when a recorded API response changes (the contract lock). With the `perf` label, which belongs on a pull request that changes a query or a hot path, it also compares the load against the base (about 16 min) and fails when an endpoint's p99 gets worse than its base's by more than the CI noise floor and 5%. Recorded responses are never re-recorded wholesale: an intended response change re-records only its own cases with `api/perf/contract.sh record --replace '<case name>'`, and commits the updated `api/perf/contract/snapshots.json` in a commit of its own for review.
+4. A pull request that can affect the API also runs the `perf` check ([api/perf/README.md § CI](api/perf/README.md#ci)). It fails when a recorded API response changes (the contract lock). With the `perf` label, which belongs on a pull request that changes a query or a hot path, it also compares the load against the base (about 16 min) and fails when an endpoint's p99 gets worse than its base's by more than the CI noise floor and 5%. Recorded responses are never re-recorded wholesale: an intended response change re-records only its own cases with `api/perf/contract.sh record --replace '<case name>'`, and commits the updated `api/perf/contract/snapshots.json` in a commit of its own for review.
 5. Rebase on `main` before requesting review if `main` has moved. Delete the branch after merging.
 
 Stacked pull requests are fine for large features, but each one has to build, pass CI and be reviewable on its own.
@@ -24,9 +24,9 @@ Stacked pull requests are fine for large features, but each one has to build, pa
 
 - pnpm is the only package manager. Don't commit `package-lock.json` or `yarn.lock`. Add dependencies with `pnpm --filter <package> add <dep>`.
 - Changes to the toolchain (package manager, framework major versions, linters, CI) go through their own pull request with a stated reason.
-- API: `pnpm --filter api format` (Prettier), `pnpm --filter api lint` (oxlint) and `pnpm --filter api layers` (dependency-cruiser, [architecture.md § Module layers](docs/backend/architecture.md#module-layers)) must be clean.
+- API: `pnpm --filter api format` (`bun fmt`, with `api/.prettierrc`), `pnpm --filter api lint` (`bun lint`, with `api/.oxlintrc.json`), `pnpm --filter api typecheck` (`bun check`, the tests too) and `pnpm --filter api layers` (dependency-cruiser, [architecture.md § Module layers](docs/backend/architecture.md#module-layers)) must be clean.
 - App: Flutter 3.50.1, the version CI pins. `dart format lib test` and `flutter analyze` must be clean. (`dart format .` crashes on Windows once `app/build` holds an APK build.)
-- Turn on the pre-push hook once per clone with `git config core.hooksPath .githooks`. It stops a push that would fail CI's formatting, lint, layer or unit test checks.
+- Turn on the git hooks once per clone with `git config core.hooksPath .githooks`. The pre-commit hook checks the format of the files you commit and lints the API's, without the rules that read other files; the pre-push hook stops a push that would fail CI's formatting, lint, type, layer or unit test checks.
 - `pnpm --filter api duplicates origin/main` (jscpd) lists code a branch copied inside `api/src`: 70 tokens or more, tests left out. The `api-duplicates` CI job runs it on every pull request. Share the code instead, or merge anyway when two copies are the better design: the job isn't a required check.
 
 ## Database changes

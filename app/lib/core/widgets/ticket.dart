@@ -317,7 +317,7 @@ class _TikumSlotMeterState extends State<TikumSlotMeter>
               children: [
                 if (widget.showIcon) ...[
                   const TikumIcon(TikumIcons.user, size: 14),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: TikumSpace.xs),
                 ],
                 _piece(
                   context,
@@ -760,7 +760,7 @@ class _IconText extends StatelessWidget {
             color: iconColor ?? context.colors.inkMuted,
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: TikumSpace.xs),
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
@@ -875,9 +875,7 @@ class TikumSessionCard extends StatelessWidget {
                     // Under the venue's text. A long area is cut short, the
                     // distance never.
                     Padding(
-                      padding: const EdgeInsets.only(
-                        left: TikumSpace.lg + TikumSpace.xs,
-                      ),
+                      padding: const EdgeInsets.only(left: 14 + TikumSpace.xs),
                       child: Row(
                         children: [
                           Flexible(
@@ -1522,73 +1520,77 @@ class TikumSessionListRow extends StatelessWidget {
 
     final children = <Widget>[];
     if (showMeter) {
-      // Scales down instead of overflowing when the reserved label and fee
-      // do not fit next to the holes (narrow screens, large text).
+      // Scales down only when the row is too narrow for the meter alone.
       children.add(
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: TikumSlotMeter(
-              heroTag: heroTag,
-              filled: filled,
-              max: max,
-              small: true,
-              reservedLabel: reservedLabel,
-            ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: TikumSlotMeter(
+            heroTag: heroTag,
+            filled: filled,
+            max: max,
+            small: true,
           ),
         ),
       );
+      if (reservedLabel case final reserved?) {
+        children.add(
+          Text(
+            reserved,
+            style: TikumText.mono11.copyWith(color: context.colors.inkMuted),
+          ),
+        );
+      }
     }
     if (showFee) {
-      if (children.isNotEmpty) children.add(const SizedBox(width: 10));
       children.add(
-        Flexible(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Opacity(
-                opacity: 0.7,
-                child: TikumIcon(TikumIcons.coins, size: 14),
-              ),
-              const SizedBox(width: 4),
-              // A price too wide for large text shrinks to fit.
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: _piece(
-                    context,
-                    heroTag,
-                    'price',
-                    Text(
-                      feeLabel!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TikumText.body12Medium,
-                    ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Opacity(
+              opacity: 0.7,
+              child: TikumIcon(TikumIcons.coins, size: 14),
+            ),
+            const SizedBox(width: TikumSpace.xs),
+            // A price too wide for large text shrinks to fit.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: _piece(
+                  context,
+                  heroTag,
+                  'price',
+                  Text(
+                    feeLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TikumText.body12Medium,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }
     if (note != null) {
-      if (children.isNotEmpty) children.add(const SizedBox(width: 10));
       children.add(
-        Flexible(
-          child: Text(
-            note!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: noteStyle,
-          ),
+        Text(
+          note!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: noteStyle,
         ),
       );
     }
-    return Row(children: children);
+    // What doesn't fit beside the spots goes on the next line at full size.
+    return Wrap(
+      spacing: TikumSpace.md,
+      runSpacing: TikumSpace.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: children,
+    );
   }
 
   @override
