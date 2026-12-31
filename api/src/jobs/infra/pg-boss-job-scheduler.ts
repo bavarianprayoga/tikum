@@ -120,10 +120,14 @@ export class PgBossJobScheduler extends JobScheduler {
     );
   }
 
-  async withdrawAccountAgain(db: Executor, userId: string): Promise<void> {
+  async withdrawAccountAgain(
+    db: Executor,
+    userId: string,
+    hosted: AccountWithdrawalData['hosted'],
+  ): Promise<void> {
     await this.boss.send(
       'account-withdrawal',
-      { user_id: userId } satisfies AccountWithdrawalData,
+      { user_id: userId, hosted } satisfies AccountWithdrawalData,
       { startAfter: WITHDRAW_AGAIN_AFTER_SECONDS, db: fromKysely(db) },
     );
   }

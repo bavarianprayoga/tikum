@@ -80,7 +80,7 @@ export class UsersService implements OnApplicationBootstrap {
       this.authAdmin.softDeleteUser(data.user_id),
     );
     await this.jobs.work<AccountWithdrawalData>('account-withdrawal', (data) =>
-      this.withdrawAgain(data.user_id),
+      this.withdrawAgain(data),
     );
   }
 
@@ -182,8 +182,7 @@ export class UsersService implements OnApplicationBootstrap {
     const photo = profile.delete();
     await this.notifications.renameActor(trx, userId, profile.toState().name);
     await this.profiles.delete(trx, profile);
-    if (hosted === REMOVED)
-      await this.scheduler.withdrawAccountAgain(trx, userId);
+    await this.scheduler.withdrawAccountAgain(trx, userId, hosted);
     return photo;
   }
 
@@ -210,20 +209,20 @@ export class UsersService implements OnApplicationBootstrap {
     // Stops their pushes (social.md § Reviewing reports).
     await this.deviceTokens.deleteOthers(trx, userId, null);
     await this.participants.withdrawAccount(trx, userId, now, REMOVED);
-    await this.scheduler.withdrawAccountAgain(trx, userId);
+    await this.scheduler.withdrawAccountAgain(trx, userId, REMOVED);
   }
 
   /**
-   * `account-withdrawal` (jobs.md): a minute after a suspension or a ban,
-   * undoes what a request that `ProfileGuard` had let through just before
-   * committed just after: a session published, a spot taken, a device token.
-   * Not for someone unsuspended since.
+   * `account-withdrawal` (jobs.md): a minute after a suspension, a ban or
+   * `DELETE /me`, undoes what a request that `ProfileGuard` had let through
+   * just before committed just after: a session published, a spot taken, a
+   * device token. Not for someone unsuspended since.
    */
-  withdrawAgain(userId: string): Promise<void> {
+  withdrawAgain({ user_id, hosted }: AccountWithdrawalData): Promise<void> {
     return this.db.transaction().execute(async (trx) => {
-      if (!(await this.profiles.lockBarred(trx, userId))) return;
-      await this.deviceTokens.deleteOthers(trx, userId, null);
-      await this.participants.withdrawAccount(trx, userId, new Date(), REMOVED);
+      if (!(await this.profiles.lockBarred(trx, user_id))) return;
+      await this.deviceTokens.deleteOthers(trx, user_id, null);
+      await this.participants.withdrawAccount(trx, user_id, new Date(), hosted);
     });
   }
 

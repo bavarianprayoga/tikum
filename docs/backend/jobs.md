@@ -93,7 +93,7 @@ await boss.upsert('session-confirmation-deadline', { session_id, expected_at: de
 | [`notification-delivery`](#notification-delivery) | Every insert of a notification whose type is pushed | Immediately | Push (FCM) for one notification |
 | [`chat-message-push`](#chat-message-push) | Every text message insert (not system messages) | Immediately | Push to room members who don't have it muted or archived |
 | [`auth-user-delete`](#auth-user-delete) | `DELETE /me` | Immediately | Soft-delete the Auth user |
-| [`account-withdrawal`](#account-withdrawal) | `review-report … suspend` and `… ban` | 60 s later | Withdraw the user again, from what a request running meanwhile left |
+| [`account-withdrawal`](#account-withdrawal) | `review-report … suspend` and `… ban`, `DELETE /me` | 60 s later | Withdraw the user again, from what a request running meanwhile left |
 | [`storage-orphans`](#storage-orphans) | `boss.schedule` (cron) | Daily, 03:00 Asia/Jakarta | Remove unreferenced uploads |
 | [`session-overdue`](#session-overdue) | `boss.schedule` (cron) | Daily, 09:00 Asia/Jakarta | Tell Sentry about sessions that no job finished |
 
@@ -200,9 +200,9 @@ Created in `DELETE /me`'s transaction, data `{ user_id }` ([me.md § DELETE /me]
 
 ### `account-withdrawal`
 
-Created in the transaction of a suspension or a ban, data `{ user_id }`, due 60 s later ([social.md § Reviewing reports](api/social.md#reviewing-reports)). `ProfileGuard` reads the profile before a request's own transaction, so a request it let through just before the review commits can still commit after it, and leave an open session hosted by someone banned, a spot in someone else's session, or a device token. The transactions can't refuse it without locking the profile in every write, which deadlocks with the review or opens other gaps (pull request #215). So the review's cleanup runs a second time, once those requests have ended: each of their statements and calls to Storage is cut off after 10 s.
+Created in the transaction of a suspension, a ban ([social.md § Reviewing reports](api/social.md#reviewing-reports)) or `DELETE /me` ([me.md § DELETE /me](api/me.md#delete-me)), due 60 s later. Its data is `{ user_id, hosted }`: `hosted` is the `cancel_reason` for the sessions the user hosts, `removed` after a review and `account_deleted` after `DELETE /me`. `ProfileGuard` reads the profile before a request's own transaction, so a request it let through just before that transaction commits can still commit after it, and leave an open session hosted by someone banned or deleted, a spot in someone else's session, or a device token. The transactions can't refuse it without locking the profile in every write, which deadlocks with it or opens other gaps (pull request #215). So its cleanup runs a second time, once those requests have ended: each of their statements and calls to Storage is cut off after 10 s.
 
-`UsersService.withdrawAgain` locks the profile, deletes the user's device tokens and runs `ParticipantsService.withdrawAccount`, with the effects and notifications of the review itself. It does nothing for a user unsuspended since. A second run finds nothing left to do.
+`UsersService.withdrawAgain` locks the profile, deletes the user's device tokens and runs `ParticipantsService.withdrawAccount`, with the effects and notifications of the first run. It does nothing for a user unsuspended since. A second run finds nothing left to do.
 
 ## Maintenance jobs
 

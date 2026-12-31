@@ -6,6 +6,7 @@ import type request from 'supertest';
 import { initErrorTracking } from '../src/common/error-tracking.js';
 import type { AppConfigService } from '../src/config/env.js';
 import type { Executor } from '../src/database/executor.js';
+import type { AccountWithdrawalData } from '../src/jobs/job-scheduler.js';
 import { SafetyService } from '../src/safety/safety.service.js';
 import { AuthAdmin } from '../src/users/domain/auth-admin.js';
 import { UsersService } from '../src/users/users.service.js';
@@ -1247,20 +1248,28 @@ describe('Blocks and reports (e2e)', () => {
       await as(offender).get('/v1/me').expect(401);
     });
 
-    describe('requests ProfileGuard let through before the review commits', () => {
+    describe('requests ProfileGuard let through before the user is barred', () => {
+      const review =
+        (decision: Parameters<SafetyService['reviewReport']>[1]) =>
+        async (offender: TestUser) => {
+          const id = await fileReport(await onboarded(), {
+            user_id: offender.id,
+          });
+          await expect(
+            safety.reviewReport(id, decision),
+          ).resolves.toMatchObject({ outcome: 'reviewed' });
+        };
+
       /**
-       * Reviews a report of a user while their requests to publish a session,
-       * join one and register a device token wait for `hold`, past the guard.
-       * They finish once the review has committed.
+       * Bars a user while their requests to publish a session, join one and
+       * register a device token wait for `hold`, past the guard. They finish
+       * once `bar` has committed.
        */
-      const reviewDuringRequests = async (
-        decision: Parameters<SafetyService['reviewReport']>[1],
+      const barDuringRequests = async (
+        bar: (offender: TestUser) => Promise<unknown>,
       ) => {
         const offender = await onboarded({ name: 'Bima' });
         const joined = await createSession(await onboarded());
-        const id = await fileReport(await onboarded(), {
-          user_id: offender.id,
-        });
         const hosted = randomUUID();
         const token = `token-${offender.id}`;
         const other = await onboarded();
@@ -1284,15 +1293,17 @@ describe('Blocks and reports (e2e)', () => {
             as(offender).put('/v1/me/device-token', { token }).expect(204),
           ]);
           await untilBlockedBy(hold, 3);
-          await expect(
-            safety.reviewReport(id, decision),
-          ).resolves.toMatchObject({ outcome: 'reviewed' });
+          await bar(offender);
         } finally {
           await hold.rollback().execute();
         }
         await requests;
+        const session = async () => {
+          const { status, cancel_reason } = await sessionRow(hosted);
+          return { status, cancel_reason };
+        };
         const left = async () => ({
-          hosted: (await sessionRow(hosted)).status,
+          hosted: await session(),
           joined: await participation(joined.id, offender),
           tokens: await db
             .selectFrom('device_tokens')
@@ -1300,9 +1311,9 @@ describe('Blocks and reports (e2e)', () => {
             .where('user_id', '=', offender.id)
             .execute(),
         });
-        // The review came too early for them.
+        // The first cleanup came too early for them.
         await expect(left()).resolves.toEqual({
-          hosted: 'open',
+          hosted: { status: 'open', cancel_reason: null },
           joined: 'joined',
           tokens: [{ token }],
         });
@@ -1310,35 +1321,49 @@ describe('Blocks and reports (e2e)', () => {
       };
 
       it.each([
-        { type: 'suspend', days: 7 } as const,
-        { type: 'ban' } as const,
-      ])('$type: account-withdrawal undoes them', async (decision) => {
-        const { offender, left } = await reviewDuringRequests(decision);
-        const { rows: queued } = await sql<{ wait: number }>`
-          select extract(epoch from start_after - created_on)::int as wait
+        {
+          by: 'suspend',
+          bar: review({ type: 'suspend', days: 7 }),
+          reason: 'removed',
+        },
+        { by: 'ban', bar: review({ type: 'ban' }), reason: 'removed' },
+        {
+          by: 'DELETE /me',
+          bar: (user: TestUser) => as(user).delete('/v1/me').expect(204),
+          reason: 'account_deleted',
+        },
+      ])('$by: account-withdrawal undoes them', async ({ bar, reason }) => {
+        const { offender, left } = await barDuringRequests(bar);
+        const { rows: queued } = await sql<{
+          wait: number;
+          data: AccountWithdrawalData;
+        }>`
+          select extract(epoch from start_after - created_on)::int as wait, data
           from pgboss.job
           where name = 'account-withdrawal' and data->>'user_id' = ${offender.id}
         `.execute(db);
-        expect(queued).toEqual([{ wait: 60 }]);
+        expect(queued).toMatchObject([{ wait: 60 }]);
 
         // Twice, as after a retry.
-        await usersService.withdrawAgain(offender.id);
-        await usersService.withdrawAgain(offender.id);
+        await usersService.withdrawAgain(queued[0].data);
+        await usersService.withdrawAgain(queued[0].data);
         await expect(left()).resolves.toEqual({
-          hosted: 'cancelled',
+          hosted: { status: 'cancelled', cancel_reason: reason },
           joined: 'left',
           tokens: [],
         });
       });
 
       it('leaves someone unsuspended since alone', async () => {
-        const { offender, left } = await reviewDuringRequests({
-          type: 'suspend',
-          days: 7,
-        });
+        const { offender, left } = await barDuringRequests(
+          review({ type: 'suspend', days: 7 }),
+        );
         await usersService.unsuspend(offender.id);
         const before = await left();
-        await usersService.withdrawAgain(offender.id);
+        await usersService.withdrawAgain({
+          user_id: offender.id,
+          hosted: 'removed',
+        });
         await expect(left()).resolves.toEqual(before);
       });
     });
