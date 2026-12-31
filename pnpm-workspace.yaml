@@ -10,3 +10,8 @@ allowBuilds:
   '@scarf/scarf': false
   '@firebase/util': false
   protobufjs: false
+
+# The Nest CLI pins a minimatch with a known fault (GHSA-p9q2-3w37-w9wr). Remove
+# this once it asks for 11.0.25 or later.
+overrides:
+  '@nestjs/cli>minimatch': ^11.0.25
