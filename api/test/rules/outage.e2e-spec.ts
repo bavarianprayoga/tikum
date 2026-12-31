@@ -151,6 +151,9 @@ describe('A service the API calls is down (e2e)', () => {
   it.each(Object.keys(FAILURES))(
     'answers in time, and never blames the caller, when it %s',
     async (how) => {
+      // Fetches the key set. During the failure it would fail first, and every
+      // route would answer 502 for that alone.
+      await as(caller).get('/v1/me').expect(200);
       failure = how;
       const answers = await Promise.all(
         dependent.map(async ({ route, status: healthy }) => {
