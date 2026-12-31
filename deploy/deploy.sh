@@ -78,7 +78,7 @@ sha=$(jq --raw-output 'first(.workflow_runs[] | select(.conclusion == "success")
 read -r red url < <(jq --raw-output '.workflow_runs[0] |
   select(.status == "completed" and .conclusion != "success") | "\(.head_sha) \(.html_url)"' <<<"$runs") || true
 # Without Sentry the deploy goes on.
-[[ -z $red ]] || report "CI of $red on main didn't pass, so it isn't deployed" "$url" || true
+[[ -z $red ]] || report "CI of $red on main didn't pass" "$url" || true
 
 [[ -n $sha ]] || exit 0
 
