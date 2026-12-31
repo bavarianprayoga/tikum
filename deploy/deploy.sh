@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Continuous deployment of the API on the project's server, run every two
 # minutes by tikum-deploy.timer (README.md § API image (deployment)). Deploys the
-# newest commit on main whose CI run passed, unless it already runs:
+# newest commit on main whose CI run passed, unless it or a newer one runs:
 #   1. pulls the arm64 image the docker job pushed for that commit,
 #   2. applies the commit's migrations to the hosted project,
 #   3. replaces the container and waits for its health check,
@@ -73,6 +73,10 @@ sha=$(curl --fail --silent --show-error \
 
 running=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container" 2>/dev/null || true)
 [[ $sha != "$running" ]] || exit 0
+# Never back to an older commit: while CI runs again for the running one, or once
+# that has failed, the newest green run is an older commit's. A commit the clone
+# hasn't fetched yet is newer, and git ends with an error for it.
+! git -C "$dir" merge-base --is-ancestor "$sha" "$running" 2>/dev/null || exit 0
 if listed "$sha"; then
   report "$sha"
   exit 0
