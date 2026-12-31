@@ -326,7 +326,7 @@ pnpm --filter api db:types
 
 | Part | Value |
 | --- | --- |
-| Script | `db:types` in `api/package.json`: `kysely-codegen --url postgresql://postgres:postgres@127.0.0.1:54322/postgres --include-pattern 'public.*' --out-file src/database/database.types.ts`, then Prettier on the output |
+| Script | `db:types` in `api/package.json`: `kysely-codegen --url postgresql://postgres:postgres@127.0.0.1:54322/postgres --include-pattern 'public.*' --out-file src/database/database.types.ts`, then `bun fmt` on the output |
 | Output | `api/src/database/database.types.ts`, interface `DB`. Not edited by hand. |
 | Alias | `api/src/database/executor.ts` exports `type Database = DB` next to `Executor`. Code imports `Database` from there, so the generated file stays untouched. |
 | CI | The `db` job regenerates the file after applying the migrations and fails on `git diff --exit-code` ([CONTRIBUTING.md](../../CONTRIBUTING.md#database-changes)). |
