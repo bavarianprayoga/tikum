@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { captureException } from '@sentry/nestjs';
 import { Kysely } from 'kysely';
 import { ChatsService } from '../chats/chats.service.js';
 import { paginate } from '../common/pagination.js';
@@ -54,6 +55,9 @@ export interface ReportRequest {
  */
 @Injectable()
 export class SafetyService {
+  /** When a new report last went to Sentry. */
+  private alertedAt = 0;
+
   constructor(
     private readonly db: Kysely<Database>,
     private readonly blocks: BlockRepository,
@@ -106,11 +110,12 @@ export class SafetyService {
   /**
    * `POST /reports`. A repeat of a `pending` report leaves it unchanged,
    * except that it can still hide the session; `block_user` blocks the user
-   * either way, which does nothing when they're blocked already.
+   * either way, which does nothing when they're blocked already. The team
+   * hears of a new report through Sentry.
    */
-  report(callerId: string, request: ReportRequest): Promise<void> {
+  async report(callerId: string, request: ReportRequest): Promise<void> {
     const { target } = request;
-    return this.db.transaction().execute(async (trx) => {
+    const newId = await this.db.transaction().execute(async (trx) => {
       if (request.blockUser) await lockPair(trx, callerId, target.id);
       await this.reports.lockTarget(trx, callerId, target);
       const report = Report.file({
@@ -122,11 +127,27 @@ export class SafetyService {
         hideSession: request.hideSession,
       });
       const existing = await this.reports.findPending(trx, callerId, target);
-      if (!existing) await this.reports.insert(trx, report);
-      else if (request.hideSession)
+      const id = existing ? null : await this.reports.insert(trx, report);
+      if (existing && request.hideSession)
         await this.reports.hideSession(trx, existing.id);
       if (request.blockUser)
         await this.apply(trx, Block.between(callerId, target.id));
+      return id;
+    });
+    if (newId) this.alertTeam(newId);
+  }
+
+  /**
+   * Reports are reviewed by hand (social.md § Reviewing reports), so the team
+   * has to hear of them. At most one event a minute, so that many reports at
+   * once don't use up Sentry's monthly quota: `list-reports` shows them all.
+   * Sentry mails only about a new issue, so each event is its own.
+   */
+  private alertTeam(reportId: string): void {
+    if (Date.now() - this.alertedAt < 60_000) return;
+    this.alertedAt = Date.now();
+    captureException(new Error(`Report ${reportId} is waiting for review`), {
+      fingerprint: ['report', reportId],
     });
   }
 

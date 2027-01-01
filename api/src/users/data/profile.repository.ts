@@ -149,6 +149,21 @@ export class ProfileRepository {
     return row.deleted_at !== null;
   }
 
+  /** Locks the profile row, as `lockDeleted` does, and returns whether the user is suspended or their account deleted. */
+  async lockBarred(db: Executor, id: string): Promise<boolean> {
+    const row = await db
+      .selectFrom('profiles')
+      .select(
+        sql<boolean>`deleted_at is not null or coalesce(suspended_until > now(), false)`.as(
+          'barred',
+        ),
+      )
+      .where('id', '=', id)
+      .forNoKeyUpdate()
+      .executeTakeFirstOrThrow();
+    return row.barred;
+  }
+
   /** `suspended_until = now() + days`. */
   async suspend(db: Executor, id: string, days: number): Promise<void> {
     await db

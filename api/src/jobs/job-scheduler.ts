@@ -19,10 +19,11 @@ export const DELIVERY_QUEUES = [
 export type DeliveryQueue = (typeof DELIVERY_QUEUES)[number];
 
 /**
- * The account queue (jobs.md § Account jobs): `DELETE /me`'s Auth soft
- * delete, run immediately.
+ * The account queues (jobs.md § Account jobs): `DELETE /me`'s Auth soft
+ * delete, run immediately, and the second withdrawal of a suspended, banned
+ * or deleted user.
  */
-export type AccountQueue = 'auth-user-delete';
+export type AccountQueue = 'auth-user-delete' | 'account-withdrawal';
 
 /** The maintenance queues (jobs.md § Maintenance jobs), each run by a cron schedule. */
 export const MAINTENANCE_QUEUES = [
@@ -45,6 +46,12 @@ export interface ChatMessagePushData {
 /** `auth-user-delete`'s data. */
 export interface AuthUserDeleteData {
   user_id: string;
+}
+
+/** `account-withdrawal`'s data: `hosted` is the `cancel_reason` of the sessions the user hosts. */
+export interface AccountWithdrawalData {
+  user_id: string;
+  hosted: 'account_deleted' | 'removed';
 }
 
 /** A session job's data: `expected_at` is the instant the job was scheduled for (jobs.md § Idempotency). */
@@ -102,4 +109,11 @@ export abstract class JobScheduler {
 
   /** An `auth-user-delete` job for the user, due now. */
   abstract deleteAuthUser(db: Executor, userId: string): Promise<void>;
+
+  /** An `account-withdrawal` job for the user, due in a minute. */
+  abstract withdrawAccountAgain(
+    db: Executor,
+    userId: string,
+    hosted: AccountWithdrawalData['hosted'],
+  ): Promise<void>;
 }
