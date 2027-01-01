@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/push.dart' show pushServiceProvider;
 import '../api/tikum_api.dart'
     show apiTransportProvider, connectionErrorMessage;
+import '../providers.dart' show displayPrefsProvider, passwordPendingKey;
 import 'auth_gateway.dart';
 
 /// Where sign-in stands, and which account it is of: in memory on sample
@@ -41,8 +42,8 @@ final class SignedOut extends AuthState {
   const SignedOut() : super(null);
 }
 
-/// A password reset link signed in: only Set new password shows until the
-/// new one is saved.
+/// A password reset link signed in, or the app closed before a sign-up's
+/// password was set: only Set new password shows until the new one is saved.
 final class SettingPassword extends AuthState {
   const SettingPassword(String super.userId);
 }
@@ -207,6 +208,23 @@ class AuthNotifier extends Notifier<AuthState> {
   /// used code only for that address, since the session is that account's.
   String? _verifiedEmail;
 
+  /// Whether a sign-up code may have started the session without the password
+  /// being set after it ([verifySignUpCode]). Kept on the phone, so that the
+  /// next start still asks for it when the app closes in between.
+  bool get _passwordPending =>
+      ref.read(displayPrefsProvider)?.getBool(passwordPendingKey) ?? false;
+
+  Future<void> _setPasswordPending(bool pending) async {
+    try {
+      final prefs = ref.read(displayPrefsProvider);
+      await (pending
+          ? prefs?.setBool(passwordPendingKey, true)
+          : prefs?.remove(passwordPendingKey));
+    } on Object catch (_) {
+      // A broken store doesn't stop the sign-up.
+    }
+  }
+
   @override
   AuthState build() {
     final gateway = _gateway;
@@ -229,6 +247,7 @@ class AuthNotifier extends Notifier<AuthState> {
     return ref.read(startingAuthProvider) ??
         _initial ??
         switch (gateway?.userId) {
+          final id? when _passwordPending => SettingPassword(id),
           final id? => Ready(id),
           null => const SignedOut(),
         };
@@ -253,6 +272,8 @@ class AuthNotifier extends Notifier<AuthState> {
           _ => authFailedMessage,
         };
       }
+      // This session isn't an interrupted sign-up's.
+      await _setPasswordPending(false);
     }
     state = Ready(_userId);
     return null;
@@ -293,6 +314,7 @@ class AuthNotifier extends Notifier<AuthState> {
           _ => const SignUpResult(form: authFailedMessage),
         };
       }
+      await _setPasswordPending(false);
     }
     state = NeedsProfile(_userId);
     return const SignUpResult();
@@ -302,8 +324,10 @@ class AuthNotifier extends Notifier<AuthState> {
   /// in, then sets [password] again. Supabase keeps the first password of an
   /// earlier unconfirmed sign-up with the same email, so this makes the
   /// password the one the person who owns the inbox chose. A retry after
-  /// that second call failed skips the used code. Returns the error message,
-  /// or null on success, which asks for onboarding.
+  /// that second call failed skips the used code. If the app closes before
+  /// it succeeds, the next start opens Set new password
+  /// ([_passwordPending]). Returns the error message, or null on success,
+  /// which asks for onboarding.
   Future<String?> verifySignUpCode(
     String email,
     String code,
@@ -319,6 +343,7 @@ class AuthNotifier extends Notifier<AuthState> {
         // sign-up with another email would set its password on the first
         // account.
         if (gateway.userId == null || _verifiedEmail != address.toLowerCase()) {
+          await _setPasswordPending(true);
           await gateway.verifySignUpCode(email: address, code: digits);
           _verifiedEmail = address.toLowerCase();
         }
@@ -333,6 +358,7 @@ class AuthNotifier extends Notifier<AuthState> {
           };
         }
       }
+      await _setPasswordPending(false);
     }
     state = NeedsProfile(_userId);
     return null;
@@ -368,6 +394,7 @@ class AuthNotifier extends Notifier<AuthState> {
           _ => authFailedMessage,
         };
       }
+      await _setPasswordPending(false);
     }
     state = Ready(_userId);
     return null;
@@ -401,14 +428,19 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       await _gateway?.setPassword(password);
     } on AuthFailure catch (failure) {
-      return switch (failure) {
-        AuthFailure.weakPassword => weakPasswordMessage,
-        AuthFailure.samePassword => samePasswordMessage,
-        AuthFailure.rateLimited => rateLimitedMessage,
-        AuthFailure.network => connectionErrorMessage,
-        _ => authFailedMessage,
-      };
+      // After an interrupted sign-up the password they chose then is fine,
+      // as in [verifySignUpCode].
+      if (failure != AuthFailure.samePassword || !_passwordPending) {
+        return switch (failure) {
+          AuthFailure.weakPassword => weakPasswordMessage,
+          AuthFailure.samePassword => samePasswordMessage,
+          AuthFailure.rateLimited => rateLimitedMessage,
+          AuthFailure.network => connectionErrorMessage,
+          _ => authFailedMessage,
+        };
+      }
     }
+    await _setPasswordPending(false);
     await _notePasswordChanged();
     // Unless the session ended meanwhile.
     if (state case SettingPassword(:final userId?)) state = Ready(userId);
